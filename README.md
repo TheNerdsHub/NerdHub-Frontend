@@ -5,7 +5,7 @@ dashboard, quotes, profiles, and the admin console. Browser sessions and permiss
 come from the ASP.NET API. Catalog and quote preferences and admin job IDs stay in
 browser storage across upgrades.
 
-## Local development
+## Local Development
 
 Use Node 26 and start NerdHub-Backend on port 5172.
 
@@ -19,7 +19,7 @@ to the backend. Set `NERDHUB_API_ORIGIN` when the backend uses a different origi
 For local sign-in, allow the frontend origin's `/signin-oidc` callback in your
 OIDC provider. The production image serves the frontend and API from one origin.
 
-## Verification and release
+## Verification and Release
 
 ```sh
 npm run check
