@@ -6,6 +6,8 @@ export type CatalogCriteria = ReturnType<typeof catalogCriteria>
 const preferenceKey = 'nerdhub-catalog'
 
 export function restoreCatalog(url: URL) {
+  if (url.search) return catalogCriteria(url)
+
   const prefs = getPreference<Omit<CatalogCriteria, 'page'>>(preferenceKey, {
     search: getPreference('gamesPage_q', ''),
     sort: getPreference('gamesPage_sortBy', 'owners'),
@@ -20,7 +22,6 @@ export function restoreCatalog(url: URL) {
 
   for (const [key, value] of Object.entries(prefs ?? {})) {
     const field = key === 'search' ? 'q' : key
-    if (url.searchParams.has(field) || (field === 'owners' && url.searchParams.has('owner'))) continue
     if (Array.isArray(value)) {
       for (const item of value) if (typeof item === 'string') url.searchParams.append(field, item)
     } else if (['string', 'boolean'].includes(typeof value)) url.searchParams.set(field, String(value))
@@ -29,8 +30,12 @@ export function restoreCatalog(url: URL) {
 }
 
 export function saveCatalog(criteria: CatalogCriteria) {
-  const { page, ...settings } = criteria
+  const { page: _page, ...settings } = criteria
   savePreference(preferenceKey, settings)
+  return catalogHref(criteria)
+}
+
+export function catalogHref(criteria: CatalogCriteria) {
   const params = new URLSearchParams()
   if (criteria.search) params.set('q', criteria.search)
   if (criteria.sort !== 'owners') params.set('sort', criteria.sort)
@@ -41,6 +46,6 @@ export function saveCatalog(criteria: CatalogCriteria) {
   for (const key of ['genres', 'categories', 'owners'] as const) {
     for (const value of [...criteria[key]].sort()) params.append(key, value)
   }
-  if (page > 1) params.set('page', String(page))
-  return params.size ? `/games?${params}` : '/games'
+  if (criteria.page > 1 || !params.size) params.set('page', String(criteria.page))
+  return `/games?${params}`
 }

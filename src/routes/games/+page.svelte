@@ -3,7 +3,7 @@
   import { navigating, page } from '$app/state'
   import { onDestroy } from 'svelte'
   import { setCatalogLocation, sortOptions } from '#lib/catalog'
-  import { saveCatalog, type CatalogCriteria } from '#lib/catalog-preferences'
+  import { catalogHref, saveCatalog, type CatalogCriteria } from '#lib/catalog-preferences'
   import GameCard from '#lib/ui/GameCard.svelte'
   import Library from '#lib/ui/Library.svelte'
   import Facet from '#lib/ui/Facet.svelte'
@@ -39,10 +39,7 @@
   }
 
   function changePage(next: number) {
-    const url = new URL(page.url.href)
-    if (next === 1) url.searchParams.delete('page')
-    else url.searchParams.set('page', String(next))
-    void goto(url.pathname + url.search)
+    void goto(catalogHref({ ...data.criteria, page: next }))
   }
 
   function changeSearch() {
