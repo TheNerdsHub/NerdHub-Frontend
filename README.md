@@ -1,45 +1,33 @@
-# NerdHub-Frontend
+# NerdHub frontend
 
-This repository contains the React-based frontend for the NerdHub application. It provides the user interface for browsing games, viewing user profiles, and accessing administrative functions.
+This SvelteKit app provides the game catalog and detailed library records, the home
+dashboard, quotes, profiles, and the admin console. Browser sessions and permissions
+come from the ASP.NET API. Catalog and quote preferences and admin job IDs stay in
+browser storage across upgrades.
 
-## Features
+## Local development
 
-- **Game Library**: Browse and search for games available in the NerdHub library.
-- **Game Details**: View detailed information for a specific game.
-- **Quote Tracking**: Monitor and save memorable quotes from voice and text channels.
-- **Timeline**: View historical game data and updates.
-- **Admin Panel**: Manage server configuration and data.
+Use Node 26 and start NerdHub-Backend on port 5172.
 
-## Getting Started
+```sh
+npm ci
+npm run dev
+```
 
-### Prerequisites
+Open `http://localhost:5173`. Vite proxies the API and `/signin-oidc` callback
+to the backend. Set `NERDHUB_API_ORIGIN` when the backend uses a different origin.
+For local sign-in, allow the frontend origin's `/signin-oidc` callback in your
+OIDC provider. The production image serves the frontend and API from one origin.
 
-- [Node.js](https://nodejs.org/) (v22 or later)
-- [npm](https://www.npmjs.com/)
+## Verification and release
 
-### Running Locally
+```sh
+npm run check
+npm test
+npm run build
+```
 
-1.  **Clone the repository:**
-    ```sh
-    git clone <repository-url>
-    ```
-2.  **Install dependencies:**
-    ```sh
-    npm install
-    ```
-3.  **Start the development server:**
-    ```sh
-    npm run dev
-    ```
-The application will be available at `http://localhost:5173`.
-
-### Configuration
-
-1.  Create a `.env` file in the root of the project.
-2.  Add the following environment variables to the `.env` file:
-    ```
-    VITE_API_ROOT=http://localhost:5172
-    VITE_VERSION=dev-prerelease
-    ```
-
-> **Note:** When running via Docker, the backend URL is injected at container start via the `API_URL_EXTERNAL` env var (not from `.env`). See the [NerdHub-Docker README](https://github.com/TheNerdsHub/NerdHub-Docker) for details.
+The static build prerenders home, the catalog shell, and About. The unified ASP.NET
+image serves these pages, the dynamic route fallback, and the hashed assets. Run
+`./tests/e2e/run.sh` and `./tests/mobile-benchmark/run.sh` from NerdHub-Docker
+for integration and mobile checks.

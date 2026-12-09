@@ -1,4 +1,4 @@
-import { api } from './api'
+import { api, type PageResult } from './api.ts'
 
 export interface Quote {
   id?: string
@@ -12,23 +12,14 @@ export interface Quote {
   timestamp: string
 }
 
-export interface QuoteCategory {
-  id?: string
-  guildId: string
-  categoryId: string
-  categoryName: string
-  createdAt?: string
-  updatedAt?: string
-}
-
 export const quoteService = {
-  getAllQuotes: () => api.get<Quote[]>('/api/Quotes'),
+  getPage: (params: URLSearchParams, signal?: AbortSignal) =>
+    api.get<PageResult<Quote>>(`/api/Quotes/page?${params}`, signal),
 
-  getRandomQuote: () => api.get<Quote>('/api/Quotes/random'),
+  getFilters: () => api.get<{ persons: string[]; submitters: string[]; channels: string[] }>('/api/Quotes/filters'),
 
   getQuoteOfTheDay: () => api.get<Quote>('/api/Quotes/daily'),
 
-  deleteQuote: (id: string) => api.delete<undefined>(`/api/Quotes/${id}`),
+  deleteQuote: (id: string) => api.delete(`/api/Quotes/${id}`),
 
-  getQuoteCategories: () => api.get<QuoteCategory[]>('/api/QuoteCategories'),
 }

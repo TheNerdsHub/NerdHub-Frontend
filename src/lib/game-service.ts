@@ -1,7 +1,8 @@
-import { api } from './api'
+import { api } from './api.ts'
 
 export interface GameDetails {
-  appid: number
+  id?: string
+  appid: number | null
   name: string
   shortDescription?: string
   headerImage?: string
@@ -14,6 +15,7 @@ export interface GameDetails {
     initialFormatted?: string
     finalFormatted?: string
   }
+  priceObservation?: { status: string; country: string | null; checkedAt: string } | null
   isFree?: boolean
   platforms?: { windows: boolean; mac: boolean; linux: boolean }
   genres?: { description: string }[]
@@ -51,49 +53,28 @@ export interface UserMapping {
 }
 
 export const gameService = {
-  getAllGames: () => api.get<GameDetails[]>('/api/Games'),
-
-  getGameById: (appid: number) => api.get<GameDetails>(`/api/Games/${appid}`),
-
-  getGamePlaytime: (appid: number) =>
-    api.get<{
-      appId: number
-      name: string
-      total_playtime_minutes: number
-      total_playtime_formatted: string
-      last_played_date_formatted?: string
-      playtime_by_user?: Record<string, { playtime_forever: number; rtime_last_played: number }>
-    }>(`/api/Games/${appid}/playtime`),
-
-  updateGameInfo: (appid: number) =>
-    api.post<{ message: string }>(`/api/Games/update-game-info/${appid}`),
-
-  fetchUsernames: (steamIds: string[]) =>
-    api.post<Record<string, { username: string; nickname?: string }>>('/api/Games/get-usernames', steamIds),
-
   getUserMappings: () => api.get<UserMapping[]>('/api/Games/get-all-usernames'),
 
   addOrUpdateUserMapping: (mapping: UserMapping) =>
     api.post<{ message: string }>('/api/Games/add-or-update-user-mapping', mapping),
 
-  startUpdate: (steamIds: string, overrideExisting = false, appIdsToUpdate?: number[]) => {
-    const params = new URLSearchParams({ overrideExisting: String(overrideExisting) })
-    if (appIdsToUpdate) appIdsToUpdate.forEach((id) => params.append('appIdsToUpdate', String(id)))
-    return api.post<{ operationId: string }>(`/api/Games/start-update?${params}`, steamIds)
-  },
+  startUpdate: (steamIds: string, overrideExisting = false, appIds?: number[]) =>
+    api.post<{ operationId: string }>('/api/update-jobs', {
+      kind: 'libraries', steamIds: steamIds.split(',').map(id => id.trim()).filter(Boolean), overrideExisting, appIds,
+    }),
 
-  startPriceUpdate: (batchSize = 400) => api.post<{ operationId: string }>(`/api/Games/start-price-update?batchSize=${batchSize}`),
+  startPriceUpdate: (batchSize = 400) =>
+    api.post<{ operationId: string }>('/api/update-jobs', { kind: 'prices', batchSize }),
 
-  startGameInfoUpdate: () => api.post<{ operationId: string }>('/api/Games/start-game-info-update'),
+  startGameInfoUpdate: (appId?: number) =>
+    api.post<{ operationId: string }>('/api/update-jobs', { kind: 'metadata', appIds: appId ? [appId] : [] }),
 
-  getProgress: (operationId: string) =>
+  getProgress: (operationId: string, signal?: AbortSignal) =>
     api.get<{
       progress: number
       phase: string
       message: string
       retryAfterSeconds?: number
-    }>(`/api/Games/update-progress/${operationId}`),
-
-  getUpdateResult: (operationId: string) =>
-    api.get<Record<string, unknown>>(`/api/Games/update-result/${operationId}`),
+      result?: Record<string, unknown> | null
+    }>(`/api/update-jobs/${operationId}`, signal),
 }

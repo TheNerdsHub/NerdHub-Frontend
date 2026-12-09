@@ -1,11 +1,6 @@
-This is the React frontend for the NerdHub application.
+NerdHub's frontend uses SvelteKit and TypeScript. Its routes live in `src/routes`.
 
-- It provides the UI for browsing games, user profiles, and admin functions.
-- It uses Keycloak for authentication.
-- It communicates with the NerdHub-Backend API.
-- Key components:
-  - `src/components/pages/GamesPage.js`: The main page for browsing games.
-  - `src/components/pages/GameDetailsPage.js`: Shows details for a single game.
-  - `src/services/gameService.js`: Contains functions for fetching data from the backend API.
-- To run: `npm start`. The app is at http://localhost:3000.
-- Use `npm test` to run tests.
+- NerdHub-Backend supplies the API, OIDC sign-in, and permission checks.
+- Use `npm run dev` with the backend on port 5172. The frontend defaults to port 5173.
+- Run `npm run check`, `npm test`, and `npm run build` before release.
+- The unified Docker image ships the static build with the ASP.NET app.
