@@ -21,6 +21,10 @@ OIDC provider. The production image serves the frontend and API from one origin.
 
 ## Verification and Release
 
+The standalone `ghcr.io/thenerdshub/nerdhub-frontend` package is deprecated. Use
+`ghcr.io/thenerdshub/nerdhub-app` for production through the
+[NerdHub-Docker setup](https://github.com/TheNerdsHub/NerdHub-Docker#fresh-production-install).
+
 ```sh
 npm run check
 npm test
