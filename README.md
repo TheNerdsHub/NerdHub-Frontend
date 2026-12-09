@@ -1,4 +1,4 @@
-# NerdHub frontend
+# NerdHub Frontend
 
 This SvelteKit app provides the game catalog and detailed library records, the home
 dashboard, quotes, profiles, and the admin console. Browser sessions and permissions
