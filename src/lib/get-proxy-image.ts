@@ -1,7 +1,7 @@
 export function getProxyImageUrl(originalUrl: string): string {
   if (!originalUrl) return ''
 
-  const proxyBase = window.__IMGPROXY_URL__
+  const proxyBase = (typeof window === 'undefined' ? undefined : window.__IMGPROXY_URL__)
     || import.meta.env.VITE_IMGPROXY_URL
 
   // Without a configured proxy, serve the original URL directly

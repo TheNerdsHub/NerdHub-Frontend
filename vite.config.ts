@@ -1,15 +1,14 @@
 import { defineConfig } from 'vite'
-import react from '@vitejs/plugin-react'
-import { fileURLToPath } from 'node:url'
-import path from 'node:path'
+import { sveltekit } from '@sveltejs/kit/vite'
+import adapter from '@sveltejs/adapter-static'
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const api = process.env.NERDHUB_API_ORIGIN ?? 'http://localhost:5172'
+const proxy = Object.fromEntries(['/api', '/signin-oidc'].map(path => [
+  path, { target: api },
+]))
 
 export default defineConfig({
-  plugins: [react()],
-  resolve: {
-    alias: {
-      '@': path.resolve(__dirname, './src'),
-    },
-  },
+  plugins: [sveltekit({ adapter: adapter({ fallback: '200.html' }), files: { assets: 'public' } })],
+  server: { proxy },
+  preview: { proxy },
 })

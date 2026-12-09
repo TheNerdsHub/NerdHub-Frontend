@@ -1,0 +1,60 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { groupQuotes, quoteRequest } from '../src/lib/quotes.ts'
+import { libraryAppIds, jobPollDelay } from '../src/lib/jobs.ts'
+import { getPreference, savePreference } from '../src/lib/preferences.ts'
+
+test('quote listing preserves independent repeated facets and local date boundaries', () => {
+  process.env.TZ = 'America/Chicago'
+  const params = new URLSearchParams(quoteRequest({
+    sort: 'submitter', descending: false, search: 'A & 雪',
+    persons: ['Bob', 'Alice'], submitters: ['Carol'], channels: ['lounge'],
+    from: '2024-03-10', through: '2024-03-10',
+  }, 2))
+  assert.equal(params.get('page'), '2')
+  assert.equal(params.get('includeTotal'), 'false')
+  assert.equal(params.get('descending'), 'false')
+  assert.equal(params.get('search'), 'A & 雪')
+  assert.deepEqual(params.getAll('persons'), ['Alice', 'Bob'])
+  assert.equal(params.get('from'), '2024-03-10T06:00:00.000Z')
+  assert.equal(params.get('before'), '2024-03-11T05:00:00.000Z')
+})
+
+test('quote groups deduplicate names and provide fallback groups for incomplete records', () => {
+  const first = { quotedPersons: ['Alice', 'Bob', 'Alice'], submitter: 'Charlie', channelName: 'Lounge' }
+  const second = { quotedPersons: [], submitter: 'Charlie' }
+  assert.deepEqual(groupQuotes([first, second], 'quotedPersons'), [
+    ['Alice', [first]], ['Bob', [first]], ['Unknown', [second]],
+  ])
+  assert.deepEqual(groupQuotes([first, second], 'channel'), [['Lounge', [first]], ['Unknown Channel', [second]]])
+  assert.deepEqual(groupQuotes([first, second], 'submitter'), [['Charlie', [first, second]]])
+})
+
+test('a scoped library job accepts only positive integral App IDs', () => {
+  assert.deepEqual(libraryAppIds(' 200, 2147483647'), [200, 2147483647])
+  assert.equal(libraryAppIds('   '), undefined)
+  for (const invalid of ['42oops', '0', '-2', '2147483648', '20,,30', '2e3', '１２']) {
+    assert.throws(() => libraryAppIds(invalid), /App IDs must be positive whole numbers/)
+  }
+  assert.equal(jobPollDelay(), 2000)
+  assert.equal(jobPollDelay(1), 2000)
+  assert.equal(jobPollDelay(9), 9000)
+})
+
+test('preferences share JSON storage with the previous frontend and tolerate unavailable storage', t => {
+  const saved = new Map([['nerdhub-update-Sync', '"existing-operation"'], ['corrupted', 'x']])
+  t.mock.method(saved, 'set')
+  const oldWindow = globalThis.window
+  globalThis.window = { localStorage: { getItem: key => saved.get(key) ?? null, setItem: (key, val) => saved.set(key, val) } }
+  try {
+    assert.equal(getPreference('nerdhub-update-Sync', ''), 'existing-operation')
+    assert.equal(getPreference('corrupted', 'fallback'), 'fallback')
+    savePreference('filters', ['a', 'b'])
+    assert.deepEqual(getPreference('filters', []), ['a', 'b'])
+    globalThis.window = { get localStorage() { throw new Error('unavailable') } }
+    assert.equal(getPreference('filters', 'fallback'), 'fallback')
+    assert.doesNotThrow(() => savePreference('filters', []))
+  } finally {
+    globalThis.window = oldWindow
+  }
+})
