@@ -95,7 +95,7 @@ fieldset { min-width: 0; margin: 0; max-height: 12rem; overflow: auto; border: 1
 .profile-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem; }
 .profile-heading img { border-radius: 50%; border: 1px solid var(--line); }
 .library { display: grid; gap: 1.25rem; grid-template-columns: minmax(0, 14rem) minmax(0, 1fr); align-items: start; }
-.library-sidebar { position: sticky; top: 1rem; overflow: visible; }
+.library-sidebar { position: sticky; top: 1rem; max-block-size: calc(100dvh - 2rem); overflow: auto; }
 .library-sidebar h1 { font-size: 1.2rem; }
 .library-sidebar > .muted { margin-block: .55rem; }
 .library:has(.library-sidebar.collapsed) { grid-template-columns: 4rem minmax(0, 1fr); }
@@ -105,8 +105,13 @@ fieldset { min-width: 0; margin: 0; max-height: 12rem; overflow: auto; border: 1
 }
 .library-results { min-width: 0; }
 .library-mobile { display: none; }
-.control-stack { display: grid; gap: .65rem; }
+.control-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: .65rem; }
 .control-stack label, .catalog-controls label, .date-range label { display: grid; gap: .35rem; }
+.control-stack label, .control-stack .date-range, .control-stack .facet-options {
+  grid-template-columns: minmax(0, 1fr);
+}
+.control-stack input, .control-stack select { min-inline-size: 0; }
+.control-stack button { max-inline-size: 100%; overflow-wrap: anywhere; }
 input:not([type="checkbox"], [type="range"]), textarea, select {
   max-width: 100%; border: 1px solid var(--line); border-radius: .5rem; background: var(--surface); color: inherit;
   padding: .5rem .65rem; font: inherit; min-height: 2.5rem;
