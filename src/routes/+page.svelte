@@ -5,7 +5,7 @@
   import GameCard from '#lib/ui/GameCard.svelte'
   const session = useSession()
   let { data }: PageProps = $props()
-  const daily = $derived(session.user ? quoteService.getQuoteOfTheDay().catch(() => null) : null)
+  const daily = $derived(session.canViewQuotes ? quoteService.getQuoteOfTheDay().catch(() => null) : null)
   const links = $derived([
     [session.current?.communityLinks?.calendar, 'Calendar'],
     [session.current?.communityLinks?.fileShare, 'File Share'],

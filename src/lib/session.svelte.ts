@@ -24,6 +24,8 @@ export class BrowserSession {
   logoutError = $state('')
 
   get user() { return this.current?.user ?? null }
+  get canViewQuotes() { return this.current?.loginEnabled === false || !!this.user }
+  get canAdmin() { return this.current?.loginEnabled === false || this.user?.isAdmin === true }
   get loginEnabled() { return this.current?.loginEnabled === true }
   async load(signal: AbortSignal) {
     try { this.current = await api.getSession<SessionData>(signal) }

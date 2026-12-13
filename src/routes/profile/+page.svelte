@@ -18,5 +18,7 @@
       </dl>
       <button class="danger" onclick={session.logout}>Disconnect</button>
     </section>
+  {:else}
+    <p class="panel">Profiles are available when OIDC sign-in is enabled.</p>
   {/if}
 </Access>

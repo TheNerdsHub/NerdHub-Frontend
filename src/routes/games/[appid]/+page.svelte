@@ -37,7 +37,7 @@
     ? bTime.playtime_forever - aTime.playtime_forever : displayName(a).localeCompare(displayName(b))))
   const lastPlayed = $derived(getLastPlayedDate(game))
   const sale = $derived(game.priceObservation?.status === 'priced' ? game.priceOverview?.discountPercent ?? 0 : 0)
-  const adminTools = $derived(session.user?.isAdmin ? import('#lib/ui/JobRunner.svelte') : null)
+  const adminTools = $derived(session.canAdmin ? import('#lib/ui/JobRunner.svelte') : null)
 
   function displayName(id: string) {
     const user = index.get(id)

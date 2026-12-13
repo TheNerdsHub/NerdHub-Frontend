@@ -16,7 +16,7 @@ npm run dev
 
 Open `http://localhost:5173`. Vite proxies the API and `/signin-oidc` callback
 to the backend. Set `NERDHUB_API_ORIGIN` when the backend uses a different origin.
-For local sign-in, allow the frontend origin's `/signin-oidc` callback in your
+Without OIDC, the API allows everyone to use Quotes and Admin. Profile and sign-in controls appear only with OIDC. For local sign-in, allow the frontend origin's `/signin-oidc` callback in your
 OIDC provider. The production image serves the frontend and API from one origin.
 
 ## Verification and Release

@@ -142,7 +142,7 @@
 {/snippet}
 
 {#snippet deleteQuote(quote: Quote)}
-  {#if session.user?.isAdmin && quote.id}
+  {#if session.canAdmin && quote.id}
     <button class="danger" type="button" title="Delete quote" aria-label="Delete quote" onclick={() => void remove(quote)}>Delete</button>
   {/if}
 {/snippet}
@@ -164,11 +164,11 @@
           <div class="section-heading"><h2>{label}</h2><span class="muted">{quotes.length} {quotes.length === 1 ? 'Quote' : 'Quotes'}</span></div>
           {#if activeTab === 'table'}
             <div class="table-wrap panel"><table>
-              <thead><tr><th>Quote</th><th>Quotee</th><th>Channel</th><th>Submitter</th><th>Timestamp</th>{#if session.user?.isAdmin}<th>Actions</th>{/if}</tr></thead>
+              <thead><tr><th>Quote</th><th>Quotee</th><th>Channel</th><th>Submitter</th><th>Timestamp</th>{#if session.canAdmin}<th>Actions</th>{/if}</tr></thead>
               <tbody>{#each quotes as quote}
                 <tr><td><QuoteText value={quote.quoteText} /></td><td>{quote.quotedPersons.join(', ')}</td>
                   <td>{quote.channelName || '—'}</td><td>{quote.submitter}</td><td>{formatDateTime(quote.timestamp)}</td>
-                  {#if session.user?.isAdmin}<td>{@render deleteQuote(quote)}</td>{/if}</tr>
+                  {#if session.canAdmin}<td>{@render deleteQuote(quote)}</td>{/if}</tr>
               {/each}</tbody>
             </table></div>
           {:else}

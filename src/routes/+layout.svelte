@@ -17,7 +17,7 @@
     { path: '/admin', label: 'Admin', admin: true },
   ]
   const visibleLinks = $derived(links.filter(link =>
-    (!link.member || session.user) && (!link.admin || session.user?.isAdmin)))
+    (!link.member || session.canViewQuotes) && (!link.admin || session.canAdmin)))
 
   onMount(() => {
     light = getPreference('nerdhub-light', false)
