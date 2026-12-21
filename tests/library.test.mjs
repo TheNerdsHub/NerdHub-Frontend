@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { groupQuotes, quoteRequest } from '../src/lib/quotes.ts'
+import { formatQuote, groupQuotes, quoteRequest } from '../src/lib/quotes.ts'
 import { libraryAppIds, jobPollDelay } from '../src/lib/jobs.ts'
 import { getPreference, savePreference } from '../src/lib/preferences.ts'
 
@@ -57,4 +57,12 @@ test('preferences share JSON storage with the previous frontend and tolerate una
   } finally {
     globalThis.window = oldWindow
   }
+})
+
+test('quote text preserves dialogue lines and wraps plain text once', () => {
+  const dialogue = 'Scout: "Ready?"\nMage: "Always."'
+  assert.equal(formatQuote(dialogue), dialogue)
+  assert.equal(formatQuote('Ready?'), '"Ready?"')
+  assert.equal(formatQuote('"Ready?"'), '"Ready?"')
+  assert.equal(formatQuote('“Ready?”'), '“Ready?”')
 })

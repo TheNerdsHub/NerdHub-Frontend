@@ -1,6 +1,5 @@
 <script lang="ts">
+  import { formatQuote } from '#lib/quotes'
   let { value }: { value: string } = $props()
 </script>
-{#if value.includes(':\n') || value.includes(': "')}
-  {#each value.split('\n') as line}<div>{line}</div>{/each}
-{:else}"{value}"{/if}
+<span style="white-space: pre-line">{formatQuote(value)}</span>

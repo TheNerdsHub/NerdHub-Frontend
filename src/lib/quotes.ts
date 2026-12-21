@@ -39,3 +39,9 @@ export function quoteRequest(filters: QuoteFilters, page: number) {
   }
   return params.toString()
 }
+
+export function formatQuote(value: string) {
+  const text = value.trim()
+  return /^(?:"[\s\S]*"|“[\s\S]*”)$/u.test(text) || /^[^:\n]+:\s*["“]/u.test(text)
+    ? text : `"${text}"`
+}
