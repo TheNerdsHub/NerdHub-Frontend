@@ -1,11 +1,17 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte'
   import { invalidateAll } from '$app/navigation'
   import { getPreference, savePreference } from '#lib/preferences'
   import { gameService, HttpError } from '#lib/services'
   import { invalidateReads } from '#lib/catalog'
   import { jobPollDelay } from '#lib/jobs'
 
-  let { title, start }: { title: string; start: () => Promise<{ operationId: string }> } = $props()
+  let { title, start, label, resultActions }: {
+    title: string
+    label?: string
+    start: () => Promise<{ operationId: string }>
+    resultActions?: Snippet<[string, Record<string, unknown>]>
+  } = $props()
   const storageKey = $derived(`nerdhub-update-${title}`)
   let id = $state('')
   let starting = $state(false)
@@ -74,15 +80,24 @@
 </script>
 
 <div class="job-runner">
-  <button type="button" disabled={running} onclick={() => void enqueue()}>{running ? 'Executing…' : `Start ${title}`}</button>
+  <button type="button" disabled={running} onclick={() => void enqueue()}>{running ? 'Running…' : label ?? `Start ${title}`}</button>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if running || progress?.progress === 100}
     <div aria-live="polite" class="job-progress">
       <div class="section-heading"><span>{progress?.phase ?? 'Starting'}</span><span>{progress?.progress ?? 0}%</span></div>
-      <progress aria-label={`${title} progress`} value={progress?.progress ?? 0} max="100"></progress>
+      <progress aria-label={`${label ?? title} progress`} value={progress?.progress ?? 0} max="100"></progress>
       <p>{interrupted ? 'Connection interrupted. Retrying…' : progress?.message ?? ''}</p>
     </div>
   {/if}
   {#if expired}<p class="muted">This update record has expired.</p>{/if}
-  {#if progress?.result}<pre>{JSON.stringify(progress.result, null, 2)}</pre>{/if}
+  {#if progress?.result}
+    {@const result = progress.result}
+    {#if typeof result.totalGamesCount === 'number'}
+      <p>{result.totalGamesCount} games · {result.updatedGamesCount} updated · {result.skippedGamesCount} skipped · {result.failedGamesCount} failed</p>
+    {/if}
+    {#if resultActions && progress.progress === 100}
+      {#key id}{@render resultActions(id, result)}{/key}
+    {/if}
+    <details><summary>Full results</summary><pre>{JSON.stringify(result, null, 2)}</pre></details>
+  {/if}
 </div>
