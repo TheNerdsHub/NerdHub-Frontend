@@ -5,6 +5,7 @@
   import { formatDate, formatDateTime, formatPlaytime, calculateTotalPlaytime, getLastPlayedDate, getProxyImageUrl, gameService } from '#lib/services'
   import { useSession } from '#lib/session.svelte'
   import OwnerActions from '#lib/ui/OwnerActions.svelte'
+  import SteamAchievements from '#lib/ui/SteamAchievements.svelte'
   import type { PageProps } from './$types'
 
   let { data }: PageProps = $props()
@@ -94,7 +95,8 @@
       {#if sale > 0}<span class="sale">−{sale}%</span>{#if game.priceOverview?.initialFormatted}<s>{game.priceOverview.initialFormatted}</s>{/if}{/if}
       <strong>{priceText(game)}</strong>
     </div>
-    <nav aria-label="Storefronts" class="detail-links">
+    <nav aria-label="Game links" class="detail-links">
+      <a href="#achievements">Achievements</a>
       <a href={`https://store.steampowered.com/app/${game.appid}`} target="_blank" rel="noreferrer">Steam</a>
       <a href={`https://steamdb.info/app/${game.appid}`} target="_blank" rel="noreferrer">SteamDB</a>
       <a href={`https://www.protondb.com/app/${game.appid}`} target="_blank" rel="noreferrer">ProtonDB</a>
@@ -102,6 +104,22 @@
     {/if}
   </div>
 </section>
+{#if game.editions?.length}
+  <section class="panel">
+    <h2>Merged Entries</h2>
+    <ul>
+      {#each game.editions as edition (edition.id)}
+        <li>
+          {edition.name || game.name}
+          {#if edition.platformName} · {edition.platformName}{/if}
+          {#if edition.appid}
+            · <a href={`https://store.steampowered.com/app/${edition.appid}`} target="_blank" rel="noreferrer">Steam</a>
+          {:else if edition.librarySource} · {edition.librarySource}{/if}
+        </li>
+      {/each}
+    </ul>
+  </section>
+{/if}
 {#if !game.appid}
   <div class="detail-panels">
     {#if game.shortDescription}
@@ -204,6 +222,9 @@
     </section>
   </div>
 </div>
+{#key game.appid}
+  <SteamAchievements appId={game.appid} />
+{/key}
 {/if}
 
 <style>

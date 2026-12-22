@@ -9,6 +9,8 @@
   import Blacklist from './Blacklist.svelte'
   import ManualGame from './ManualGame.svelte'
   import PlayniteImport from './PlayniteImport.svelte'
+  import MergeSuggestions from './MergeSuggestions.svelte'
+  import ScheduledTasks from './ScheduledTasks.svelte'
   let blacklist: Blacklist
   import OwnerActions from '#lib/ui/OwnerActions.svelte'
 
@@ -29,6 +31,7 @@
   let submitError = $state('')
   let steamIds = $state('')
   let appIds = $state('')
+  let libraryImportRevision = $state(0)
   let batchSize = $state(400)
   const sorted = $derived([...mappings].sort((a, b) => {
     const comparison = (a[sortBy] ?? '').localeCompare(b[sortBy] ?? '')
@@ -113,7 +116,8 @@
     </JobRunner>
   </section>
 
-  <PlayniteImport {mappings} />
+  <PlayniteImport {mappings} onImported={() => { libraryImportRevision++ }} />
+  <MergeSuggestions refresh={libraryImportRevision} />
 
   <section class="panel maintenance">
     <h2>Catalog Maintenance</h2>
@@ -136,6 +140,8 @@
       <JobRunner title="Manifests" label="Refresh all game details" start={() => gameService.startGameInfoUpdate()} />
     </section>
   </section>
+
+  <ScheduledTasks {mappings} />
 
   <Blacklist bind:this={blacklist} />
 

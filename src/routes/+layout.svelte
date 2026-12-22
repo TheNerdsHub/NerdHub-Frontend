@@ -13,6 +13,8 @@
   let canScrollUp = $state(false)
   const links = [
     { path: '/games', label: 'Games' }, { path: '/about', label: 'About' },
+    { path: '/wishlists', label: 'Wishlists', member: true },
+    { path: '/brackets', label: 'Brackets', member: true },
     { path: '/quotes', label: 'Quotes', member: true },
     { path: '/admin', label: 'Admin', admin: true },
   ]

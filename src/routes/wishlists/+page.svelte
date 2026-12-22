@@ -1,0 +1,95 @@
+<script lang="ts">
+  import { gameService, type SteamWishlistPage } from '#lib/game-service'
+  import { formatDate, formatDateTime } from '#lib/date-utils'
+  import { useSession } from '#lib/session.svelte'
+  import Access from '#lib/ui/Access.svelte'
+  import JobRunner from '#lib/ui/JobRunner.svelte'
+
+  const session = useSession()
+  let selected = $state('')
+  let data = $state<SteamWishlistPage | null>(null)
+  let loading = $state(true)
+  let failed = $state(false)
+  let refresh = $state(0)
+  const items = $derived([...(data?.items ?? [])].sort((a, b) =>
+    a.priority - b.priority || (a.name ?? '').localeCompare(b.name ?? '') || a.appId - b.appId))
+
+  $effect(() => {
+    if (!session.canViewQuotes) return
+    const account = selected
+    const controller = new AbortController()
+    void refresh
+    loading = true
+    failed = false
+    void gameService.getWishlists(account, controller.signal).then(value => {
+      if (!controller.signal.aborted) data = value
+    }).catch(() => {
+      if (!controller.signal.aborted) failed = true
+    }).finally(() => {
+      if (!controller.signal.aborted) loading = false
+    })
+    return () => controller.abort()
+  })
+</script>
+
+<svelte:head><title>Steam Wishlists · NerdHub</title></svelte:head>
+<Access>
+  <h1>Steam Wishlists</h1>
+  <section class="panel control-stack">
+    {#if data?.accounts.length}
+      <label>Linked account
+        <select value={selected || data.steamId || ''} onchange={event => { selected = event.currentTarget.value }}>
+          {#each data.accounts as account (account.steamId)}
+            <option value={account.steamId}>{account.name}</option>
+          {/each}
+        </select>
+      </label>
+    {/if}
+    {#if session.canAdmin}
+      <JobRunner title="Steam wishlists" label="Sync wishlists" start={gameService.startWishlistSync}
+        onComplete={() => { refresh++ }} />
+    {/if}
+    {#if loading}
+      <p role="status">Loading wishlists…</p>
+    {:else if failed}
+      <p class="error" role="alert">Could not load Steam wishlists.</p>
+      <button type="button" onclick={() => { refresh++ }}>Retry</button>
+    {:else if !data?.accounts.length}
+      <p class="muted">No Steam accounts are linked.</p>
+    {:else if data.status === 'unavailable'}
+      <p class="muted">Steam did not provide a wishlist for this account.</p>
+    {:else if data.status === 'failed'}
+      <p class="error">The last wishlist sync for this account failed.</p>
+    {:else if data.status === 'pending'}
+      <p class="muted">This account’s wishlist is waiting for its first sync.</p>
+    {:else}
+      <div class="section-heading">
+        <strong>{items.length} {items.length === 1 ? 'item' : 'items'}</strong>
+        {#if data.syncedAt}<small class="muted">Synced {formatDateTime(data.syncedAt)}</small>{/if}
+      </div>
+      {#if items.length}
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th scope="col">Game</th><th scope="col">Added</th></tr></thead>
+            <tbody>
+              {#each items as item (item.appId)}
+                <tr>
+                  <td>
+                    {#if item.inCatalog}
+                      <a href={`/games/${item.appId}`}>{item.name || `Steam app ${item.appId}`}</a>
+                    {:else}
+                      <a href={`https://store.steampowered.com/app/${item.appId}`} target="_blank" rel="noreferrer">
+                        {item.name || `Steam app ${item.appId}`}
+                      </a>
+                    {/if}
+                  </td>
+                  <td>{item.addedAt ? formatDate(item.addedAt) : '—'}</td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        </div>
+      {/if}
+    {/if}
+  </section>
+</Access>

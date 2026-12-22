@@ -6,11 +6,12 @@
   import { invalidateReads } from '#lib/catalog'
   import { jobPollDelay } from '#lib/jobs'
 
-  let { title, start, label, resultActions }: {
+  let { title, start, label, resultActions, onComplete }: {
     title: string
     label?: string
     start: () => Promise<{ operationId: string }>
     resultActions?: Snippet<[string, Record<string, unknown>]>
+    onComplete?: () => void
   } = $props()
   const storageKey = $derived(`nerdhub-update-${title}`)
   let id = $state('')
@@ -43,6 +44,7 @@
         if (next.progress === 100) {
           invalidateReads('/api/catalog?', '/api/catalog/filters', '/api/catalog/featured', '/api/Games/')
           void invalidateAll()
+          onComplete?.()
           return
         }
         timer = setTimeout(poll, jobPollDelay(next.retryAfterSeconds))

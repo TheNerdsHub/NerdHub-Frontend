@@ -95,11 +95,13 @@ test('sign-out posts with a token and accepts an empty successful response', asy
   assert.equal(await api.postEmpty('/api/session/logout'), undefined)
   assert.equal(headers(1).get('X-CSRF-TOKEN'), 'signing-out')
   assert.equal(requests()[1][1].method, 'POST')
+  assert.equal(requests()[1][1].body, undefined)
 })
 
 test('game and quote adapters preserve string IDs, update scopes, and repeated filters', async t => {
   const result = () => Response.json({ items: [], total: null, hasMore: false })
-  const { requests } = mockRequests(t, session('csrf'), ...Array(6).fill(result), new Response(null, { status: 204 }))
+  const empty = () => new Response(null, { status: 204 })
+  const { requests, headers } = mockRequests(t, session('csrf'), ...Array(6).fill(result), empty(), empty(), empty())
   const { gameService } = await import('../src/lib/game-service.ts')
   const { quoteService } = await import('../src/lib/quote-service.ts')
   await gameService.startUpdate(' 76561198000000001 , , 76561198000000002 ', true, [42])
@@ -111,6 +113,10 @@ test('game and quote adapters preserve string IDs, update scopes, and repeated f
   await quoteService.getPage(query, signal)
   await gameService.getProgress('job', signal)
   await gameService.deleteGame(42)
+  const id = '0123456789abcdef01234567'
+  const partyPlay = { minPlayers: 2, maxPlayers: 4, singleCopy: true, mod: { maxPlayers: 10, allPlayers: false } }
+  await gameService.setPartyPlay(id, partyPlay)
+  await gameService.setPartyPlay(id, null)
   assert.equal(new URL(requests()[7][0]).pathname, '/api/Games/42')
   assert.equal(requests()[7][1].method, 'DELETE')
   assert.deepEqual(requests().slice(1, 5).map(([, options]) => JSON.parse(options.body)), [
@@ -122,6 +128,14 @@ test('game and quote adapters preserve string IDs, update scopes, and repeated f
   assert.deepEqual(quotes.searchParams.getAll('persons'), ['A&B', '雪'])
   assert.equal(requests()[5][1].signal, signal)
   assert.equal(requests()[6][0], 'https://nerdhub.invalid/api/update-jobs/job')
+  for (const index of [8, 9]) {
+    assert.equal(new URL(requests()[index][0]).pathname, `/api/Games/by-id/${id}/party-play`)
+    assert.equal(requests()[index][1].method, 'POST')
+    assert.equal(headers(index).get('X-CSRF-TOKEN'), 'csrf')
+    assert.equal(headers(index).get('Content-Type'), 'application/json')
+  }
+  assert.deepEqual(JSON.parse(requests()[8][1].body), { partyPlay })
+  assert.deepEqual(JSON.parse(requests()[9][1].body), { partyPlay: null })
 })
 
 test('admin catalog searches include unpriced games and exclude partial ID matches', async t => {

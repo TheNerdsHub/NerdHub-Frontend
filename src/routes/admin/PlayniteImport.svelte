@@ -2,7 +2,7 @@
   import { invalidateReads } from '#lib/catalog'
   import { gameService, type PlayniteImportResult, type UserMapping } from '#lib/game-service'
 
-  let { mappings }: { mappings: UserMapping[] } = $props()
+  let { mappings, onImported }: { mappings: UserMapping[]; onImported: () => void } = $props()
   let importing = $state(false)
   let error = $state('')
   let result = $state<PlayniteImportResult | null>(null)
@@ -32,6 +32,7 @@
     importing = true
     try {
       result = await gameService.importPlaynite(data)
+      if (result.imported) onImported()
       keepSeparate = []
       if (!result.reviewCount) form.reset()
     } catch (failure) {
@@ -95,7 +96,19 @@
     {/if}
   </form>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
-  {#if result}<p role="status">Imported {result.imported} games. Skipped {result.skipped} rows.</p>{/if}
+  {#if result}
+    <div role="status">
+      <p>Processed {result.imported} library entries. Skipped {result.skipped} rows.</p>
+      {#if result.duplicateRows || result.missingIdentityRows || result.blockedSteamRows}
+        <ul>
+          {#if result.duplicateRows}<li>{result.duplicateRows} repeated store IDs in this file</li>{/if}
+          {#if result.missingIdentityRows}<li>{result.missingIdentityRows} missing a source or game ID</li>{/if}
+          {#if result.blockedSteamRows}<li>{result.blockedSteamRows} blocked Steam apps</li>{/if}
+        </ul>
+      {/if}
+      <a href="#merge-suggestions">Review likely duplicates</a>
+    </div>
+  {/if}
 </section>
 
 <style>

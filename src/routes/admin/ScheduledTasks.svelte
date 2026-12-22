@@ -1,0 +1,282 @@
+<script lang="ts">
+  import { onMount, tick } from 'svelte'
+  import { libraryAppIds } from '#lib/jobs'
+  import { scheduledTasks, taskLabels, frequencyLabels, type ScheduleRequest, type ScheduledTask } from '#lib/scheduled-tasks'
+  import type { UserMapping } from '#lib/game-service'
+
+  let { mappings }: { mappings: UserMapping[] } = $props()
+  let browserZone = ''
+  let timeZoneId = $state('')
+  let tasks = $state<ScheduledTask[]>([])
+  let kind = $state<ScheduleRequest['task']['kind']>('libraries')
+  let frequency = $state<ScheduleRequest['frequency']>('daily')
+  let runAt = $state('')
+  let intervalHours = $state<number | undefined>(6)
+  let steamIds = $state('')
+  let appIds = $state('')
+  let batchSize = $state<number | undefined>(400)
+  let editing = $state<string | null>(null)
+  let form: HTMLFormElement
+  let loading = $state(true)
+  let busy = $state(false)
+  let loadError = $state('')
+  let actionError = $state('')
+  let notice = $state('')
+  let listRequest: AbortController | undefined
+  let mounted = false
+
+  function localInput(date: Date, zone: string) {
+    const parts = new Intl.DateTimeFormat('en', {
+      timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    }).formatToParts(date)
+    const fields = Object.fromEntries(parts.map(part => [part.type, part.value]))
+    return `${fields.year}-${fields.month}-${fields.day}T${fields.hour}:${fields.minute}`
+  }
+
+  function displayDate(value: string, zone: string) {
+    return new Intl.DateTimeFormat('en', {
+      dateStyle: 'medium', timeStyle: 'short', timeZone: zone,
+    }).format(new Date(value))
+  }
+
+  const defaultTime = (zone: string) => localInput(new Date(Date.now() + 60 * 60_000), zone)
+
+  function selectKind(event: Event & { currentTarget: HTMLSelectElement }) {
+    kind = event.currentTarget.value as ScheduleRequest['task']['kind']
+    if (kind !== 'prices' || editing) return
+    frequency = 'hours'
+    intervalHours = 6
+    const now = new Date()
+    const first = new Date(now)
+    const hour = [3, 9, 15, 21].find(value => value > now.getHours()) ?? 27
+    first.setHours(hour, 0, 0, 0)
+    runAt = localInput(first, timeZoneId)
+  }
+
+  async function reload() {
+    if (!mounted) return
+    listRequest?.abort()
+    const request = new AbortController()
+    listRequest = request
+    try {
+      const next = await scheduledTasks.list(request.signal)
+      if (request.signal.aborted) return
+      tasks = next
+      loadError = ''
+    } catch (failure) {
+      if (!request.signal.aborted)
+        loadError = failure instanceof Error ? failure.message : 'Could not load scheduled tasks.'
+    } finally {
+      if (!request.signal.aborted) loading = false
+    }
+  }
+
+  onMount(() => {
+    mounted = true
+    browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+    timeZoneId = browserZone
+    runAt = defaultTime(timeZoneId)
+    void reload()
+    const timer = setInterval(reload, 10_000)
+    return () => { mounted = false; clearInterval(timer); listRequest?.abort() }
+  })
+
+  function reset() {
+    editing = null
+    kind = 'libraries'
+    frequency = 'daily'
+    timeZoneId = browserZone
+    runAt = defaultTime(timeZoneId)
+    intervalHours = 6
+    steamIds = ''
+    appIds = ''
+    batchSize = 400
+  }
+
+  async function edit(task: ScheduledTask) {
+    editing = task.id
+    kind = task.task.kind
+    frequency = task.frequency
+    timeZoneId = task.timeZoneId
+    intervalHours = task.intervalHours ?? 6
+    runAt = task.nextRunAt && new Date(task.nextRunAt).getTime() > Date.now()
+      ? localInput(new Date(task.nextRunAt), timeZoneId)
+      : defaultTime(timeZoneId)
+    steamIds = task.task.steamIds?.join(', ') ?? ''
+    appIds = task.task.appIds?.join(', ') ?? ''
+    batchSize = task.task.batchSize ?? 400
+    actionError = ''
+    notice = ''
+    await tick()
+    form.querySelector('select')?.focus()
+  }
+
+  async function change(action: () => Promise<void>, message: string) {
+    if (busy) return
+    busy = true
+    actionError = ''
+    notice = ''
+    try {
+      await action()
+      notice = message
+      await reload()
+    } catch (failure) {
+      actionError = failure instanceof Error ? failure.message : 'Could not save the schedule.'
+    } finally { busy = false }
+  }
+
+  function save(event: SubmitEvent) {
+    event.preventDefault()
+    void change(async () => {
+      const request: ScheduleRequest = { task: { kind }, frequency, timeZoneId, localRunAt: runAt }
+      if (frequency === 'hours') request.intervalHours = intervalHours
+      if (kind === 'libraries') {
+        request.task.steamIds = steamIds.split(',').map(id => id.trim()).filter(Boolean)
+        request.task.appIds = libraryAppIds(appIds)
+      }
+      if (kind === 'metadata') request.task.appIds = libraryAppIds(appIds)
+      if (kind === 'prices') request.task.batchSize = batchSize
+      if (editing) await scheduledTasks.edit(editing, request)
+      else await scheduledTasks.create(request)
+      reset()
+    }, editing ? 'Schedule updated.' : 'Task scheduled.')
+  }
+
+  function toggle(task: ScheduledTask) {
+    void change(async () => { await scheduledTasks.setEnabled(task.id, !task.enabled) },
+      task.enabled ? 'Schedule paused.' : 'Schedule resumed.')
+  }
+
+  function remove(task: ScheduledTask) {
+    if (!window.confirm(`Delete the schedule for ${taskLabels[task.task.kind].toLowerCase()}?`)) return
+    void change(async () => {
+      await scheduledTasks.delete(task.id)
+      if (editing === task.id) reset()
+    }, 'Schedule deleted.')
+  }
+</script>
+
+<section class="panel schedules" aria-labelledby="scheduled-tasks">
+  <h2 id="scheduled-tasks">Scheduled Tasks</h2>
+  <div class="schedule-grid">
+    <form class="control-stack" bind:this={form} onsubmit={save}>
+      <h3>{editing ? 'Edit schedule' : 'Create schedule'}</h3>
+      <fieldset class="control-stack" disabled={busy}>
+        <div class="schedule-field">
+          <label for="schedule-kind">Task</label>
+          <select id="schedule-kind" value={kind} onchange={selectKind}>
+            {#each Object.entries(taskLabels) as [value, label]}<option {value}>{label}</option>{/each}
+          </select>
+        </div>
+        {#if kind === 'libraries'}
+          <label>Steam IDs
+            <textarea rows="2" required placeholder="Comma-separated Steam IDs" bind:value={steamIds}></textarea>
+          </label>
+          {#if mappings.length}
+            <button type="button" onclick={() => { steamIds = mappings.map(account => account.steamId).join(', ') }}>
+              Use linked Steam IDs
+            </button>
+          {/if}
+        {/if}
+        {#if kind === 'libraries' || kind === 'metadata'}
+          <label>{kind === 'metadata' ? 'App ID (optional)' : 'App IDs (optional)'}
+            <input bind:value={appIds} placeholder={kind === 'metadata' ? 'Leave empty for the full catalog' : 'Leave empty for full libraries'}>
+          </label>
+        {/if}
+        {#if kind === 'prices'}
+          <label>Batch size
+            <input type="number" min="1" max="500" required bind:value={batchSize}>
+          </label>
+        {/if}
+        <div class="schedule-field">
+          <label for="schedule-frequency">Repeat</label>
+          <select id="schedule-frequency" bind:value={frequency}>
+            {#each Object.entries(frequencyLabels) as [value, label]}<option {value}>{label}</option>{/each}
+          </select>
+        </div>
+        {#if frequency === 'hours'}
+          <label>Hours between runs
+            <input type="number" min="1" max="23" required bind:value={intervalHours}>
+          </label>
+        {/if}
+        <label>{frequency === 'once' ? 'Run at' : 'First run'} {timeZoneId ? `(${timeZoneId})` : ''}
+          <input type="datetime-local" required bind:value={runAt}>
+        </label>
+        <div class="actions">
+          <button type="submit">{editing ? 'Save changes' : 'Schedule task'}</button>
+          {#if editing}<button type="button" onclick={reset}>Cancel edit</button>{/if}
+        </div>
+      </fieldset>
+    </form>
+    <div>
+      <h3>Saved schedules</h3>
+      {#if loadError}
+        <p class="error" role="alert">{loadError}</p>
+        <button type="button" onclick={() => void reload()}>Retry schedules</button>
+      {:else if loading}
+        <p class="muted">Loading schedules…</p>
+      {:else if !tasks.length}
+        <p class="muted">No tasks scheduled.</p>
+      {/if}
+      <ul class="schedule-list">
+        {#each tasks as task (task.id)}
+          <li>
+            <div class="section-heading">
+              <strong>{taskLabels[task.task.kind]}</strong>
+              <span class="muted">
+                {task.frequency === 'hours'
+                  ? task.intervalHours === 1 ? 'Hourly' : `Every ${task.intervalHours} hours`
+                  : frequencyLabels[task.frequency]}
+              </span>
+            </div>
+            {#if task.task.steamIds?.length}
+              <p class="muted accounts">{task.task.steamIds.map(id => {
+                const account = mappings.find(mapping => mapping.steamId === id)
+                return account?.nickname || account?.username || id
+              }).join(', ')}</p>
+            {/if}
+            {#if task.task.appIds?.length}<p class="muted">App IDs {task.task.appIds.join(', ')}</p>{/if}
+            {#if task.task.kind === 'prices'}<p class="muted">Batch size {task.task.batchSize}</p>{/if}
+            {#if task.nextRunAt}
+              <p>{task.enabled ? 'Next run' : 'Paused'} · {displayDate(task.nextRunAt, task.timeZoneId)} ({task.timeZoneId})</p>
+            {/if}
+            {#if task.lastQueuedAt && task.lastProgress}
+              <p>Last run · {displayDate(task.lastQueuedAt, task.timeZoneId)} ({task.timeZoneId}) · {task.lastProgress.phase}</p>
+              {#if task.lastProgress.progress < 100}
+                <progress aria-label="Last run progress" value={task.lastProgress.progress} max="100"></progress>
+              {/if}
+              <p class="muted">{task.lastProgress.message}</p>
+            {/if}
+            <div class="actions">
+              <button type="button" disabled={busy} onclick={() => void edit(task)}>Edit</button>
+              {#if task.nextRunAt}
+                <button type="button" disabled={busy} onclick={() => toggle(task)}>{task.enabled ? 'Pause' : 'Resume'}</button>
+              {/if}
+              <button type="button" disabled={busy} onclick={() => remove(task)}>Delete</button>
+            </div>
+          </li>
+        {/each}
+      </ul>
+    </div>
+  </div>
+  {#if notice}<p role="status">{notice}</p>{/if}
+  {#if actionError}<p class="error" role="alert">{actionError}</p>{/if}
+</section>
+
+<style>
+  .schedules { grid-column: 1 / -1; }
+  h3 { margin: 0 0 .5rem; }
+  .schedule-grid { display: grid; gap: 1.5rem; align-items: start; }
+  .schedule-field { display: grid; gap: .35rem; }
+  fieldset { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
+  .schedule-list { list-style: none; padding: 0; margin: 0; }
+  .schedule-list li { padding: .85rem 0; border-bottom: 1px solid var(--line); }
+  .schedule-list li:last-child { border-bottom: 0; }
+  .schedule-list p { margin: .4rem 0; overflow-wrap: anywhere; }
+  .schedule-list .actions { margin-top: .65rem; }
+  progress { width: 100%; }
+  @media (min-width: 48rem) {
+    .schedule-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  }
+</style>

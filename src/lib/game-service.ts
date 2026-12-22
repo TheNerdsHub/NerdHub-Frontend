@@ -1,5 +1,34 @@
 import { api, type PageResult } from './api.ts'
 
+export interface PartyPlay {
+  minPlayers: number
+  maxPlayers: number
+  singleCopy: boolean
+  mod?: { maxPlayers: number; allPlayers: boolean }
+}
+
+export interface GameEdition {
+  id: string
+  appid: number | null
+  name: string | null
+  platformName: string | null
+  librarySource: string | null
+}
+
+export interface GameMergeSuggestion {
+  source: GameEdition
+  target: GameEdition
+  reason: 0 | 1 | 2
+}
+
+export interface MergeSuggestionPage {
+  items: GameMergeSuggestion[]
+  total: number
+  page: number
+  lastPage: number
+  pageSize: number
+}
+
 export interface GameDetails {
   id?: string
   appid: number | null
@@ -8,6 +37,9 @@ export interface GameDetails {
   headerImage?: string
   platformName?: string
   librarySource?: string
+  mergedAppIds?: number[]
+  editionCount?: number
+  editions?: GameEdition[]
   manualOwners?: { name: string; playtimeMinutes: number | null }[]
   manualOwnerNames?: string[]
   capsuleImage?: string
@@ -28,6 +60,7 @@ export interface GameDetails {
   metacritic?: { score: number }
   releaseDate?: { date: string; comingSoon: boolean }
   categories?: { description: string }[]
+  partyPlay?: PartyPlay | null
   detailedDescription?: string
   aboutTheGame?: string
   controllerSupport?: string
@@ -59,6 +92,9 @@ export interface UserMapping {
 export interface PlayniteImportResult {
   imported: number
   skipped: number
+  duplicateRows: number
+  missingIdentityRows: number
+  blockedSteamRows: number
   reviewCount: number
   potentialDuplicates: {
     row: number
@@ -75,12 +111,47 @@ export interface PlayniteImportResult {
   }[]
 }
 
-export function gameHref(game: GameDetails) {
+export interface SteamWishlistPage {
+  accounts: { steamId: string; name: string }[]
+  steamId: string | null
+  status: 'pending' | 'synced' | 'unavailable' | 'failed'
+  syncedAt: string | null
+  items: { appId: number; name: string | null; priority: number; addedAt: string | null; inCatalog: boolean }[]
+}
+
+export interface SteamAchievement {
+  id: string
+  name: string
+  description: string | null
+  icon: string | null
+  iconGray: string | null
+  hidden: boolean
+}
+
+export interface SteamAchievementProgress {
+  steamId: string
+  name: string
+  status: 'synced' | 'unavailable' | 'failed'
+  unlocks: { id: string; unlockedAt: string | null }[]
+}
+
+export function gameHref(game: Pick<GameDetails, 'id' | 'appid'>) {
   const key = game.appid || game.id
   return key ? `/games/${key}` : null
 }
 
 export const gameService = {
+  getWishlists: (steamId: string, signal?: AbortSignal) =>
+    api.get<SteamWishlistPage>(`/api/steam/wishlists?${new URLSearchParams({ steamId })}`, signal),
+
+  startWishlistSync: () => api.post<{ operationId: string }>('/api/update-jobs', { kind: 'wishlists' }),
+
+  getAchievements: (appId: number, signal?: AbortSignal) =>
+    api.get<SteamAchievement[]>(`/api/steam/games/${appId}/achievements`, signal),
+
+  getAchievementProgress: (appId: number, signal?: AbortSignal) =>
+    api.get<SteamAchievementProgress[]>(`/api/steam/games/${appId}/achievement-progress`, signal),
+
   getUserMappings: () => api.get<UserMapping[]>('/api/Games/get-all-usernames'),
 
   addOrUpdateUserMapping: (mapping: UserMapping) =>
@@ -90,6 +161,14 @@ export const gameService = {
 
   importPlaynite: (form: FormData) =>
     api.post<PlayniteImportResult>('/api/Games/playnite', form),
+
+  getMergeSuggestions: (page: number, pageSize: number, signal?: AbortSignal) =>
+    api.get<MergeSuggestionPage>(`/api/Games/merge-suggestions?${new URLSearchParams({
+      page: String(page), pageSize: String(pageSize),
+    })}`, signal),
+
+  dismissMergeSuggestion: (sourceId: string, targetId: string) =>
+    api.postEmpty('/api/Games/merge-suggestions/dismiss', { sourceId, targetId }),
 
   startUpdate: (steamIds: string, overrideExisting = false, appIds?: number[]) =>
     api.post<{ operationId: string }>('/api/update-jobs', {
@@ -108,13 +187,16 @@ export const gameService = {
     })}`)
     // Catalog search falls back to partial matches for missing IDs. Never offer those for deletion.
     if (/^\d+$/.test(search)) {
-      const items = result.items.filter(game => game.appid === Number(search))
+      const items = result.items.filter(game => game.appid === Number(search) || game.mergedAppIds?.includes(Number(search)))
       return { items, total: items.length, hasMore: false }
     }
     return result
   },
   deleteGame: (id: number) => api.delete(`/api/Games/${id}`),
   deleteManualGame: (id: string) => api.delete(`/api/Games/by-id/${id}`),
+  mergeGames: (sourceId: string, targetId: string) => api.postEmpty('/api/Games/merge', { sourceId, targetId }),
+  setPartyPlay: (id: string, partyPlay: PartyPlay | null) =>
+    api.postEmpty(`/api/Games/by-id/${encodeURIComponent(id)}/party-play`, { partyPlay }),
 
   getBlacklist: (signal?: AbortSignal) => api.get<number[]>("/api/Games/blacklist", signal),
   addToBlacklist: (id: number) => api.post<{ added: number; alreadyListed: number }>('/api/Games/blacklist', id),

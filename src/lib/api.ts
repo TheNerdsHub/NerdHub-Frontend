@@ -75,8 +75,13 @@ export const api = {
     await requireSuccess(response, endpoint, 'POST')
     return response.json()
   },
-  async postEmpty(endpoint: string): Promise<void> {
-    const response = await write(endpoint, { method: 'POST' })
+  async put<T>(endpoint: string, data: unknown): Promise<T> {
+    const response = await write(endpoint, { method: 'PUT', body: JSON.stringify(data) })
+    await requireSuccess(response, endpoint, 'PUT')
+    return response.json()
+  },
+  async postEmpty(endpoint: string, data?: unknown): Promise<void> {
+    const response = await write(endpoint, { method: 'POST', body: JSON.stringify(data) })
     await requireSuccess(response, endpoint, 'POST')
   },
   async delete(endpoint: string): Promise<void> {
