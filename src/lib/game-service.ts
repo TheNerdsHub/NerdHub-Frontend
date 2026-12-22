@@ -36,6 +36,7 @@ export interface UnlinkedGame {
   platformName: string | null
   librarySource: string | null
   isPlayniteImport: boolean | null
+  canBlacklist: boolean
 }
 
 export interface UnlinkedGamePage {
@@ -44,6 +45,22 @@ export interface UnlinkedGamePage {
   page: number
   lastPage: number
   igdbEnabled: boolean
+}
+
+export type MetadataQueue = 'all' | 'match' | 'igdb'
+
+export interface SteamMatch {
+  appId: number
+  name: string
+  inCatalog: boolean
+  similarity: number
+}
+
+export interface ManualBlacklistEntry {
+  id: string
+  name: string | null
+  platform: string | null
+  source: string | null
 }
 
 export interface IgdbMatch {
@@ -123,6 +140,7 @@ export interface PlayniteImportResult {
   duplicateRows: number
   missingIdentityRows: number
   blockedSteamRows: number
+  blockedManualRows: number
   reviewCount: number
   potentialDuplicates: {
     row: number
@@ -190,8 +208,27 @@ export const gameService = {
   importPlaynite: (form: FormData) =>
     api.post<PlayniteImportResult>('/api/Games/playnite', form),
 
-  getUnlinkedGames: (page: number, signal?: AbortSignal) =>
-    api.get<UnlinkedGamePage>(`/api/Games/metadata/unlinked?page=${page}`, signal),
+  getUnlinkedGames: (page: number, queue: MetadataQueue, signal?: AbortSignal) =>
+    api.get<UnlinkedGamePage>(`/api/Games/metadata/unlinked?${new URLSearchParams({ page: String(page), queue })}`, signal),
+
+  getPendingSteamIds: () => api.get<number[]>('/api/Games/metadata/pending-steam'),
+
+  refreshPendingSteam: (ids: number[]) =>
+    api.post<{ operationId: string }>('/api/Games/metadata/pending-steam', ids),
+
+  searchSteamMatch: (id: string, title: string, signal?: AbortSignal) =>
+    api.get<SteamMatch[]>(`/api/Games/metadata/by-id/${encodeURIComponent(id)}/steam?${new URLSearchParams({ title })}`, signal),
+
+  linkSteamMatch: (id: string, appId: number, mergeExisting: boolean) =>
+    api.postEmpty(`/api/Games/metadata/by-id/${encodeURIComponent(id)}/steam`, { appId, mergeExisting }),
+
+  getManualBlacklist: (signal?: AbortSignal) =>
+    api.get<ManualBlacklistEntry[]>('/api/Games/metadata/manual-blacklist', signal),
+
+  unblockManualGame: (id: string) => api.delete(`/api/Games/metadata/manual-blacklist/${encodeURIComponent(id)}`),
+
+  blacklistAndDelete: (id: string) =>
+    api.postEmpty(`/api/Games/metadata/by-id/${encodeURIComponent(id)}/blacklist-and-delete`),
 
   searchIgdb: (title: string, signal?: AbortSignal) =>
     api.get<IgdbMatch[]>(`/api/Games/metadata/igdb?${new URLSearchParams({ title })}`, signal),

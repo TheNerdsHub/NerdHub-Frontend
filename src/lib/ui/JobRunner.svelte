@@ -6,9 +6,10 @@
   import { invalidateReads } from '#lib/catalog'
   import { jobPollDelay } from '#lib/jobs'
 
-  let { title, start, label, resultActions, onComplete }: {
+  let { title, start, label, disabled = false, resultActions, onComplete }: {
     title: string
     label?: string
+    disabled?: boolean
     start: () => Promise<{ operationId: string }>
     resultActions?: Snippet<[string, Record<string, unknown>]>
     onComplete?: () => void
@@ -29,6 +30,7 @@
   $effect(() => {
     const operation = id
     if (!operation) return
+    const completionKey = `${storageKey}-completed`
     let timer: ReturnType<typeof setTimeout> | undefined
     const controller = new AbortController()
     progress = null
@@ -42,9 +44,12 @@
         progress = next
         interrupted = false
         if (next.progress === 100) {
-          invalidateReads('/api/catalog?', '/api/catalog/filters', '/api/catalog/featured', '/api/Games/')
-          void invalidateAll()
-          onComplete?.()
+          if (getPreference(completionKey, '', 'sessionStorage') !== operation) {
+            savePreference(completionKey, operation, 'sessionStorage')
+            invalidateReads('/api/catalog?', '/api/catalog/filters', '/api/catalog/featured', '/api/Games/')
+            void invalidateAll()
+            onComplete?.()
+          }
           return
         }
         timer = setTimeout(poll, jobPollDelay(next.retryAfterSeconds))
@@ -82,7 +87,7 @@
 </script>
 
 <div class="job-runner">
-  <button type="button" disabled={running} onclick={() => void enqueue()}>{running ? 'Running…' : label ?? `Start ${title}`}</button>
+  <button type="button" disabled={running || disabled} onclick={() => void enqueue()}>{running ? 'Running…' : label ?? `Start ${title}`}</button>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if running || progress?.progress === 100}
     <div aria-live="polite" class="job-progress">

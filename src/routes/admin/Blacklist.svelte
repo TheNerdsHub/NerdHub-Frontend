@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { gameService } from '#lib/services'
+  import { gameService, type ManualBlacklistEntry } from '#lib/game-service'
   import AppLinks from './AppLinks.svelte'
   import ManageGames from './ManageGames.svelte'
 
@@ -16,11 +16,45 @@
   const candidate = $derived(/^[1-9]\d{0,9}$/.test(input) && Number(input) <= 2147483647 ? Number(input) : null)
   const matches = $derived(ids.filter(id => String(id).includes(input)))
   let saveError = $state('')
+  let manual = $state<ManualBlacklistEntry[]>([])
+  let manualLoading = $state(true)
+  let manualSaving = $state(false)
+  let manualError = $state('')
+  let manualController: AbortController | undefined
 
   onMount(() => {
     void reload()
-    return () => controller?.abort()
+    void reloadManual()
+    return () => { controller?.abort(); manualController?.abort() }
   })
+
+  export async function reloadManual() {
+    manualController?.abort()
+    manualController = new AbortController()
+    const { signal } = manualController
+    manualLoading = true
+    manualError = ''
+    try {
+      const entries = await gameService.getManualBlacklist(signal)
+      if (!signal.aborted) manual = entries
+    } catch (failure) {
+      if (!signal.aborted) manualError = failure instanceof Error ? failure.message : 'Could not load the non-Steam blacklist.'
+    } finally {
+      if (!signal.aborted) manualLoading = false
+    }
+  }
+
+  async function unblock(entry: ManualBlacklistEntry) {
+    if (manualSaving || !confirm(`Allow “${entry.name ?? 'Untitled game'}” to be added again? You can then re-import it or add it manually.`)) return
+    manualSaving = true
+    manualError = ''
+    try {
+      await gameService.unblockManualGame(entry.id)
+      manual = manual.filter(item => item.id !== entry.id)
+    } catch (failure) {
+      manualError = failure instanceof Error ? failure.message : 'Could not remove the blacklist entry.'
+    } finally { manualSaving = false }
+  }
 
   export async function reload() {
     controller?.abort()
@@ -102,6 +136,27 @@
         </li>
       {/each}
     </ul>
+  {/if}
+  <div class="section-heading">
+    <h3>Non-Steam Blacklist{manualLoading ? '' : ` (${manual.length})`}</h3>
+    <button type="button" disabled={manualLoading || manualSaving} onclick={reloadManual}>Refresh non-Steam blacklist</button>
+  </div>
+  {#if manualLoading}<p role="status">Loading non-Steam blacklist…</p>{/if}
+  {#if manualError}<p class="error" role="alert">{manualError}</p>{/if}
+  {#if manual.length}
+    <ul>
+      {#each manual as entry (entry.id)}
+        <li>
+          <strong>{entry.name ?? 'Untitled game'}</strong>
+          <span>{[entry.source ?? 'Manual', entry.platform].filter(Boolean).join(' · ')}</span>
+          <button class="find" type="button" disabled={manualLoading || manualSaving}
+            aria-label={`Remove ${entry.name ?? 'untitled game'} from non-Steam blacklist`}
+            onclick={() => unblock(entry)}>Remove from blacklist</button>
+        </li>
+      {/each}
+    </ul>
+  {:else if !manualLoading && !manualError}
+    <p>No non-Steam games are blacklisted.</p>
   {/if}
 </section>
 

@@ -120,7 +120,9 @@
   </section>
 
   <PlayniteImport {mappings} onImported={catalogChanged} />
-  <UnlinkedGames refresh={catalogRevision + mergeRevision} />
+  <UnlinkedGames refresh={catalogRevision + mergeRevision} onChanged={catalogChanged}
+    onBlacklisted={() => blacklist.reloadManual()}
+    onSteamBlacklisted={() => { catalogChanged(); void blacklist.reload() }} />
   <MergeSuggestions refresh={catalogRevision} onMerged={() => { mergeRevision++ }} />
 
   <section class="panel maintenance">
@@ -135,7 +137,7 @@
       <input type="range" aria-label="Games per price update batch" min="1" max="500" bind:value={batchSize}>
       <JobRunner title="Pricing" label="Update game prices" start={() => gameService.startPriceUpdate(batchSize)}>
         {#snippet resultActions(operationId, result)}
-          <SyncFailures {operationId} {result} pricing onAdded={() => blacklist.reload()} />
+          <SyncFailures {operationId} {result} kind="prices" onAdded={() => blacklist.reload()} />
         {/snippet}
       </JobRunner>
     </section>

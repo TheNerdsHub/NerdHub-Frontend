@@ -99,11 +99,12 @@
   {#if result}
     <div role="status">
       <p>Processed {result.imported} library entries. Skipped {result.skipped} rows.</p>
-      {#if result.duplicateRows || result.missingIdentityRows || result.blockedSteamRows}
+      {#if result.duplicateRows || result.missingIdentityRows || result.blockedSteamRows || result.blockedManualRows}
         <ul>
           {#if result.duplicateRows}<li>{result.duplicateRows} repeated store IDs in this file</li>{/if}
           {#if result.missingIdentityRows}<li>{result.missingIdentityRows} missing a source or game ID</li>{/if}
           {#if result.blockedSteamRows}<li>{result.blockedSteamRows} blocked Steam apps</li>{/if}
+          {#if result.blockedManualRows}<li>{result.blockedManualRows} blocked non-Steam games</li>{/if}
         </ul>
       {/if}
       <a href="#merge-suggestions">Review likely duplicates</a>

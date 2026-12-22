@@ -26,6 +26,7 @@
     return () => { active = false }
   })
   const game = $derived(data.game)
+  const appId = $derived(game.appid)
   const index = $derived(new Map(owners.map(user => [user.steamId, user])))
   const platforms = $derived([
     game.platforms?.windows && 'Windows', game.platforms?.mac && 'Mac', game.platforms?.linux && 'Linux',
@@ -48,7 +49,7 @@
   const platformAndSource = $derived([game.platformName, game.librarySource].filter(Boolean).join(' · '))
   const lastPlayed = $derived(getLastPlayedDate(game))
   const sale = $derived(game.priceObservation?.status === 'priced' ? game.priceOverview?.discountPercent ?? 0 : 0)
-  const adminTools = $derived(session.canAdmin && game.appid ? import('#lib/ui/JobRunner.svelte') : null)
+  const adminTools = $derived(session.canAdmin && appId ? import('#lib/ui/JobRunner.svelte') : null)
 
   function displayName(id: string) {
     const user = index.get(id)
