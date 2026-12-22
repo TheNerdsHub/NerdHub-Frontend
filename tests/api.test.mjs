@@ -99,7 +99,7 @@ test('sign-out posts with a token and accepts an empty successful response', asy
 
 test('game and quote adapters preserve string IDs, update scopes, and repeated filters', async t => {
   const result = () => Response.json({ items: [], total: null, hasMore: false })
-  const { requests } = mockRequests(t, session('csrf'), ...Array(6).fill(result))
+  const { requests } = mockRequests(t, session('csrf'), ...Array(6).fill(result), new Response(null, { status: 204 }))
   const { gameService } = await import('../src/lib/game-service.ts')
   const { quoteService } = await import('../src/lib/quote-service.ts')
   await gameService.startUpdate(' 76561198000000001 , , 76561198000000002 ', true, [42])
@@ -110,6 +110,9 @@ test('game and quote adapters preserve string IDs, update scopes, and repeated f
   const query = new URLSearchParams([['persons', 'A&B'], ['persons', '雪'], ['includeTotal', 'false']])
   await quoteService.getPage(query, signal)
   await gameService.getProgress('job', signal)
+  await gameService.deleteGame(42)
+  assert.equal(new URL(requests()[7][0]).pathname, '/api/Games/42')
+  assert.equal(requests()[7][1].method, 'DELETE')
   assert.deepEqual(requests().slice(1, 5).map(([, options]) => JSON.parse(options.body)), [
     { kind: 'libraries', steamIds: ['76561198000000001', '76561198000000002'], overrideExisting: true, appIds: [42] },
     { kind: 'metadata', appIds: [42] }, { kind: 'metadata', appIds: [] }, { kind: 'prices', batchSize: 400 },
@@ -119,4 +122,17 @@ test('game and quote adapters preserve string IDs, update scopes, and repeated f
   assert.deepEqual(quotes.searchParams.getAll('persons'), ['A&B', '雪'])
   assert.equal(requests()[5][1].signal, signal)
   assert.equal(requests()[6][0], 'https://nerdhub.invalid/api/update-jobs/job')
+})
+
+test('admin catalog searches include unpriced games and exclude partial ID matches', async t => {
+  const games = [{ appid: 1234, name: 'Captain' }]
+  const result = () => Response.json({ items: games, total: null, hasMore: true })
+  const { requests } = mockRequests(t, result, result, result)
+  const { gameService } = await import('../src/lib/game-service.ts')
+  assert.deepEqual(await gameService.searchCatalog('123', 1), { items: [], total: 0, hasMore: false })
+  assert.deepEqual((await gameService.searchCatalog('1234', 1)).items, games)
+  assert.equal((await gameService.searchCatalog('Captain', 2)).hasMore, true)
+  const params = new URL(requests()[2][0]).searchParams
+  assert.equal(params.get('hideNoPrice'), 'false')
+  assert.equal(params.get('page'), '2')
 })

@@ -1,4 +1,4 @@
-import { api } from './api.ts'
+import { api, type PageResult } from './api.ts'
 
 export interface GameDetails {
   id?: string
@@ -68,6 +68,19 @@ export const gameService = {
 
   startGameInfoUpdate: (appId?: number) =>
     api.post<{ operationId: string }>('/api/update-jobs', { kind: 'metadata', appIds: appId ? [appId] : [] }),
+
+  async searchCatalog(search: string, page: number) {
+    const result = await api.get<PageResult<GameDetails>>(`/api/catalog?${new URLSearchParams({
+      search, page: String(page), hideNoPrice: 'false', sort: 'name', descending: 'false', includeTotal: 'false',
+    })}`)
+    // Catalog search falls back to partial matches for missing IDs. Never offer those for deletion.
+    if (/^\d+$/.test(search)) {
+      const items = result.items.filter(game => game.appid === Number(search))
+      return { items, total: items.length, hasMore: false }
+    }
+    return result
+  },
+  deleteGame: (id: number) => api.delete(`/api/Games/${id}`),
 
   getBlacklist: (signal?: AbortSignal) => api.get<number[]>("/api/Games/blacklist", signal),
   addToBlacklist: (id: number) => api.post<{ added: number; alreadyListed: number }>('/api/Games/blacklist', id),

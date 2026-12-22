@@ -2,7 +2,9 @@
   import { onMount } from 'svelte'
   import { gameService } from '#lib/services'
   import AppLinks from './AppLinks.svelte'
+  import ManageGames from './ManageGames.svelte'
 
+  let manager: ManageGames
   let ids = $state<number[]>([])
   let query = $state('')
   let loading = $state(true)
@@ -60,12 +62,14 @@
   }
 </script>
 
+<ManageGames bind:this={manager} blacklist={ids} />
+
 <section class="panel blacklist">
   <div class="section-heading">
     <h2>Game Blacklist{loading || error ? '' : ` (${ids.length})`}</h2>
     <button disabled={loading || saving} onclick={() => reload()}>Refresh blacklist</button>
   </div>
-  <p class="muted">Library syncs, game detail refreshes and price updates skip these App IDs. Removing one lets the next update try again.</p>
+  <p class="muted">Library syncs, game detail refreshes and price updates skip these App IDs. Blacklisting keeps existing games in the catalog. Use Find in catalog to review or delete one.</p>
   {#if notice}<p role="status">{notice}</p>{/if}
   {#if loading}
     <p>Loading blacklist…</p>
@@ -93,7 +97,8 @@
         <li>
           <strong>App ID {id}</strong>
           <AppLinks {id} />
-          <button aria-label={`Remove App ID ${id} from blacklist`} disabled={saving} onclick={() => change(id, false)}>Remove</button>
+          <button class="find" disabled={saving} onclick={() => manager.find(id)}>Find in catalog</button>
+          <button aria-label={`Unblock App ID ${id}`} disabled={saving} onclick={() => change(id, false)}>Unblock</button>
         </li>
       {/each}
     </ul>
@@ -109,5 +114,5 @@
   li { display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; padding: .55rem .25rem; }
   li + li { border-top: 1px solid color-mix(in srgb, currentColor 16%, transparent); }
   strong { min-width: 10rem; }
-  li button { margin-left: auto; }
+  li .find { margin-left: auto; }
 </style>
