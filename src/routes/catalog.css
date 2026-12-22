@@ -7,23 +7,22 @@
   --panel: #151e32;
   --nav: #10182a;
   --line: #34435f;
-  --hover: #203b3a;
-  --accent: #9cecbd;
+  --hover: #352c20;
   --gold: #ffbf4d;
+  --accent: var(--gold);
   --error: #ff989b;
   background: var(--surface);
   color: var(--ink);
 }
 :root.light {
   color-scheme: light;
-  --surface: #f2f7f4;
+  --surface: #f8f6f1;
   --ink: #14223d;
   --muted: #495d78;
   --panel: #fff;
   --nav: #fff;
   --line: #b9c8dc;
-  --hover: #e2f0e8;
-  --accent: #146841;
+  --hover: #f5e8ce;
   --gold: #915500;
   --error: #b72334;
 }
@@ -89,11 +88,8 @@ fieldset { min-width: 0; margin: 0; max-height: 12rem; overflow: auto; border: 1
 .site-header a[aria-current] { font-weight: 650; }
 .mobile-nav-toggle { display: none; }
 .back-top { position: fixed; inset: auto 1.1rem 1.1rem auto; z-index: 4; border-radius: 50%; min-width: 2.75rem; min-height: 2.75rem; }
-.welcome, .centered { text-align: center; }
-.welcome { padding-block: 2rem 2.5rem; }
-.welcome .actions { justify-content: center; }
-.welcome p { color: var(--muted); }
-.welcome h1 span, .site-header a[aria-current] { color: var(--gold); }
+.centered { text-align: center; }
+.site-header a[aria-current] { color: var(--gold); }
 .primary { background: var(--accent); color: var(--surface); border-color: var(--accent); font-weight: 650; }
 .daily { border-inline-start: 3px solid var(--gold); }
 .daily:only-child { grid-column: 1 / -1; }

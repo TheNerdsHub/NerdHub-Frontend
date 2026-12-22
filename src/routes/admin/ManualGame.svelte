@@ -2,7 +2,7 @@
   import { invalidateReads } from '#lib/catalog'
   import { gameHref, gameService, type UserMapping } from '#lib/game-service'
 
-  let { mappings }: { mappings: UserMapping[] } = $props()
+  let { mappings, onSaved }: { mappings: UserMapping[]; onSaved: () => void } = $props()
   let nextOwner = 0
   let owners = $state<{ key: number; steamId: string }[]>([])
   let saving = $state(false)
@@ -31,6 +31,7 @@
       created = { name: game.name, href: gameHref(game) }
       form.reset()
       owners = []
+      onSaved()
     } catch (failure) {
       error = failure instanceof Error ? failure.message : 'Could not add the game.'
     } finally {

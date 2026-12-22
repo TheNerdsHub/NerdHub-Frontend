@@ -84,7 +84,7 @@
 <svelte:head><title>{game.name} · NerdHub</title></svelte:head>
 <a class="return" href={getCatalogLocation()} onclick={backToCatalog}>← Back to catalog</a>
 <section class="detail-hero">
-  {#if game.headerImage}<img src={getProxyImageUrl(game.headerImage)} alt={game.name} width="460" height="215" fetchpriority="high">{/if}
+  {#if game.headerImage}<img class:portrait-cover={game.headerImage.startsWith('https://images.igdb.com/')} src={getProxyImageUrl(game.headerImage)} alt={game.name} width="460" height="215" fetchpriority="high">{/if}
   <div>
     <div class="tag-list">{#each game.genres ?? [] as genre}<span>{genre.description}</span>{/each}</div>
     <h1>{game.name}</h1>
@@ -122,10 +122,18 @@
 {/if}
 {#if !game.appid}
   <div class="detail-panels">
-    {#if game.shortDescription}
+    {#if game.shortDescription || game.igdbId}
       <section class="panel">
         <h2>Game details</h2>
-        <p class="manual-description">{game.shortDescription}</p>
+        {#if game.shortDescription}<p class="manual-description">{game.shortDescription}</p>{/if}
+        {#if game.releaseDate?.date || game.developers?.length || game.publishers?.length}
+          <dl class="specs">
+            {#if game.releaseDate?.date}<dt>First release</dt><dd>{game.releaseDate.date}</dd>{/if}
+            {#if game.developers?.length}<dt>Developers</dt><dd>{game.developers.join(', ')}</dd>{/if}
+            {#if game.publishers?.length}<dt>Publishers</dt><dd>{game.publishers.join(', ')}</dd>{/if}
+          </dl>
+        {/if}
+        {#if game.igdbId}<p class="muted">Metadata from <a href="https://www.igdb.com/" target="_blank" rel="noreferrer">IGDB</a></p>{/if}
       </section>
     {/if}
     {#if gameOwners.length}
@@ -177,10 +185,14 @@
     {#if playtime.length}
       <section class="panel">
         <h2>Playtime Statistics</h2>
-        <p>Total Playtime: {formatPlaytime(calculateTotalPlaytime(game))}</p>
-        {#if lastPlayed}<p>Last Played: {formatDate(lastPlayed)}</p>{/if}
+        <dl class="playtime-summary">
+          <div><dt>Total playtime</dt><dd>{formatPlaytime(calculateTotalPlaytime(game))}</dd></div>
+          {#if lastPlayed}
+            <div><dt>Last played</dt><dd>{formatDate(lastPlayed)}</dd></div>
+          {/if}
+        </dl>
         <div class="section-heading">
-          <span>{playtime.length} {playtime.length === 1 ? 'user' : 'users'}</span>
+          <h3>Players ({playtime.length})</h3>
           <label>Sort: <select bind:value={sort}><option value="playtime">Playtime</option><option value="name">Name</option></select></label>
         </div>
         {#each playtime as [id, time] (id)}
@@ -191,17 +203,26 @@
               typeof entry[1] === 'number' && entry[1] > 0)}
           <div class="playtime-player">
             <div class="section-heading">
-              <button aria-expanded={open} onclick={() => {
+              <button class="player-toggle" aria-expanded={open} onclick={() => {
                 expanded = open ? expanded.filter(value => value !== id) : [...expanded, id]
-              }}>{displayName(id)} · {formatPlaytime(time.playtime_forever)}</button>
+              }}>
+                <span class="player-chevron" aria-hidden="true"></span>
+                <span>
+                  <strong>{displayName(id)}</strong> · {formatPlaytime(time.playtime_forever)}
+                  {#if time.rtime_last_played > 0}
+                    <span class="muted player-date">Last played {formatDate(time.rtime_last_played * 1000)}</span>
+                  {/if}
+                </span>
+              </button>
               <OwnerActions steamId={id} user={index.get(id)} name={displayName(id)} />
             </div>
             {#if open}
-              <h3>Platform Breakdown:</h3>
-              {#if time.rtime_last_played > 0}<p>Last played {formatDate(time.rtime_last_played * 1000)}</p>{/if}
-              {#if values.length}<dl class="specs">{#each values as [label, minutes]}
-                <dt>{label}</dt><dd>{formatPlaytime(minutes)}</dd>
-              {/each}</dl>{:else}<p>No platform-specific data available</p>{/if}
+              <div class="platform-breakdown">
+                <h4>Platform breakdown</h4>
+                {#if values.length}<dl class="specs">{#each values as [label, minutes]}
+                  <dt>{label}</dt><dd>{formatPlaytime(minutes)}</dd>
+                {/each}</dl>{:else}<p class="muted">No platform-specific data available.</p>{/if}
+              </div>
             {/if}
           </div>
         {/each}
@@ -228,5 +249,27 @@
 {/if}
 
 <style>
+  .playtime-summary {
+    display: flex; flex-wrap: wrap; gap: .75rem 2rem;
+    margin: 0 0 1rem; padding: .75rem 1rem;
+    border-inline-start: 3px solid var(--gold); border-radius: .5rem; background: var(--hover);
+  }
+  .playtime-summary dt { color: var(--muted); font-size: .92rem; }
+  .playtime-summary dd { margin: .15rem 0 0; font-size: 1.2rem; font-weight: 700; }
+  .playtime-summary + .section-heading h3 { margin: 0; }
+  .player-toggle {
+    display: flex; align-items: baseline; gap: .55rem; flex: 1 1 11rem; min-width: 0;
+    text-align: start; overflow-wrap: anywhere;
+  }
+  .player-toggle:hover { background: var(--hover); }
+  .player-chevron {
+    width: .45em; height: .45em; flex: none; border-inline-end: .12em solid var(--gold);
+    border-block-start: .12em solid var(--gold); transform: rotate(45deg);
+  }
+  .player-toggle[aria-expanded='true'] .player-chevron { transform: rotate(135deg); }
+  .player-date { display: block; margin-top: .15rem; }
+  .platform-breakdown { padding: .65rem .85rem 0; }
+  .platform-breakdown h4, .platform-breakdown dl, .platform-breakdown p { margin: 0 0 .35rem; }
+  .detail-hero .portrait-cover { object-fit: contain; object-position: left center; }
   .manual-description { white-space: pre-wrap; overflow-wrap: anywhere; }
 </style>

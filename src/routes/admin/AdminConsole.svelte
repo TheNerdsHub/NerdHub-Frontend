@@ -9,6 +9,7 @@
   import Blacklist from './Blacklist.svelte'
   import ManualGame from './ManualGame.svelte'
   import PlayniteImport from './PlayniteImport.svelte'
+  import UnlinkedGames from './UnlinkedGames.svelte'
   import MergeSuggestions from './MergeSuggestions.svelte'
   import ScheduledTasks from './ScheduledTasks.svelte'
   let blacklist: Blacklist
@@ -31,7 +32,9 @@
   let submitError = $state('')
   let steamIds = $state('')
   let appIds = $state('')
-  let libraryImportRevision = $state(0)
+  let catalogRevision = $state(0)
+  let mergeRevision = $state(0)
+  const catalogChanged = () => { catalogRevision++ }
   let batchSize = $state(400)
   const sorted = $derived([...mappings].sort((a, b) => {
     const comparison = (a[sortBy] ?? '').localeCompare(b[sortBy] ?? '')
@@ -42,7 +45,7 @@
     mappingsLoading = true
     loadError = ''
     try { mappings = await gameService.getUserMappings() }
-    catch (error) { loadError = error instanceof Error ? error.message : 'Could not load mappings.' }
+    catch (error) { loadError = error instanceof Error ? error.message : 'Could not load linked accounts.' }
     finally { mappingsLoading = false }
   }
   onMount(() => { void reload() })
@@ -56,10 +59,10 @@
       await gameService.addOrUpdateUserMapping(mappingForm)
       mappingForm = empty()
       invalidateReads('/api/catalog/owners', '/api/catalog/filters')
-      notice = 'User mapping updated.'
+      notice = 'Account saved.'
       await reload()
     } catch (error) {
-      submitError = error instanceof Error ? error.message : 'User mapping could not be saved.'
+      submitError = error instanceof Error ? error.message : 'Could not save the account.'
     } finally { submitting = false }
   }
   function select(steamId: string, checked: boolean) {
@@ -85,51 +88,52 @@
   }
 </script>
 
-<h1>Admin Console</h1>
+<h1>Admin Dashboard</h1>
 <div class="dashboard-grid">
-  <ManualGame {mappings} />
+  <ManualGame {mappings} onSaved={catalogChanged} />
   <section class="panel">
-    <h2>Linked Accounts</h2>
-    <p class="muted">Add a Steam user or update an existing mapping by Steam ID.</p>
+    <h2>Manage Linked Accounts</h2>
+    <p class="muted">Enter a Steam ID to add an account or update its details.</p>
     <form class="control-stack" bind:this={mappingFormElement} onsubmit={save}>
-      <label>Steam ID <input placeholder="Steam ID *" required bind:value={mappingForm.steamId}></label>
-      <label>Username <input placeholder="Username *" required bind:value={mappingForm.username}></label>
-      <label>Nickname <input placeholder="Nickname (optional)" bind:value={mappingForm.nickname}></label>
-      <label>Discord ID <input placeholder="Discord ID (optional)" bind:value={mappingForm.discordId}></label>
-      <button type="submit" disabled={submitting}>{submitting ? 'Saving…' : 'Save mapping'}</button>
+      <label>Steam ID <input required bind:value={mappingForm.steamId}></label>
+      <label>Username <input required bind:value={mappingForm.username}></label>
+      <label>Nickname (optional) <input bind:value={mappingForm.nickname}></label>
+      <label>Discord ID (optional) <input bind:value={mappingForm.discordId}></label>
+      <button type="submit" disabled={submitting}>{submitting ? 'Saving…' : 'Save account'}</button>
     </form>
     {#if notice}<p role="status">{notice}</p>{/if}
     {#if submitError}<p class="error" role="alert">{submitError}</p>{/if}
   </section>
   <section class="panel control-stack">
-    <h2>Sync Libraries</h2>
-    <label>Steam IDs
-      <textarea id="steam-sync-ids" placeholder="Steam IDs (comma separated)" rows="3" bind:value={steamIds}></textarea>
+    <h2>Update Owned Games</h2>
+    <label>Steam IDs (comma separated)
+      <textarea id="steam-sync-ids" rows="3" bind:value={steamIds}></textarea>
     </label>
-    <label>App IDs to update
-      <input placeholder="App IDs to update (optional, comma separated)" bind:value={appIds}>
+    <label>App IDs (optional, comma separated)
+      <input placeholder="Leave blank to update full libraries" bind:value={appIds}>
     </label>
-    <JobRunner title="Sync" label="Sync libraries" start={startSync}>
+    <JobRunner title="Sync" label="Update libraries" start={startSync}>
       {#snippet resultActions(operationId, result)}
         <SyncFailures {operationId} {result} onAdded={() => blacklist.reload()} />
       {/snippet}
     </JobRunner>
   </section>
 
-  <PlayniteImport {mappings} onImported={() => { libraryImportRevision++ }} />
-  <MergeSuggestions refresh={libraryImportRevision} />
+  <PlayniteImport {mappings} onImported={catalogChanged} />
+  <UnlinkedGames refresh={catalogRevision + mergeRevision} />
+  <MergeSuggestions refresh={catalogRevision} onMerged={() => { mergeRevision++ }} />
 
   <section class="panel maintenance">
-    <h2>Catalog Maintenance</h2>
+    <h2>Game Catalog Updates</h2>
     <section class="control-stack">
       <h3>Steam Prices</h3>
-      <label>Batch Size
+      <label>Games per batch
         <input type="number" min="1" max="500" value={batchSize} oninput={event => {
           batchSize = Math.min(500, Math.max(1, Math.trunc(Number(event.currentTarget.value)) || 1))
         }}>
       </label>
-      <input type="range" aria-label="Pricing batch size" min="1" max="500" bind:value={batchSize}>
-      <JobRunner title="Pricing" label="Update prices" start={() => gameService.startPriceUpdate(batchSize)}>
+      <input type="range" aria-label="Games per price update batch" min="1" max="500" bind:value={batchSize}>
+      <JobRunner title="Pricing" label="Update game prices" start={() => gameService.startPriceUpdate(batchSize)}>
         {#snippet resultActions(operationId, result)}
           <SyncFailures {operationId} {result} pricing onAdded={() => blacklist.reload()} />
         {/snippet}
@@ -146,17 +150,17 @@
   <Blacklist bind:this={blacklist} />
 
   <section class="panel users">
-    <div class="section-heading"><h2>Registered Users ({mappings.length})</h2></div>
+    <div class="section-heading"><h2>Linked Accounts ({mappings.length})</h2></div>
     <div class="actions">
       <button onclick={selectAll}>Select All</button>
       {#if selected.size > 0}
         <button onclick={() => selected.clear()}>Clear All</button>
         <button onclick={() => { steamIds = [...selected].join(', '); document.getElementById('steam-sync-ids')?.focus() }}>
-          Use {selected.size} selected {selected.size === 1 ? 'user' : 'users'} for sync
+          Use {selected.size} selected {selected.size === 1 ? 'account' : 'accounts'} for library update
         </button>
       {/if}
     </div>
-    {#if loadError}<p class="error" role="alert">{loadError}</p><button onclick={() => void reload()}>Retry mappings</button>{/if}
+    {#if loadError}<p class="error" role="alert">{loadError}</p><button onclick={() => void reload()}>Reload accounts</button>{/if}
     <div class="table-wrap"><table>
       <thead><tr>
         <th scope="col">Select</th>
@@ -169,9 +173,9 @@
       </tr></thead>
       <tbody>
         {#if mappingsLoading}
-          <tr><td colspan="6">Loading mappings…</td></tr>
+          <tr><td colspan="6">Loading accounts…</td></tr>
         {:else if !sorted.length}
-          <tr><td colspan="6">No users found.</td></tr>
+          <tr><td colspan="6">No linked accounts.</td></tr>
         {:else}
           {#each sorted as item (item.steamId)}
             <tr>

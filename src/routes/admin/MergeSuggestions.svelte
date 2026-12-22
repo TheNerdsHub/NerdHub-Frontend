@@ -3,7 +3,7 @@
   import { invalidateReads } from '#lib/catalog'
   import { gameHref, gameService, type GameEdition, type GameMergeSuggestion, type MergeSuggestionPage } from '#lib/game-service'
 
-  let { refresh }: { refresh: number } = $props()
+  let { refresh, onMerged }: { refresh: number; onMerged: () => void } = $props()
   let requestedPage = $state(1)
   let pageSize = $state(50)
   let jumpPage = $state<number | undefined>(1)
@@ -93,6 +93,7 @@
         }
       }
       if (merged) {
+        onMerged()
         invalidateReads('/api/catalog?', '/api/catalog/', '/api/Games/')
         notice = `Merged ${merged} ${merged === 1 ? 'match' : 'matches'}.`
       }

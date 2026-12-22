@@ -29,10 +29,38 @@ export interface MergeSuggestionPage {
   pageSize: number
 }
 
+export interface UnlinkedGame {
+  id: string
+  name: string | null
+  appid: number | null
+  platformName: string | null
+  librarySource: string | null
+  isPlayniteImport: boolean | null
+}
+
+export interface UnlinkedGamePage {
+  items: UnlinkedGame[]
+  total: number
+  page: number
+  lastPage: number
+  igdbEnabled: boolean
+}
+
+export interface IgdbMatch {
+  id: number
+  name: string
+  slug: string | null
+  year: number | null
+  type: string | null
+  platforms: string[] | null
+  cover: string | null
+}
+
 export interface GameDetails {
   id?: string
   appid: number | null
   name: string
+  igdbId?: number
   shortDescription?: string
   headerImage?: string
   platformName?: string
@@ -161,6 +189,15 @@ export const gameService = {
 
   importPlaynite: (form: FormData) =>
     api.post<PlayniteImportResult>('/api/Games/playnite', form),
+
+  getUnlinkedGames: (page: number, signal?: AbortSignal) =>
+    api.get<UnlinkedGamePage>(`/api/Games/metadata/unlinked?page=${page}`, signal),
+
+  searchIgdb: (title: string, signal?: AbortSignal) =>
+    api.get<IgdbMatch[]>(`/api/Games/metadata/igdb?${new URLSearchParams({ title })}`, signal),
+
+  linkIgdb: (id: string, igdbId: number) =>
+    api.postEmpty(`/api/Games/metadata/by-id/${encodeURIComponent(id)}/igdb`, { igdbId }),
 
   getMergeSuggestions: (page: number, pageSize: number, signal?: AbortSignal) =>
     api.get<MergeSuggestionPage>(`/api/Games/merge-suggestions?${new URLSearchParams({

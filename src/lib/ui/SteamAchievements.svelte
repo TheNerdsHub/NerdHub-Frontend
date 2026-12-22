@@ -14,7 +14,9 @@
   let progressRetry = $state(0)
 
   const ids = $derived(new Set(achievements?.map(item => item.id)))
-  const player = $derived(players?.find(item => item.steamId === selected))
+  const availablePlayers = $derived(players?.filter(entry => entry.status === 'synced') ?? [])
+  const unavailablePlayers = $derived(players?.filter(entry => entry.status !== 'synced') ?? [])
+  const player = $derived(availablePlayers.find(entry => entry.steamId === selected))
   const unlocks = $derived(new Map(player?.unlocks.map(unlock => [unlock.id, unlock])))
 
   $effect(() => {
@@ -68,22 +70,32 @@
       {:else if !players}
         <p class="muted" role="status">Loading linked player progress…</p>
       {:else if players.length}
-        <ul class="player-progress" aria-label="Linked player progress">
-          {#each players as entry (entry.steamId)}
-            <li>
-              <button type="button" aria-pressed={selected === entry.steamId}
-                onclick={() => { selected = selected === entry.steamId ? '' : entry.steamId }}>
-                <strong>{entry.name}</strong>
-                <span>
-                  {#if entry.status === 'synced'}
-                    {entry.unlocks.filter(unlock => ids.has(unlock.id)).length}/{achievements.length} unlocked
-                  {:else if entry.status === 'failed'}Sync failed
-                  {:else}Progress unavailable{/if}
-                </span>
-              </button>
-            </li>
-          {/each}
-        </ul>
+        {#if availablePlayers.length}
+          <ul class="player-progress" aria-label="Linked player progress">
+            {#each availablePlayers as entry (entry.steamId)}
+              <li>
+                <button type="button" aria-pressed={selected === entry.steamId}
+                  onclick={() => { selected = selected === entry.steamId ? '' : entry.steamId }}>
+                  <strong>{entry.name}</strong>
+                  <span>{entry.unlocks.filter(unlock => ids.has(unlock.id)).length}/{achievements.length} unlocked</span>
+                </button>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+        {#if unavailablePlayers.length}
+          <details>
+            <summary>Players with unavailable progress ({unavailablePlayers.length})</summary>
+            <ul class="unavailable-players">
+              {#each unavailablePlayers as entry (entry.steamId)}
+                <li>
+                  <strong>{entry.name}</strong>
+                  <span class="muted">{entry.status === 'failed' ? 'Sync failed' : 'Progress unavailable'}</span>
+                </li>
+              {/each}
+            </ul>
+          </details>
+        {/if}
       {:else}
         <p class="muted">No Steam accounts are linked.</p>
       {/if}
@@ -94,7 +106,7 @@
     <ul class="achievement-list" aria-label={player ? `Achievements for ${player.name}` : 'Game achievements'}>
       {#each achievements as achievement (achievement.id)}
         {@const unlock = unlocks.get(achievement.id)}
-        {@const icon = player?.status === 'synced' && !unlock ? achievement.iconGray || achievement.icon : achievement.icon || achievement.iconGray}
+        {@const icon = player && !unlock ? achievement.iconGray || achievement.icon : achievement.icon || achievement.iconGray}
         <li>
           {#if icon}<img src={icon} alt="" width="48" height="48" loading="lazy">{/if}
           <div>
@@ -102,7 +114,7 @@
             {#if achievement.description}<p>{achievement.description}</p>
             {:else if achievement.hidden}<p class="muted">Hidden achievement</p>{/if}
           </div>
-          {#if player?.status === 'synced'}
+          {#if player}
             <span class="achievement-state">
               {#if unlock?.unlockedAt}Unlocked {formatDateTime(unlock.unlockedAt)}
               {:else if unlock}Unlocked
@@ -122,6 +134,8 @@
   .player-progress { display: flex; flex-wrap: wrap; gap: .5rem; }
   .player-progress button { display: grid; text-align: left; gap: .2rem; }
   .player-progress button[aria-pressed="true"] { outline: 2px solid currentColor; outline-offset: 2px; }
+  .unavailable-players { display: grid; gap: .5rem; margin-block: .25rem .75rem; }
+  .unavailable-players li { display: flex; flex-wrap: wrap; gap: .25rem .75rem; }
   .achievement-list li {
     display: flex; align-items: center; flex-wrap: wrap; gap: .75rem;
     padding-block: .75rem; border-bottom: 1px solid var(--line);

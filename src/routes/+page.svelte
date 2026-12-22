@@ -16,10 +16,17 @@
 </script>
 
 <svelte:head><title>Home · NerdHub</title></svelte:head>
-<section class="welcome">
-  <h1>Welcome to <span>NerdHub</span></h1>
-  <p>Your central hub for games, quotes, and community tools.</p>
-  <div class="actions"><a class="button primary" href="/games">Browse Games</a><a class="button" href="/about">System Info</a></div>
+<section class="welcome" aria-labelledby="welcome-title">
+  <img src="/TheNerdsWordmark.webp" alt="The Nerds" width="512" height="481" fetchpriority="high">
+  <div>
+    <h1 id="welcome-title">Welcome to <span>NerdHub</span></h1>
+    <p>Find games to play together and revisit favorite quotes.</p>
+    <div class="actions">
+      <a class="button primary" href="/games">Browse Games</a>
+      <a class="button" href="/quotes">Browse Quotes</a>
+      <a class="button" href="/about">About NerdHub</a>
+    </div>
+  </div>
 </section>
 <div class="dashboard-grid">
   <section class="panel daily">
@@ -53,3 +60,38 @@
     {/await}
   {:else}<p role="status">Loading games…</p>{/if}
 </section>
+
+<style>
+  @font-face {
+    font-family: 'Press Start 2P';
+    src: url('/fonts/press-start-2p-latin.woff2') format('woff2');
+    font-style: normal;
+    font-weight: 400;
+    font-display: swap;
+  }
+  .welcome {
+    display: grid;
+    justify-items: center;
+    align-items: center;
+    gap: 1.5rem;
+    padding: clamp(1.25rem, 4vw, 3rem);
+    margin-bottom: 1.25rem;
+    border: 1px solid color-mix(in srgb, var(--gold) 45%, var(--line));
+    border-radius: .9rem;
+    background: radial-gradient(ellipse at 25% 15%, var(--hover), var(--panel) 75%);
+    text-align: center;
+  }
+  .welcome img { width: clamp(8rem, 26vw, 14rem); height: auto; }
+  .welcome h1 {
+    font: 400 clamp(1.15rem, 3vw, 2.35rem) / 1.5 'Press Start 2P', monospace;
+    letter-spacing: normal;
+  }
+  .welcome h1 span { display: block; color: var(--gold); }
+  .welcome p { color: var(--muted); margin-bottom: 1rem; }
+  .welcome .actions { justify-content: center; }
+  @media (min-width: 48rem) {
+    .welcome { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); text-align: start; }
+    .welcome > div { justify-self: start; }
+    .welcome .actions { justify-content: start; }
+  }
+</style>
