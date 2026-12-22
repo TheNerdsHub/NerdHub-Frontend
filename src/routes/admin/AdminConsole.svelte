@@ -120,7 +120,11 @@
         }}>
       </label>
       <input type="range" aria-label="Pricing batch size" min="1" max="500" bind:value={batchSize}>
-      <JobRunner title="Pricing" label="Update prices" start={() => gameService.startPriceUpdate(batchSize)} />
+      <JobRunner title="Pricing" label="Update prices" start={() => gameService.startPriceUpdate(batchSize)}>
+        {#snippet resultActions(operationId, result)}
+          <SyncFailures {operationId} {result} pricing onAdded={() => blacklist.reload()} />
+        {/snippet}
+      </JobRunner>
     </section>
     <section class="control-stack page-section">
       <h3>Game Details</h3>

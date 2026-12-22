@@ -2,10 +2,12 @@
   import { gameService } from '#lib/services'
   import AppLinks from './AppLinks.svelte'
 
-  let { operationId, result, onAdded }: { operationId: string; result: Record<string, unknown>; onAdded: () => void } = $props()
-  const ids = $derived(Array.isArray(result.failedToFetchGameDetails)
-    ? [...new Set(result.failedToFetchGameDetails.filter((id): id is number => Number.isInteger(id) && id > 0))]
+  let { operationId, result, onAdded, pricing = false }: { operationId: string; result: Record<string, unknown>; onAdded: () => void; pricing?: boolean } = $props()
+  const failures = $derived(pricing ? result.storeLookupFailures : result.failedToFetchGameDetails)
+  const ids = $derived(Array.isArray(failures)
+    ? [...new Set(failures.filter((id): id is number => Number.isInteger(id) && id > 0))]
     : [])
+  const otherFailures = $derived(pricing && typeof result.failedGamesCount === 'number' ? result.failedGamesCount - ids.length : 0)
   let selected = $state<number[]>([])
   let reviewing = $state(false)
   let saving = $state(false)
@@ -17,7 +19,7 @@
     saving = true
     error = ''
     try {
-      const { added, alreadyListed } = await gameService.blacklistSyncFailures(operationId, selected)
+      const { added, alreadyListed } = await gameService.blacklistUpdateFailures(operationId, selected)
       notice = `Added ${added} to the blacklist. ${alreadyListed} already listed.`
       reviewing = false
       onAdded()
@@ -30,14 +32,27 @@
 {#if Array.isArray(result.inaccessibleLibraries) && result.inaccessibleLibraries.length}
   <p>Inaccessible libraries: {result.inaccessibleLibraries.length}</p>
 {/if}
+{#if Array.isArray(result.skippedDueToBlacklist) && result.skippedDueToBlacklist.length}
+  <p>Skipped because of the blacklist: {result.skippedDueToBlacklist.length}</p>
+{/if}
+{#if pricing && typeof result.failedBatchCount === 'number' && result.failedBatchCount > 0}
+  <p>Failed price batches: {result.failedBatchCount}. Retry later or reduce the batch size.</p>
+{/if}
+{#if otherFailures > 0}
+  {#if !Array.isArray(failures)}
+    <p>This older result has no store failure details. Run another price update to review failed lookups.</p>
+  {:else}
+    <p>Price checks without a confirmed store lookup failure: {otherFailures}. Retry these before blacklisting.</p>
+  {/if}
+{/if}
 {#if ids.length}
   {#if notice}<p role="status">{notice}</p>{/if}
   {#if !reviewing}
-    <button onclick={() => { selected = [...ids]; reviewing = true; error = ''; notice = '' }}>
-      Review failed App IDs ({ids.length})
+    <button onclick={() => { selected = pricing ? [] : [...ids]; reviewing = true; error = ''; notice = '' }}>
+      {pricing ? 'Review Steam lookup failures' : 'Review failed App IDs'} ({ids.length})
     </button>
   {:else}
-    <p>Steam lookups can fail temporarily. Blacklisted games will be skipped in future library syncs and game detail updates. Price updates are unaffected.</p>
+    <p>Steam lookups can fail temporarily. Check the store links before selecting games. Future library syncs, game detail refreshes and price updates will skip blacklisted games.</p>
     <fieldset disabled={saving}>
       <legend>Failed App IDs</legend>
       <button type="button" onclick={() => selected = selected.length === ids.length ? [] : [...ids]}>

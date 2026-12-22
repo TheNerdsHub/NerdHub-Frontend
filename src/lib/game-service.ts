@@ -70,9 +70,10 @@ export const gameService = {
     api.post<{ operationId: string }>('/api/update-jobs', { kind: 'metadata', appIds: appId ? [appId] : [] }),
 
   getBlacklist: (signal?: AbortSignal) => api.get<number[]>("/api/Games/blacklist", signal),
+  addToBlacklist: (id: number) => api.post<{ added: number; alreadyListed: number }>('/api/Games/blacklist', id),
   removeFromBlacklist: (id: number) => api.delete(`/api/Games/blacklist/${id}`),
 
-  blacklistSyncFailures: (operationId: string, appIds: number[]) =>
+  blacklistUpdateFailures: (operationId: string, appIds: number[]) =>
     api.post<{ added: number; alreadyListed: number }>(
       `/api/update-jobs/${encodeURIComponent(operationId)}/blacklist`, appIds),
 
