@@ -1,13 +1,20 @@
 <script lang="ts">
   import { invalidateReads } from '#lib/catalog'
-  import { gameService, type UserMapping } from '#lib/game-service'
+  import { gameService, type PlayniteImportResult, type UserMapping } from '#lib/game-service'
 
   let { mappings }: { mappings: UserMapping[] } = $props()
   let importing = $state(false)
   let error = $state('')
-  let result = $state<{ imported: number; skipped: number } | null>(null)
+  let result = $state<PlayniteImportResult | null>(null)
+  let keepSeparate = $state<number[]>([])
   const accounts = $derived([...mappings].sort((a, b) =>
     (a.nickname || a.username).localeCompare(b.nickname || b.username)))
+
+  function resetReview() {
+    result = null
+    keepSeparate = []
+    error = ''
+  }
 
   async function upload(event: SubmitEvent & { currentTarget: HTMLFormElement }) {
     event.preventDefault()
@@ -15,17 +22,18 @@
     const form = event.currentTarget
     const data = new FormData(form)
     const file = data.get('file')
-    result = null
     error = ''
     if (!(file instanceof File) || file.size === 0 || file.size > 4 * 1024 * 1024) {
       error = 'Choose a CSV file up to 4 MB.'
       return
     }
 
+    if (keepSeparate.length) data.set('keepSeparate', keepSeparate.join(','))
     importing = true
     try {
       result = await gameService.importPlaynite(data)
-      form.reset()
+      keepSeparate = []
+      if (!result.reviewCount) form.reset()
     } catch (failure) {
       error = failure instanceof Error ? failure.message : 'Could not import the library.'
     } finally {
@@ -37,19 +45,63 @@
 
 <section class="panel">
   <h2>Import Playnite Library</h2>
-  <p class="muted">Export an English CSV with Name, Sources and Game Id. Include Platforms to show platform names.</p>
+  <p class="muted">Export an English CSV with Name, Sources and Game Id. Include Platforms and Time Played to import those fields.</p>
   <form class="control-stack" onsubmit={upload}>
     <label>Library owner
-      <select name="steamId" disabled={importing} required>
+      <select name="steamId" disabled={importing} onchange={resetReview} required>
         <option value="">Choose a linked account</option>
         {#each accounts as account (account.steamId)}
           <option value={account.steamId}>{account.nickname || account.username} ({account.steamId})</option>
         {/each}
       </select>
     </label>
-    <label>Library CSV <input name="file" type="file" accept=".csv,text/csv" disabled={importing} required></label>
-    <button type="submit" disabled={importing || !accounts.length}>{importing ? 'Importing…' : 'Import library'}</button>
+    <label>Library CSV <input name="file" type="file" accept=".csv,text/csv" disabled={importing} onchange={resetReview} required></label>
+    {#if result?.reviewCount}
+      <fieldset disabled={importing}>
+        <legend>Possible duplicates ({result.reviewCount})</legend>
+        <p class="muted">These rows were skipped. Check only games you want to keep as separate catalog entries.</p>
+        {#if result.reviewCount > result.potentialDuplicates.length}
+          <p class="muted">Showing the first {result.potentialDuplicates.length}. Export a smaller selection from Playnite to review the rest.</p>
+        {/if}
+        <ul class="duplicates">
+          {#each result.potentialDuplicates as row (row.row)}
+            <li>
+              <label>
+                <input type="checkbox" bind:group={keepSeparate} value={row.row}>
+                {row.name} ({[row.source, row.platform].filter(Boolean).join(' · ')})
+              </label>
+              <ul>
+                {#each row.matches as match}
+                  <li>
+                    {#if match.id}
+                      <a href={`/games/${match.id}`} target="_blank" rel="noopener">{match.name}</a>
+                    {:else}
+                      {match.name}
+                    {/if}
+                    {#if match.appId} · Steam {match.appId}{:else if match.source} · {match.source}{/if}
+                    {#if match.platform} · {match.platform}{/if}
+                  </li>
+                {/each}
+              </ul>
+            </li>
+          {/each}
+        </ul>
+      </fieldset>
+      <button type="submit" disabled={importing || !keepSeparate.length}>
+        {importing ? 'Importing…' : 'Import checked games separately'}
+      </button>
+    {:else}
+      <button type="submit" disabled={importing || !accounts.length}>{importing ? 'Importing…' : 'Import library'}</button>
+    {/if}
   </form>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if result}<p role="status">Imported {result.imported} games. Skipped {result.skipped} rows.</p>{/if}
 </section>
+
+<style>
+  .duplicates {
+    display: grid;
+    gap: .75rem;
+    padding-inline-start: 1rem;
+  }
+</style>

@@ -56,6 +56,25 @@ export interface UserMapping {
   discordId?: string
 }
 
+export interface PlayniteImportResult {
+  imported: number
+  skipped: number
+  reviewCount: number
+  potentialDuplicates: {
+    row: number
+    name: string
+    source: string
+    platform: string | null
+    matches: {
+      name: string
+      source: string | null
+      platform: string | null
+      appId: number | null
+      id: string | null
+    }[]
+  }[]
+}
+
 export function gameHref(game: GameDetails) {
   const key = game.appid || game.id
   return key ? `/games/${key}` : null
@@ -70,7 +89,7 @@ export const gameService = {
   createManualGame: (form: FormData) => api.post<GameDetails>('/api/Games/manual', form),
 
   importPlaynite: (form: FormData) =>
-    api.post<{ imported: number; skipped: number }>('/api/Games/playnite', form),
+    api.post<PlayniteImportResult>('/api/Games/playnite', form),
 
   startUpdate: (steamIds: string, overrideExisting = false, appIds?: number[]) =>
     api.post<{ operationId: string }>('/api/update-jobs', {
