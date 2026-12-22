@@ -6,6 +6,10 @@ export interface GameDetails {
   name: string
   shortDescription?: string
   headerImage?: string
+  platformName?: string
+  librarySource?: string
+  manualOwners?: { name: string; playtimeMinutes: number | null }[]
+  manualOwnerNames?: string[]
   capsuleImage?: string
   priceOverview?: {
     currency: string
@@ -52,11 +56,21 @@ export interface UserMapping {
   discordId?: string
 }
 
+export function gameHref(game: GameDetails) {
+  const key = game.appid || game.id
+  return key ? `/games/${key}` : null
+}
+
 export const gameService = {
   getUserMappings: () => api.get<UserMapping[]>('/api/Games/get-all-usernames'),
 
   addOrUpdateUserMapping: (mapping: UserMapping) =>
     api.post<{ message: string }>('/api/Games/add-or-update-user-mapping', mapping),
+
+  createManualGame: (form: FormData) => api.post<GameDetails>('/api/Games/manual', form),
+
+  importPlaynite: (form: FormData) =>
+    api.post<{ imported: number; skipped: number }>('/api/Games/playnite', form),
 
   startUpdate: (steamIds: string, overrideExisting = false, appIds?: number[]) =>
     api.post<{ operationId: string }>('/api/update-jobs', {
@@ -81,6 +95,7 @@ export const gameService = {
     return result
   },
   deleteGame: (id: number) => api.delete(`/api/Games/${id}`),
+  deleteManualGame: (id: string) => api.delete(`/api/Games/by-id/${id}`),
 
   getBlacklist: (signal?: AbortSignal) => api.get<number[]>("/api/Games/blacklist", signal),
   addToBlacklist: (id: number) => api.post<{ added: number; alreadyListed: number }>('/api/Games/blacklist', id),

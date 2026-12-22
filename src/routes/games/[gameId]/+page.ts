@@ -5,11 +5,14 @@ import { ApiError, ownerLabels, readJson, type GameDetails } from '#lib/catalog'
 export const ssr = false
 
 export const load: PageLoad = async ({ fetch, params }) => {
-  const id = Number(params.appid)
-  if (!/^\d+$/.test(params.appid) || id < 1 || id > 2147483647) error(404, 'Game not found')
+  const key = params.gameId
+  const id = Number(key)
+  const path = /^[0-9a-f]{24}$/i.test(key) ? `/api/Games/by-id/${key.toLowerCase()}`
+    : /^\d+$/.test(key) && id > 0 && id <= 2147483647 ? `/api/Games/${id}` : null
+  if (!path) error(404, 'Game not found')
   const owners = ownerLabels(fetch).catch(() => [])
   try {
-    return { game: await readJson<GameDetails>(fetch, `/api/Games/${id}`), owners }
+    return { game: await readJson<GameDetails>(fetch, path), owners }
   } catch (failure) {
     if (failure instanceof ApiError && failure.status === 404) error(404, 'Game not found')
     error(503, 'Could not load this game')

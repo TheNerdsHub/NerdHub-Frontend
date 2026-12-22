@@ -40,7 +40,7 @@ async function write(endpoint: string, options: RequestInit): Promise<Response> 
 
 function send(endpoint: string, options?: RequestInit) {
   const headers = new Headers(options?.headers)
-  if (options?.body) headers.set('Content-Type', 'application/json')
+  if (typeof options?.body === 'string') headers.set('Content-Type', 'application/json')
   return fetch(`${getApiRoot()}${endpoint}`, { ...options, headers })
 }
 
@@ -50,8 +50,10 @@ async function requireSuccess(response: Response, endpoint: string, method: stri
   const type = response.headers.get('content-type') ?? ''
   let message: string | undefined
   if (type.includes('json')) {
-    const payload = await response.json().catch(() => undefined) as { detail?: string; title?: string; message?: string } | string | undefined
-    message = typeof payload === 'string' ? payload : payload?.detail ?? payload?.message ?? payload?.title
+    const payload = await response.json().catch(() => undefined) as
+      { detail?: string; title?: string; message?: string; errors?: Record<string, string[]> } | string | undefined
+    message = typeof payload === 'string' ? payload : payload?.detail ?? payload?.message
+      ?? Object.values(payload?.errors ?? {}).flat()[0] ?? payload?.title
   } else if (type.startsWith('text/plain')) {
     message = (await response.text()).slice(0, 300)
   }
@@ -68,7 +70,8 @@ export const api = {
   getSession,
   get: <T>(endpoint: string, signal?: AbortSignal) => request<T>(endpoint, { signal }),
   async post<T>(endpoint: string, data?: unknown): Promise<T> {
-    const response = await write(endpoint, { method: 'POST', body: JSON.stringify(data) })
+    const body = data instanceof FormData ? data : JSON.stringify(data)
+    const response = await write(endpoint, { method: 'POST', body })
     await requireSuccess(response, endpoint, 'POST')
     return response.json()
   },

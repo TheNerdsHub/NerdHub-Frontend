@@ -14,7 +14,7 @@
   let expanded = $state<string[]>([])
   let owners = $state<Awaited<PageProps['data']['owners']>>([])
   afterNavigate(({ from, type, to }) => {
-    if (to?.route.id === '/games/[appid]') {
+    if (to?.route.id === '/games/[gameId]') {
       fromCatalog = from?.route.id === '/games' && type === 'link'
       expanded = []
     }
@@ -35,9 +35,19 @@
   ].filter((entry): entry is [string, string] => typeof entry[1] === 'string' && Boolean(entry[1])))
   const playtime = $derived(Object.entries(game.playtimeByUser ?? {}).sort(([a, aTime], [b, bTime]) => sort === 'playtime'
     ? bTime.playtime_forever - aTime.playtime_forever : displayName(a).localeCompare(displayName(b))))
+  const gameOwners = $derived([
+    ...(game.ownedBy?.steamId ?? []).map(id => ({
+      steamId: id, name: displayName(id), minutes: game.playtimeByUser?.[id]?.playtime_forever,
+    })),
+    ...(game.manualOwners ?? []).map(owner => ({
+      steamId: null, name: owner.name, minutes: owner.playtimeMinutes,
+    })),
+  ].sort((a, b) => a.name.localeCompare(b.name)))
+  const otherOwners = $derived(gameOwners.filter(owner => !owner.steamId || !game.playtimeByUser?.[owner.steamId]))
+  const platformAndSource = $derived([game.platformName, game.librarySource].filter(Boolean).join(' · '))
   const lastPlayed = $derived(getLastPlayedDate(game))
   const sale = $derived(game.priceObservation?.status === 'priced' ? game.priceOverview?.discountPercent ?? 0 : 0)
-  const adminTools = $derived(session.canAdmin ? import('#lib/ui/JobRunner.svelte') : null)
+  const adminTools = $derived(session.canAdmin && game.appid ? import('#lib/ui/JobRunner.svelte') : null)
 
   function displayName(id: string) {
     const user = index.get(id)
@@ -55,6 +65,21 @@
   }
 </script>
 
+{#snippet ownerList(entries: typeof gameOwners)}
+  <ul>
+    {#each entries as owner}
+      <li>
+        {#if owner.steamId}
+          <a href={`/games?owner=${encodeURIComponent(owner.steamId)}`}>{owner.name}</a>
+        {:else}
+          {owner.name}
+        {/if}
+        {#if owner.minutes != null} · {formatPlaytime(owner.minutes)}{/if}
+      </li>
+    {/each}
+  </ul>
+{/snippet}
+
 <svelte:head><title>{game.name} · NerdHub</title></svelte:head>
 <a class="return" href={getCatalogLocation()} onclick={backToCatalog}>← Back to catalog</a>
 <section class="detail-hero">
@@ -62,6 +87,8 @@
   <div>
     <div class="tag-list">{#each game.genres ?? [] as genre}<span>{genre.description}</span>{/each}</div>
     <h1>{game.name}</h1>
+    {#if platformAndSource}<p>{platformAndSource}</p>{/if}
+    {#if game.appid}
     <p>{game.shortDescription ?? ''}</p>
     <div class="pricing">
       {#if sale > 0}<span class="sale">−{sale}%</span>{#if game.priceOverview?.initialFormatted}<s>{game.priceOverview.initialFormatted}</s>{/if}{/if}
@@ -72,8 +99,28 @@
       <a href={`https://steamdb.info/app/${game.appid}`} target="_blank" rel="noreferrer">SteamDB</a>
       <a href={`https://www.protondb.com/app/${game.appid}`} target="_blank" rel="noreferrer">ProtonDB</a>
     </nav>
+    {/if}
   </div>
 </section>
+{#if !game.appid}
+  <div class="detail-panels">
+    {#if game.shortDescription}
+      <section class="panel">
+        <h2>Game details</h2>
+        <p class="manual-description">{game.shortDescription}</p>
+      </section>
+    {/if}
+    {#if gameOwners.length}
+      <section class="panel">
+        <h2>Owners</h2>
+        {#if gameOwners.some(owner => owner.minutes != null)}
+          <p>Total playtime: {formatPlaytime(calculateTotalPlaytime(game))}</p>
+        {/if}
+        {@render ownerList(gameOwners)}
+      </section>
+    {/if}
+  </div>
+{:else}
 <div class="detail-panels">
   <section class="panel">
     <h2>Game details</h2>
@@ -141,10 +188,12 @@
           </div>
         {/each}
       </section>
-    {:else if game.ownedBy?.steamId?.length}
-      <section class="panel"><h2>Owners</h2><ul>
-        {#each game.ownedBy.steamId as id}<li><a href={`/games?owner=${encodeURIComponent(id)}`}>{displayName(id)}</a></li>{/each}
-      </ul></section>
+    {/if}
+    {#if otherOwners.length}
+      <section class="panel">
+        <h2>{playtime.length ? 'Other Owners' : 'Owners'}</h2>
+        {@render ownerList(otherOwners)}
+      </section>
     {/if}
     <section class="panel">
       <h2>DB Record</h2>
@@ -155,3 +204,8 @@
     </section>
   </div>
 </div>
+{/if}
+
+<style>
+  .manual-description { white-space: pre-wrap; overflow-wrap: anywhere; }
+</style>

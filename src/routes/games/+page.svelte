@@ -72,7 +72,7 @@
     {criteria.descending ? 'Descending' : 'Ascending'}
   </button>
   <button aria-pressed={criteria.hideNoPrice} onclick={() => apply({ hideNoPrice: !criteria.hideNoPrice })}>
-    {criteria.hideNoPrice ? 'Excluding N/A Prices' : 'Exclude N/A Prices'}
+    {criteria.hideNoPrice ? 'Hiding unpriced Steam games' : 'Hide unpriced Steam games'}
   </button>
   <button aria-pressed={criteria.onlyOnSale} onclick={() => apply({ onlyOnSale: !criteria.onlyOnSale })}>On Sale</button>
   <button aria-pressed={criteria.multiOwner} onclick={() => apply({ multiOwner: !criteria.multiOwner })}>2+ Owners</button>

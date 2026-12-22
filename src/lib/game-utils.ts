@@ -10,8 +10,8 @@ export function formatPlaytime(minutes?: number) {
 }
 
 export function calculateTotalPlaytime(game?: GameDetails) {
-  if (!game?.playtimeByUser) return 0
-  return Object.values(game.playtimeByUser).reduce((sum, u) => sum + (u.playtime_forever || 0), 0)
+  const linked = Object.values(game?.playtimeByUser ?? {}).reduce((sum, u) => sum + (u.playtime_forever || 0), 0)
+  return (game?.manualOwners ?? []).reduce((sum, owner) => sum + (owner.playtimeMinutes ?? 0), linked)
 }
 
 export function getLastPlayedDate(game?: GameDetails) {

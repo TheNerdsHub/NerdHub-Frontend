@@ -7,6 +7,8 @@
   import JobRunner from '#lib/ui/JobRunner.svelte'
   import SyncFailures from './SyncFailures.svelte'
   import Blacklist from './Blacklist.svelte'
+  import ManualGame from './ManualGame.svelte'
+  import PlayniteImport from './PlayniteImport.svelte'
   let blacklist: Blacklist
   import OwnerActions from '#lib/ui/OwnerActions.svelte'
 
@@ -82,6 +84,7 @@
 
 <h1>Admin Console</h1>
 <div class="dashboard-grid">
+  <ManualGame {mappings} />
   <section class="panel">
     <h2>Linked Accounts</h2>
     <p class="muted">Add a Steam user or update an existing mapping by Steam ID.</p>
@@ -98,7 +101,7 @@
   <section class="panel control-stack">
     <h2>Sync Libraries</h2>
     <label>Steam IDs
-      <textarea placeholder="Steam IDs (comma separated)" rows="3" bind:value={steamIds}></textarea>
+      <textarea id="steam-sync-ids" placeholder="Steam IDs (comma separated)" rows="3" bind:value={steamIds}></textarea>
     </label>
     <label>App IDs to update
       <input placeholder="App IDs to update (optional, comma separated)" bind:value={appIds}>
@@ -109,6 +112,8 @@
       {/snippet}
     </JobRunner>
   </section>
+
+  <PlayniteImport {mappings} />
 
   <section class="panel maintenance">
     <h2>Catalog Maintenance</h2>
@@ -140,7 +145,7 @@
       <button onclick={selectAll}>Select All</button>
       {#if selected.size > 0}
         <button onclick={() => selected.clear()}>Clear All</button>
-        <button onclick={() => { steamIds = [...selected].join(', '); document.querySelector('textarea')?.focus() }}>
+        <button onclick={() => { steamIds = [...selected].join(', '); document.getElementById('steam-sync-ids')?.focus() }}>
           Use {selected.size} selected {selected.size === 1 ? 'user' : 'users'} for sync
         </button>
       {/if}

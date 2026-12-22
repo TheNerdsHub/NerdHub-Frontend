@@ -1,5 +1,6 @@
 <script lang="ts">
   import { invalidateReads } from '#lib/catalog'
+  import { gameHref } from '#lib/game-service'
   import { gameService, HttpError, type GameDetails } from '#lib/services'
 
   let { blacklist }: { blacklist: number[] } = $props()
@@ -42,22 +43,27 @@
     } finally { busy = false }
   }
 
-  async function remove(id: number, name: string) {
-    if (busy || !confirm(`Delete ${name} (App ID ${id}) from NerdHub for everyone? This permanently removes its saved game details, ownership and playtime. Steam accounts are unaffected. The blacklist stays unchanged. A future sync can restore unblocked games.`)) return
+  async function remove(game: GameDetails) {
+    const { appid, id } = game
+    if (busy || (!appid && !id)) return
+    const label = appid ? `${game.name} (App ID ${appid})` : game.name
+    const restore = appid ? ' A future Steam sync can restore unblocked games.' : ''
+    if (!confirm(`Delete ${label} from NerdHub for everyone? This permanently removes its saved game details, cover, ownership and playtime.${restore}`)) return
     busy = true
     notice = error = ''
     try {
-      await gameService.deleteGame(id)
-      notice = `Deleted ${name} (App ID ${id}) from the catalog.`
+      if (appid) await gameService.deleteGame(appid)
+      else if (id) await gameService.deleteManualGame(id)
+      notice = `Deleted ${label} from the catalog.`
     } catch (failure) {
       if (!(failure instanceof HttpError && failure.status === 404)) {
         error = failure instanceof Error ? failure.message : 'Could not delete the game.'
         return
       }
-      notice = `App ID ${id} is no longer in the catalog.`
+      notice = `${label} is no longer in the catalog.`
     } finally { busy = false }
-    invalidateReads('/api/catalog?', '/api/catalog/', `/api/Games/${id}`)
-    games = games.filter(game => game.appid !== id)
+    invalidateReads('/api/catalog?', '/api/catalog/', appid ? `/api/Games/${appid}` : `/api/Games/by-id/${id}`)
+    games = games.filter(entry => appid ? entry.appid !== appid : entry.id !== id)
   }
 </script>
 
@@ -74,13 +80,17 @@
   {#if games.length}
     <ul>
       {#each games as game}
-        {@const id = game.appid}
-        {#if id}
+        {@const href = gameHref(game)}
+        {#if href}
           <li>
-            <a href={`/games/${id}`}>{game.name || 'Untitled game'}</a>
-            <span>App ID {id}</span>
-            {#if blacklist.includes(id)}<strong>Blacklisted</strong>{/if}
-            <button class="danger" aria-label={`Delete game ${game.name || ""} (App ID ${id})`} disabled={busy} onclick={() => remove(id, game.name || 'Untitled game')}>Delete game</button>
+            <a {href}>{game.name || 'Untitled game'}</a>
+            {#if game.appid}
+              <span>App ID {game.appid}</span>
+              {#if blacklist.includes(game.appid)}<strong>Blacklisted</strong>{/if}
+            {:else if game.platformName}
+              <span>{game.platformName}</span>
+            {/if}
+            <button class="danger" aria-label={`Delete game ${game.name || ''}${game.appid ? ` (App ID ${game.appid})` : ''}`} disabled={busy} onclick={() => remove(game)}>Delete game</button>
           </li>
         {/if}
       {/each}
