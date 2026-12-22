@@ -43,8 +43,10 @@
   <h2>Add Game</h2>
   <form onsubmit={save}>
     <fieldset class="control-stack" disabled={saving} aria-label="Game information">
-      <label>Game title <input name="Name" required maxlength="200"></label>
-      <label>Platform <input name="Platform" required maxlength="80" placeholder="e.g. Nintendo 64"></label>
+      <div class="game-fields">
+        <label>Game title <input name="Name" required maxlength="200"></label>
+        <label>Platform <input name="Platform" required maxlength="80" placeholder="e.g. Nintendo 64"></label>
+      </div>
       <label>Description <textarea name="Description" rows="3" maxlength="4000"></textarea></label>
       <label>Cover image <input name="Cover" type="file" accept="image/jpeg,image/png,image/webp"></label>
       <details>
@@ -89,7 +91,8 @@
 </section>
 
 <style>
-  fieldset { border: 0; margin: 0; min-width: 0; padding: 0; }
+  fieldset { border: 0; margin: 0; min-inline-size: 0; padding: 0; max-height: none; overflow: visible; }
+  .game-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .65rem; }
   .owner { border-block-start: 1px solid var(--line); padding-block: .5rem; }
   legend { padding-inline-end: .4rem; }
 </style>
