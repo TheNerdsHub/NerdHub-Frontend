@@ -98,7 +98,7 @@
           <strong>App ID {id}</strong>
           <AppLinks {id} />
           <button class="find" disabled={saving} onclick={() => manager.find(id)}>Find in catalog</button>
-          <button aria-label={`Unblock App ID ${id}`} disabled={saving} onclick={() => change(id, false)}>Unblock</button>
+          <button aria-label={`Remove App ID ${id} from blacklist`} disabled={saving} onclick={() => change(id, false)}>Remove from blacklist</button>
         </li>
       {/each}
     </ul>
