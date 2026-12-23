@@ -250,6 +250,20 @@
 {/if}
 
 <style>
+  .return { position: relative; padding-block-end: .2rem; text-decoration: none; }
+  .return::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 0;
+    height: 2px;
+    background: currentColor;
+    transform: scaleX(0);
+    transform-origin: left;
+  }
+  .return:is(:hover, :focus-visible)::after { transform: scaleX(1); }
+  @media (prefers-reduced-motion: no-preference) {
+    .return::after { transition: transform .3s ease; }
+  }
   .playtime-summary {
     display: flex; flex-wrap: wrap; gap: .75rem 2rem;
     margin: 0 0 1rem; padding: .75rem 1rem;
