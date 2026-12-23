@@ -149,7 +149,7 @@
 
   <ScheduledTasks {mappings} />
 
-  <Blacklist bind:this={blacklist} />
+  <Blacklist bind:this={blacklist} onGameRenamed={catalogChanged} />
 
   <section class="panel users">
     <div class="section-heading"><h2>Linked Accounts ({mappings.length})</h2></div>

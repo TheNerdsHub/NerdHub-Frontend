@@ -1,9 +1,10 @@
 <script lang="ts">
+  import { tick } from 'svelte'
   import { invalidateReads } from '#lib/catalog'
   import { gameHref, type PartyPlay } from '#lib/game-service'
   import { gameService, HttpError, type GameDetails } from '#lib/services'
 
-  let { blacklist }: { blacklist: number[] } = $props()
+  let { blacklist, onRenamed }: { blacklist: number[]; onRenamed: () => void } = $props()
   let input: HTMLInputElement
   let query = $state('')
   let games = $state<GameDetails[]>([])
@@ -13,6 +14,9 @@
   let notice = $state('')
   let error = $state('')
   let editing = $state<GameDetails | null>(null)
+  let renaming = $state<GameDetails | null>(null)
+  let titleInput = $state<HTMLInputElement>()
+  let title = $state('')
   let mergeTarget = $state<GameDetails | null>(null)
   let minPlayers = $state<number>()
   let maxPlayers = $state<number>()
@@ -25,10 +29,12 @@
     games = []
     more = false
     editing = null
+    renaming = null
     notice = error = ''
   }
 
   function editPartyPlay(game: GameDetails) {
+    renaming = null
     editing = game
     minPlayers = game.partyPlay?.minPlayers ?? 2
     maxPlayers = game.partyPlay?.maxPlayers
@@ -36,6 +42,34 @@
     modMaxPlayers = game.partyPlay?.mod?.maxPlayers
     modRequiredFor = game.partyPlay?.mod ? (game.partyPlay.mod.allPlayers ? 'all' : 'host') : ''
     notice = error = ''
+  }
+
+  async function editTitle(game: GameDetails) {
+    editing = null
+    renaming = game
+    title = game.name ?? ''
+    notice = error = ''
+    await tick()
+    titleInput?.focus()
+  }
+
+  async function saveTitle(event: SubmitEvent) {
+    event.preventDefault()
+    const id = renaming?.id
+    const name = title.trim()
+    if (busy || !id || !name) return
+    busy = true
+    notice = error = ''
+    try {
+      await gameService.renameGame(id, name)
+      games = games.map(game => game.id === id ? { ...game, name } : game)
+      renaming = null
+      invalidateReads('/api/catalog?', '/api/catalog/', '/api/Games/')
+      onRenamed()
+      notice = `Saved title “${name}”.`
+    } catch (failure) {
+      error = failure instanceof Error ? failure.message : 'Could not save the title.'
+    } finally { busy = false }
   }
 
   async function savePartyPlay(event: SubmitEvent) {
@@ -171,10 +205,14 @@
               {#if game.partyPlay.mod}<span>Up to {game.partyPlay.mod.maxPlayers} with a mod</span>{/if}
             {/if}
             {#if game.id}
+              {#if !mergeTarget}
+                <button type="button" disabled={busy} aria-label={`Edit title for ${gameLabel(game)}`}
+                  onclick={() => editTitle(game)}>Edit title</button>
+              {/if}
               <button type="button" disabled={busy} onclick={() => editPartyPlay(game)}>Party settings</button>
               {#if !mergeTarget}
                 <button type="button" disabled={busy} aria-label={`Keep ${gameLabel(game)} as the merged title`}
-                  onclick={() => { mergeTarget = game; editing = null; notice = error = '' }}>Keep for merge</button>
+                  onclick={() => { mergeTarget = game; editing = renaming = null; notice = error = '' }}>Keep for merge</button>
               {:else if game.id !== mergeTarget.id}
                 <button type="button" disabled={busy} aria-label={`Merge ${gameLabel(game)} into ${gameLabel(mergeTarget)}`}
                   onclick={() => mergeIntoTarget(game)}>Merge into selected game</button>
@@ -187,6 +225,18 @@
         {/if}
       {/each}
     </ul>
+  {/if}
+  {#if renaming}
+    <form class="control-stack" onsubmit={saveTitle}>
+      <fieldset class="control-stack" disabled={busy}>
+        <legend>Edit title for {renaming.name || 'untitled game'}</legend>
+        <label>Game title <input required maxlength="200" bind:this={titleInput} bind:value={title}></label>
+        <div class="actions">
+          <button type="submit" disabled={!title.trim()}>Save title</button>
+          <button type="button" onclick={() => { renaming = null }}>Cancel</button>
+        </div>
+      </fieldset>
+    </form>
   {/if}
   {#if editing}
     <form class="control-stack" onsubmit={savePartyPlay}>

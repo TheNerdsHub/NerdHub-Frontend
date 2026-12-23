@@ -242,6 +242,9 @@ export const gameService = {
   searchIgdb: (title: string, signal?: AbortSignal) =>
     api.get<IgdbMatch[]>(`/api/Games/metadata/igdb?${new URLSearchParams({ title })}`, signal),
 
+  lookupIgdb: (id: string, signal?: AbortSignal) =>
+    api.get<IgdbMatch[]>(`/api/Games/metadata/igdb?${new URLSearchParams({ id })}`, signal),
+
   linkIgdb: (id: string, igdbId: number) =>
     api.postEmpty(`/api/Games/metadata/by-id/${encodeURIComponent(id)}/igdb`, { igdbId }),
 
@@ -277,6 +280,8 @@ export const gameService = {
   },
   deleteGame: (id: number) => api.delete(`/api/Games/${id}`),
   deleteManualGame: (id: string) => api.delete(`/api/Games/by-id/${id}`),
+  renameGame: (id: string, name: string) =>
+    api.postEmpty(`/api/Games/by-id/${encodeURIComponent(id)}/title`, { name }),
   mergeGames: (sourceId: string, targetId: string) => api.postEmpty('/api/Games/merge', { sourceId, targetId }),
   setPartyPlay: (id: string, partyPlay: PartyPlay | null) =>
     api.postEmpty(`/api/Games/by-id/${encodeURIComponent(id)}/party-play`, { partyPlay }),

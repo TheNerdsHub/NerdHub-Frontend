@@ -4,6 +4,7 @@
   import AppLinks from './AppLinks.svelte'
   import ManageGames from './ManageGames.svelte'
 
+  let { onGameRenamed }: { onGameRenamed: () => void } = $props()
   let manager: ManageGames
   let ids = $state<number[]>([])
   let query = $state('')
@@ -96,7 +97,7 @@
   }
 </script>
 
-<ManageGames bind:this={manager} blacklist={ids} />
+<ManageGames bind:this={manager} blacklist={ids} onRenamed={onGameRenamed} />
 
 <section class="panel blacklist">
   <div class="section-heading">

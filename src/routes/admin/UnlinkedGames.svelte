@@ -24,6 +24,7 @@
   let searchInput = $state<HTMLInputElement>()
   let reviewHeading = $state<HTMLHeadingElement>()
   let title = $state('')
+  let igdbId = $state('')
   let igdbMatches = $state<IgdbMatch[] | null>(null)
   let steamMatches = $state<SteamMatch[] | null>(null)
   let searchRequest: AbortController | undefined
@@ -110,6 +111,7 @@
     close()
     selected = game
     title = game.name ?? ''
+    igdbId = ''
     if (steamReview || result?.igdbEnabled) void search()
     await tick()
     if (searchInput) searchInput.focus()
@@ -131,7 +133,8 @@
   async function search(event?: SubmitEvent) {
     event?.preventDefault()
     const query = title.trim()
-    if (!query && !steamReview) return
+    const lookupId = igdbId.trim()
+    if (!query && !lookupId && !steamReview) return
     searchRequest?.abort()
     const controller = new AbortController()
     searchRequest = controller
@@ -145,7 +148,9 @@
         const data = await gameService.searchSteamMatch(game.id, query, controller.signal)
         if (!controller.signal.aborted) steamMatches = data
       } else {
-        const data = await gameService.searchIgdb(query, controller.signal)
+        const data = lookupId
+          ? await gameService.lookupIgdb(lookupId, controller.signal)
+          : await gameService.searchIgdb(query, controller.signal)
         if (!controller.signal.aborted) igdbMatches = data
       }
     } catch (error) {
@@ -265,8 +270,13 @@
       {#if steamReview || result?.igdbEnabled}
         <form class="actions" onsubmit={search}>
           <label>{steamReview ? 'Steam title' : 'IGDB title'}
-            <input bind:this={searchInput} bind:value={title} required maxlength="200" disabled={saving}>
+            <input bind:this={searchInput} bind:value={title} required={steamReview || !igdbId.trim()} maxlength="200" disabled={saving}>
           </label>
+          {#if !steamReview}
+            <label>IGDB ID (optional)
+              <input type="text" inputmode="numeric" pattern="[0-9]+" maxlength="19" bind:value={igdbId} disabled={saving}>
+            </label>
+          {/if}
           <button type="submit" disabled={searching || saving}>Search</button>
         </form>
       {/if}
@@ -302,7 +312,7 @@
                 {:else}
                   <strong>{match.name}</strong>
                 {/if}
-                <div class="muted">{[match.year, match.type, match.platforms?.join(', ')].filter(Boolean).join(' · ')}</div>
+                <div class="muted">{[`IGDB ID ${match.id}`, match.type, match.year, match.platforms?.join(', ')].filter(Boolean).join(' · ')}</div>
               </div>
               <button type="button" aria-label={`Link IGDB match ${match.name}`} disabled={saving || loading}
                 onclick={() => linkIgdb(game, match)}>Link IGDB</button>
@@ -310,7 +320,7 @@
           {/each}
         </ul>
       {:else if igdbMatches}
-        <p>No IGDB matches. Try another title or skip this game.</p>
+        <p>No IGDB matches. Try another title or ID, or skip this game.</p>
       {/if}
       {#if steamReview}
         <button type="button" class="danger" disabled={saving || loading}
