@@ -36,6 +36,7 @@ export interface UnlinkedGame {
   platformName: string | null
   librarySource: string | null
   isPlayniteImport: boolean | null
+  steamMatchIgnoredAt: string | null
   canBlacklist: boolean
 }
 
@@ -47,7 +48,7 @@ export interface UnlinkedGamePage {
   igdbEnabled: boolean
 }
 
-export type MetadataQueue = 'all' | 'match' | 'igdb'
+export type MetadataQueue = 'all' | 'match' | 'igdb' | 'ignored'
 
 export interface SteamMatch {
   appId: number
@@ -208,8 +209,8 @@ export const gameService = {
   importPlaynite: (form: FormData) =>
     api.post<PlayniteImportResult>('/api/Games/playnite', form),
 
-  getUnlinkedGames: (page: number, queue: MetadataQueue, signal?: AbortSignal) =>
-    api.get<UnlinkedGamePage>(`/api/Games/metadata/unlinked?${new URLSearchParams({ page: String(page), queue })}`, signal),
+  getUnlinkedGames: (page: number, queue: MetadataQueue, sort: string, signal?: AbortSignal) =>
+    api.get<UnlinkedGamePage>(`/api/Games/metadata/unlinked?${new URLSearchParams({ page: String(page), queue, sort })}`, signal),
 
   getPendingSteamIds: () => api.get<number[]>('/api/Games/metadata/pending-steam'),
 
@@ -221,6 +222,14 @@ export const gameService = {
 
   linkSteamMatch: (id: string, appId: number, mergeExisting: boolean) =>
     api.postEmpty(`/api/Games/metadata/by-id/${encodeURIComponent(id)}/steam`, { appId, mergeExisting }),
+
+  ignoreSteamMatch: (id: string) =>
+    api.postEmpty(`/api/Games/metadata/by-id/${encodeURIComponent(id)}/ignore-steam-match`),
+
+  restoreSteamMatch: (id: string) =>
+    api.delete(`/api/Games/metadata/by-id/${encodeURIComponent(id)}/ignore-steam-match`),
+
+  scanSteamMatches: () => api.post<{ operationId: string }>('/api/update-jobs', { kind: 'steam-match-review' }),
 
   getManualBlacklist: (signal?: AbortSignal) =>
     api.get<ManualBlacklistEntry[]>('/api/Games/metadata/manual-blacklist', signal),

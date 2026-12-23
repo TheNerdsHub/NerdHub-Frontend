@@ -5,6 +5,7 @@ export const taskLabels = {
   prices: 'Steam price update',
   metadata: 'Game detail refresh',
   wishlists: 'Steam wishlist sync',
+  'steam-match-review': 'Auto-ignore games with no Steam matches',
 } as const
 
 export const frequencyLabels = { once: 'One time', hours: 'Every few hours', daily: 'Daily', weekly: 'Weekly' } as const

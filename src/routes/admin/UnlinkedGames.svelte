@@ -14,6 +14,8 @@
   } = $props()
 
   let queue = $state<MetadataQueue>('all')
+  let ignoreSort = $state('newest')
+  const ignoredAtFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
   let request = $state<{ page: number; reviewFrom?: number }>({ page: 1 })
   let result = $state<UnlinkedGamePage>()
   let selected = $state<UnlinkedGame>()
@@ -33,20 +35,21 @@
   let actionError = $state('')
   let notice = $state('')
   const steamReview = $derived(queue === 'igdb')
+  const steamIgnored = $derived(queue === 'ignored')
 
   $effect(() => {
     const controller = new AbortController()
     void refresh
-    void load(request, queue, controller.signal)
+    void load(request, queue, steamIgnored ? ignoreSort : 'name', controller.signal)
     return () => controller.abort()
   })
   $effect(() => () => searchRequest?.abort())
 
-  async function load(next: typeof request, view: MetadataQueue, signal: AbortSignal) {
+  async function load(next: typeof request, view: MetadataQueue, sort: string, signal: AbortSignal) {
     loading = true
     loadError = ''
     try {
-      const data = await gameService.getUnlinkedGames(next.page, view, signal)
+      const data = await gameService.getUnlinkedGames(next.page, view, sort, signal)
       if (signal.aborted) return
       result = data
       if (next.reviewFrom !== undefined) {
@@ -164,7 +167,7 @@
       invalidateReads('/api/catalog', '/api/Games/')
       close()
       notice = message
-      request = { page, reviewFrom }
+      request = steamIgnored ? { page } : { page, reviewFrom }
       onChanged()
       if (removed) onBlacklisted()
     } catch (error) {
@@ -182,6 +185,14 @@
       match.inCatalog ? `Merged into the Steam entry for ${match.name}.` : `Linked Steam details for ${match.name}.`)
   }
 
+  function ignoreSteam(game: UnlinkedGame) {
+    return save(game, () => gameService.ignoreSteamMatch(game.id), `Removed ${game.name ?? 'this game'} from Steam match review.`)
+  }
+
+  function restoreSteam(game: UnlinkedGame) {
+    return save(game, () => gameService.restoreSteamMatch(game.id), `Removed ${game.name ?? 'this game'} from the Steam ignore list.`)
+  }
+
   function remove(game: UnlinkedGame) {
     const name = game.name ?? 'Untitled game'
     if (!confirm(`Blacklist and permanently delete “${name}”? Its catalog entry and recorded playtime will be deleted. The blacklist will block it from being added again.`)) return
@@ -191,7 +202,8 @@
 
 <section class="panel unlinked control-stack" id="unlinked-games" aria-labelledby="metadata-heading">
   <div class="section-heading">
-    <h2 id="metadata-heading">{steamReview ? 'Find Steam Matches for IGDB Games' : 'Games Without a Metadata Source'}{result ? ` (${result.total})` : ''}</h2>
+    <h2 id="metadata-heading">{steamReview ? 'Find Steam Matches for IGDB Games' :
+      steamIgnored ? 'Steam Match Ignore List' : 'Games Without a Metadata Source'}{result ? ` (${result.total})` : ''}</h2>
     <button type="button" disabled={loading || saving} onclick={() => { request = { page: result?.page ?? 1 } }}>Refresh</button>
   </div>
 
@@ -201,12 +213,42 @@
       onclick={() => switchQueue('match', 0)}>Review IGDB matches</button>
     <button type="button" aria-pressed={steamReview} disabled={saving}
       onclick={() => switchQueue('igdb', 0)}>Review Steam matches</button>
+    <button type="button" aria-pressed={steamIgnored} disabled={saving}
+      onclick={() => switchQueue('ignored')}>Steam ignore list</button>
   </div>
+
+  <div hidden={!steamReview && !steamIgnored}>
+    {#if steamReview || steamIgnored}
+      <p class="muted">A scan ignores games that return zero Steam results. Restored games stay available for manual review.</p>
+    {/if}
+    <JobRunner title="Steam match scan" label="Scan for Steam matches" start={gameService.scanSteamMatches}
+      onComplete={onChanged}>
+      {#snippet resultActions(_operationId, scan)}
+        {#if typeof scan.checked === 'number'}
+          <p>{scan.checked} checked · {scan.ignored} ignored · {scan.matches} with results · {scan.failed} failed</p>
+        {/if}
+      {/snippet}
+    </JobRunner>
+  </div>
+  {#if steamIgnored}
+    <label>Sort ignored games
+      <select value={ignoreSort} disabled={saving} onchange={event => {
+        ignoreSort = event.currentTarget.value
+        request = { page: 1 }
+      }}>
+        <option value="newest">Newest first</option>
+        <option value="oldest">Oldest first</option>
+        <option value="name">Name A–Z</option>
+        <option value="name-desc">Name Z–A</option>
+      </select>
+    </label>
+  {/if}
 
   {#if loading}<p role="status">Loading games…</p>{/if}
   {#if loadError}<p class="error" role="alert">{loadError}</p>{/if}
+  {#if actionError && !selected}<p class="error" role="alert">{actionError}</p>{/if}
   {#if notice}<p role="status">{notice}</p>{/if}
-  {#if result && !result.igdbEnabled && !steamReview}
+  {#if result && !result.igdbEnabled && !steamReview && !steamIgnored}
     <p class="muted">Configure Twitch application credentials on the server to enable IGDB matching.</p>
   {/if}
 
@@ -270,7 +312,10 @@
       {:else if igdbMatches}
         <p>No IGDB matches. Try another title or skip this game.</p>
       {/if}
-      {#if game.canBlacklist}
+      {#if steamReview}
+        <button type="button" class="danger" disabled={saving || loading}
+          onclick={() => ignoreSteam(game)}>Ignore</button>
+      {:else if game.canBlacklist}
         <button type="button" class="danger" disabled={saving || loading || searching}
           onclick={() => remove(game)}>Blacklist and delete</button>
       {/if}
@@ -299,15 +344,23 @@
   {#if result?.items.length}
     <div class="table-wrap">
       <table>
-        <thead><tr><th scope="col">Game</th><th scope="col">Platform</th><th scope="col">Source</th><th scope="col">Metadata</th></tr></thead>
+        <thead><tr><th scope="col">Game</th><th scope="col">Platform</th><th scope="col">Source</th>
+          {#if steamIgnored}<th scope="col">Date ignored</th>{/if}
+          <th scope="col">{steamIgnored ? 'Actions' : 'Metadata'}</th></tr></thead>
         <tbody>
           {#each result.items as game (game.id)}
             <tr>
               <td><a href={gameHref(game)}>{game.name ?? 'Untitled game'}</a></td>
               <td>{game.platformName || '—'}</td>
               <td>{game.librarySource || (game.isPlayniteImport ? 'Playnite' : 'Manual')}</td>
+              {#if steamIgnored}
+                <td>{game.steamMatchIgnoredAt ? ignoredAtFormat.format(new Date(game.steamMatchIgnoredAt)) : 'Unknown'}</td>
+              {/if}
               <td>
-                {#if game.appid}
+                {#if steamIgnored}
+                  <button type="button" aria-label={`Remove ${game.name ?? 'untitled game'} from Steam ignore list`}
+                    disabled={loading || saving} onclick={() => restoreSteam(game)}>Remove from ignore list</button>
+                {:else if game.appid}
                   {@const id = game.appid}
                   <label><input type="checkbox" aria-label={`Select pending Steam app ${id}`}
                     checked={steamIds.has(id)} disabled={loading || selecting}
@@ -318,6 +371,10 @@
                   {@const label = steamReview ? 'Find Steam match' : result.igdbEnabled ? 'Find IGDB match' : 'Review game'}
                   <button type="button" aria-label={`${label} for ${game.name ?? 'untitled game'}`}
                     disabled={loading || saving} onclick={() => find(game)}>{label}</button>
+                  {#if steamReview}
+                    <button type="button" class="danger" aria-label={`Ignore Steam match for ${game.name ?? 'untitled game'}`}
+                      disabled={loading || saving} onclick={() => ignoreSteam(game)}>Ignore</button>
+                  {/if}
                 {/if}
               </td>
             </tr>
@@ -335,7 +392,8 @@
       </div>
     {/if}
   {:else if result && !loading}
-    <p>{steamReview ? 'No IGDB-linked games are waiting for a Steam match.' : 'No unlinked games.'}</p>
+    <p>{steamReview ? 'No IGDB-linked games are waiting for a Steam match.' :
+      steamIgnored ? 'No games are on the Steam ignore list.' : 'No unlinked games.'}</p>
   {/if}
 </section>
 
