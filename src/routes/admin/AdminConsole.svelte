@@ -128,7 +128,18 @@
   <section class="panel maintenance">
     <h2>Game Catalog Updates</h2>
     <section class="control-stack">
-      <h3>Steam Prices</h3>
+      <h3>IsThereAnyDeal</h3>
+      <p>Match missing IDs using Steam or IGDB store listings. Games without a unique match stay unlinked.</p>
+      <JobRunner title="ITAD" label="Backfill ITAD IDs" start={gameService.backfillItad}>
+        {#snippet resultActions(_, result)}
+          {#if typeof result.checked === 'number'}
+            <p>{result.checked} checked · {result.matched} linked · {result.unmatched} unmatched · {result.skipped} skipped · {result.failed} failed</p>
+          {/if}
+        {/snippet}
+      </JobRunner>
+    </section>
+    <section class="control-stack">
+      <h3>Store Prices</h3>
       <label>Games per batch
         <input type="number" min="1" max="500" value={batchSize} oninput={event => {
           batchSize = Math.min(500, Math.max(1, Math.trunc(Number(event.currentTarget.value)) || 1))

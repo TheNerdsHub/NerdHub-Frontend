@@ -6,6 +6,8 @@
   import { useSession } from '#lib/session.svelte'
   import OwnerActions from '#lib/ui/OwnerActions.svelte'
   import SteamAchievements from '#lib/ui/SteamAchievements.svelte'
+  import Storefronts from './Storefronts.svelte'
+  import GameEditor from './GameEditor.svelte'
   import type { PageProps } from './$types'
 
   let { data }: PageProps = $props()
@@ -13,11 +15,13 @@
   let fromCatalog = $state(false)
   let sort = $state<'playtime' | 'name'>('playtime')
   let expanded = $state<string[]>([])
+  let editing = $state(false)
   let owners = $state<Awaited<PageProps['data']['owners']>>([])
   afterNavigate(({ from, type, to }) => {
     if (to?.route.id === '/games/[gameId]') {
       fromCatalog = from?.route.id === '/games' && type === 'link'
       expanded = []
+      editing = false
     }
   })
   $effect(() => {
@@ -26,7 +30,13 @@
     return () => { active = false }
   })
   const game = $derived(data.game)
+  function itadUrl(id: string) {
+    return `https://isthereanydeal.com/game/id:${encodeURIComponent(id)}/info/`
+  }
+
   const appId = $derived(game.appid)
+  const igdbIds = $derived([...new Set([game.igdbId, ...(game.editions ?? []).map(edition => edition.igdbId)])]
+    .filter((id): id is number => id != null && id > 0))
   const index = $derived(new Map(owners.map(user => [user.steamId, user])))
   const platforms = $derived([
     game.platforms?.windows && 'Windows', game.platforms?.mac && 'Mac', game.platforms?.linux && 'Linux',
@@ -82,28 +92,58 @@
   </ul>
 {/snippet}
 
+{#snippet dbRecord()}
+  <section class="panel">
+    <h2>DB Record</h2>
+    <dl class="specs">
+      {#if appId}<dt>Steam ID</dt><dd><a href={`https://store.steampowered.com/app/${appId}`} target="_blank" rel="noreferrer">[{appId}]</a></dd>{/if}
+      {#each igdbIds as id (id)}<dt>IGDB ID</dt><dd>[{id}]</dd>{/each}
+      {#if game.itadId}<dt>ITAD ID</dt><dd><a href={itadUrl(game.itadId)} target="_blank" rel="noreferrer">{game.itadId}</a></dd>{/if}
+      <dt>Last Modified</dt><dd>{game.lastModifiedTime ? formatDateTime(game.lastModifiedTime) : 'Not available'}</dd>
+    </dl>
+  </section>
+{/snippet}
+
 <svelte:head><title>{game.name} · NerdHub</title></svelte:head>
-<a class="return" href={getCatalogLocation()} onclick={backToCatalog}>← Back to catalog</a>
+<a class="return" href={getCatalogLocation()} onclick={backToCatalog}>← Back to Catalog</a>
 <section class="detail-hero">
   {#if game.headerImage}<img class:portrait-cover={game.headerImage.startsWith('https://images.igdb.com/')} src={getProxyImageUrl(game.headerImage)} alt={game.name} width="460" height="215" fetchpriority="high">{/if}
   <div>
     <div class="tag-list">{#each game.genres ?? [] as genre}<span>{genre.description}</span>{/each}</div>
-    <h1>{game.name}</h1>
+    <div class="section-heading">
+      <h1>{game.name}</h1>
+      {#if session.canAdmin && game.id}<button type="button" aria-expanded={editing} onclick={() => { editing = !editing }}>Edit game</button>{/if}
+    </div>
     {#if platformAndSource}<p>{platformAndSource}</p>{/if}
     {#if game.appid}
-    <p>{game.shortDescription ?? ''}</p>
+    {#if game.shortDescription}<p class="manual-description">{game.shortDescription}</p>{/if}
     <div class="pricing">
       {#if sale > 0}<span class="sale">−{sale}%</span>{#if game.priceOverview?.initialFormatted}<s>{game.priceOverview.initialFormatted}</s>{/if}{/if}
-      <strong>{priceText(game)}</strong>
+      <strong>{priceText(game)}</strong> <small>Steam</small>
     </div>
+    {/if}
+    {#if game.appid || game.itadId}
     <nav aria-label="Game links" class="detail-links">
+      {#if game.appid}
       <a href="#achievements">Achievements</a>
       <a href={`https://store.steampowered.com/app/${game.appid}`} target="_blank" rel="noreferrer">Steam</a>
       <a href={`https://steamdb.info/app/${game.appid}`} target="_blank" rel="noreferrer">SteamDB</a>
       <a href={`https://www.protondb.com/app/${game.appid}`} target="_blank" rel="noreferrer">ProtonDB</a>
+      {/if}
+      {#if game.itadId}<a href={itadUrl(game.itadId)} target="_blank" rel="noreferrer">IsThereAnyDeal</a>{/if}
     </nav>
     {/if}
   </div>
+</section>
+{#if session.canAdmin && game.id && editing}
+  {#key game.id}
+    <GameEditor {game} onClose={() => { editing = false }} />
+  {/key}
+{/if}
+<Storefronts {game} />
+<section class="panel game-notes">
+  <h2>Game notes</h2>
+  {#if game.notes}<p class="manual-description">{game.notes}</p>{:else}<p class="muted">No notes yet.</p>{/if}
 </section>
 {#if game.editions?.length}
   <section class="panel">
@@ -116,6 +156,7 @@
           {#if edition.appid}
             · <a href={`https://store.steampowered.com/app/${edition.appid}`} target="_blank" rel="noreferrer">Steam</a>
           {:else if edition.librarySource} · {edition.librarySource}{/if}
+          {#if edition.itadId} · <a href={itadUrl(edition.itadId)} target="_blank" rel="noreferrer">IsThereAnyDeal</a>{/if}
         </li>
       {/each}
     </ul>
@@ -146,6 +187,7 @@
         {@render ownerList(gameOwners)}
       </section>
     {/if}
+    {#if igdbIds.length || game.itadId}{@render dbRecord()}{/if}
   </div>
 {:else}
 <div class="detail-panels">
@@ -235,13 +277,7 @@
         {@render ownerList(otherOwners)}
       </section>
     {/if}
-    <section class="panel">
-      <h2>DB Record</h2>
-      <dl class="specs">
-        <dt>Steam ID</dt><dd><a href={`https://store.steampowered.com/app/${game.appid}`} target="_blank" rel="noreferrer">[{game.appid}]</a></dd>
-        <dt>Last Modified</dt><dd>{game.lastModifiedTime ? formatDateTime(game.lastModifiedTime) : 'Not available'}</dd>
-      </dl>
-    </section>
+    {@render dbRecord()}
   </div>
 </div>
 {#key game.appid}
@@ -287,4 +323,5 @@
   .platform-breakdown h4, .platform-breakdown dl, .platform-breakdown p { margin: 0 0 .35rem; }
   .detail-hero .portrait-cover { object-fit: contain; object-position: left center; }
   .manual-description { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .game-notes { margin-block: 1.1rem; }
 </style>

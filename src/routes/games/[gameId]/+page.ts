@@ -4,7 +4,8 @@ import { ApiError, ownerLabels, readJson, type GameDetails } from '#lib/catalog'
 
 export const ssr = false
 
-export const load: PageLoad = async ({ fetch, params }) => {
+export const load: PageLoad = async ({ fetch, params, depends }) => {
+  depends('nerdhub:game-details')
   const key = params.gameId
   const id = Number(key)
   const path = /^[0-9a-f]{24}$/i.test(key) ? `/api/Games/by-id/${key.toLowerCase()}`

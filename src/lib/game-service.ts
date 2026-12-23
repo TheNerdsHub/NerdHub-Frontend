@@ -10,6 +10,8 @@ export interface PartyPlay {
 export interface GameEdition {
   id: string
   appid: number | null
+  igdbId?: number
+  itadId?: string
   name: string | null
   platformName: string | null
   librarySource: string | null
@@ -74,11 +76,27 @@ export interface IgdbMatch {
   cover: string | null
 }
 
+export interface Storefront {
+  name: string
+  group: 'PC' | 'Console' | 'Third-party PC'
+  priority: number
+  url: string | null
+}
+
 export interface GameDetails {
+  priceStore?: string
+  storefronts?: Storefront[]
+  usPrices?: {
+    stale: boolean
+    checkedAt: string
+    offers: { store: Storefront; price: NonNullable<GameDetails['priceOverview']>; expiry: string | null }[]
+  }
   id?: string
   appid: number | null
   name: string
   igdbId?: number
+  itadId?: string
+  notes?: string
   shortDescription?: string
   headerImage?: string
   platformName?: string
@@ -127,6 +145,8 @@ export interface GameDetails {
   lastPlayedDateFormatted?: string
   lastModifiedTime?: string
 }
+
+export type GameDetailsEdit = Partial<Pick<GameDetails, 'name' | 'platformName' | 'shortDescription' | 'notes'>>
 
 export interface UserMapping {
   steamId: string
@@ -206,6 +226,12 @@ export const gameService = {
 
   createManualGame: (form: FormData) => api.post<GameDetails>('/api/Games/manual', form),
 
+  searchSteam: (title: string, signal?: AbortSignal) =>
+    api.get<{ id: number; name: string }[]>(`/api/Games/metadata/steam?${new URLSearchParams({ title })}`, signal),
+
+  editDetails: (id: string, details: GameDetailsEdit) =>
+    api.postEmpty(`/api/Games/by-id/${encodeURIComponent(id)}/details`, details),
+
   importPlaynite: (form: FormData) =>
     api.post<PlayniteImportResult>('/api/Games/playnite', form),
 
@@ -229,6 +255,7 @@ export const gameService = {
   restoreSteamMatch: (id: string) =>
     api.delete(`/api/Games/metadata/by-id/${encodeURIComponent(id)}/ignore-steam-match`),
 
+  backfillItad: () => api.post<{ operationId: string }>('/api/update-jobs', { kind: 'itad-backfill' }),
   scanSteamMatches: () => api.post<{ operationId: string }>('/api/update-jobs', { kind: 'steam-match-review' }),
 
   getManualBlacklist: (signal?: AbortSignal) =>

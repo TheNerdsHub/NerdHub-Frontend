@@ -22,9 +22,10 @@
     <h2>{game.name}</h2>
     <p>{game.shortDescription || 'No description available.'}</p>
     {#if platformAndSource}<p>{platformAndSource}</p>{/if}
-    {#if game.appid}<div class="pricing">
+    {#if game.appid || game.priceStore}<div class="pricing">
       {#if sale > 0}<span class="sale">−{sale}%</span>{#if game.priceOverview?.initialFormatted}<s>{game.priceOverview.initialFormatted}</s>{/if}{/if}
       <strong>{priceText(game)}</strong>
+      {#if game.priceStore}<small>{game.priceStore}</small>{:else if game.priceObservation?.status === 'priced'}<small>Steam</small>{/if}
     </div>{/if}
   </div>
 {/snippet}

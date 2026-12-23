@@ -2,7 +2,7 @@ import { api } from './api'
 
 export const taskLabels = {
   libraries: 'Steam library import',
-  prices: 'Steam price update',
+  prices: 'Store price update',
   metadata: 'Game detail refresh',
   wishlists: 'Steam wishlist sync',
   'steam-match-review': 'Auto-ignore games with no Steam matches',

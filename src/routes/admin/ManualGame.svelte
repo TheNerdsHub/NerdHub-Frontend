@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte'
   import { invalidateReads } from '#lib/catalog'
   import { gameHref, gameService, type UserMapping } from '#lib/game-service'
 
@@ -8,8 +9,55 @@
   let saving = $state(false)
   let error = $state('')
   let created = $state<{ name: string; href: string | null } | null>(null)
+  let source = $state<'manual' | 'steam' | 'igdb'>('manual')
+  let providerId = $state('')
+  let query = $state('')
+  let matches = $state<{ id: number; name: string; details?: string }[] | null>(null)
+  let searchError = $state('')
+  let selectedMatch = $state('')
+  let idInput: HTMLInputElement | undefined = $state()
+  let searching = $state(false)
+  let pendingSearch: AbortController | undefined
+  const provider = $derived(source === 'steam' ? 'Steam' : 'IGDB')
   const accounts = $derived([...mappings].sort((a, b) =>
     (a.nickname || a.username).localeCompare(b.nickname || b.username)))
+
+  onDestroy(() => pendingSearch?.abort())
+
+  function clearSearch() {
+    pendingSearch?.abort()
+    searching = false
+    searchError = ''
+    matches = null
+  }
+
+  function resetProvider() {
+    clearSearch()
+    providerId = ''
+    query = ''
+    selectedMatch = ''
+  }
+
+  async function search() {
+    const title = query.trim()
+    if (!title || source === 'manual') return
+    clearSearch()
+    const request = pendingSearch = new AbortController()
+    searching = true
+    try {
+      const results = source === 'steam'
+        ? await gameService.searchSteam(title, request.signal)
+        : (await gameService.searchIgdb(title, request.signal)).map(match => ({
+          id: match.id, name: match.name,
+          details: [match.year, match.type, match.platforms?.join(', ')].filter(Boolean).join(' · '),
+        }))
+      if (!request.signal.aborted) matches = results
+    } catch (failure) {
+      if (!request.signal.aborted) searchError = failure instanceof Error ? failure.message : 'Search failed.'
+    } finally {
+      if (!request.signal.aborted) searching = false
+    }
+  }
 
   async function save(event: SubmitEvent & { currentTarget: HTMLFormElement }) {
     event.preventDefault()
@@ -27,9 +75,11 @@
     saving = true
     try {
       const game = await gameService.createManualGame(data)
-      invalidateReads('/api/catalog?', '/api/catalog/')
+      invalidateReads('/api/catalog?', '/api/catalog/', '/api/Games/')
       created = { name: game.name, href: gameHref(game) }
       form.reset()
+      source = 'manual'
+      resetProvider()
       owners = []
       onSaved()
     } catch (failure) {
@@ -44,13 +94,49 @@
   <h2>Add Game</h2>
   <form onsubmit={save}>
     <fieldset class="control-stack" disabled={saving} aria-label="Game information">
+      <label>Add from
+        <select bind:value={source} onchange={resetProvider}>
+          <option value="manual">Manual entry</option>
+          <option value="steam">Steam</option>
+          <option value="igdb">IGDB</option>
+        </select>
+      </label>
+      {#if source !== 'manual'}
+        <label>{source === 'steam' ? 'Steam app ID' : 'IGDB ID'}
+          <input name={source === 'steam' ? 'AppId' : 'IgdbId'} required inputmode="numeric" pattern="[0-9]+"
+            bind:this={idInput} bind:value={providerId} oninput={() => { selectedMatch = '' }}>
+        </label>
+        {#if selectedMatch}<p role="status">Selected {selectedMatch}</p>{/if}
+        <label>Search {provider} by title
+          <input type="search" maxlength="200" bind:value={query} oninput={clearSearch} onkeydown={event => {
+            if (event.key === 'Enter' && !event.isComposing) {
+              event.preventDefault()
+              void search()
+            }
+          }}>
+        </label>
+        <div><button type="button" disabled={searching || !query.trim()} onclick={search}>{searching ? 'Searching…' : 'Search'}</button></div>
+        {#if searchError}<p class="error" role="alert">{searchError}</p>{/if}
+        {#if matches?.length}
+          <ul class="matches" aria-label={`${provider} search results`}>
+            {#each matches as match (match.id)}
+              <li><button type="button" onclick={() => {
+                providerId = String(match.id)
+                selectedMatch = match.name
+                clearSearch()
+                idInput?.focus()
+              }}>{match.name} · {match.id}{match.details ? ` · ${match.details}` : ''}</button></li>
+            {/each}
+          </ul>
+        {:else if matches}<p role="status">No matching games found.</p>{/if}
+      {/if}
       <div class="game-fields">
-        <label>Game title <input name="Name" required maxlength="200"></label>
-        <label>Platform <input name="Platform" required maxlength="80" placeholder="e.g. Nintendo 64"></label>
+        <label>{source === 'manual' ? 'Game title' : 'Custom title (optional)'} <input name="Name" required={source === 'manual'} maxlength="200"></label>
+        <label>{source === 'manual' ? 'Platform' : 'Platform (optional)'} <input name="Platform" required={source === 'manual'} maxlength="80" placeholder="e.g. Nintendo 64"></label>
       </div>
       <label>Description <textarea name="Description" rows="3" maxlength="4000"></textarea></label>
       <label>Cover image <input name="Cover" type="file" accept="image/jpeg,image/png,image/webp"></label>
-      <details>
+      {#if source === 'manual'}<details>
         <summary>Match an imported game</summary>
         <div class="control-stack">
           <p class="muted">Use the NerdHub game ID, or enter the source and game ID from the store or Playnite export.</p>
@@ -58,7 +144,7 @@
           <label>Source <input name="LibrarySource" maxlength="80" placeholder="e.g. Steam or GOG"></label>
           <label>Game ID <input name="LibraryGameId" maxlength="250"></label>
         </div>
-      </details>
+      </details>{/if}
       {#each owners as owner, i (owner.key)}
         <fieldset class="control-stack owner">
           <legend>Owner {i + 1}</legend>
@@ -96,4 +182,6 @@
   .game-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .65rem; }
   .owner { border-block-start: 1px solid var(--line); padding-block: .5rem; }
   legend { padding-inline-end: .4rem; }
+  .matches { display: grid; gap: .35rem; max-height: 16rem; overflow: auto; padding: 0; margin: 0; list-style: none; }
+  .matches button { text-align: start; }
 </style>

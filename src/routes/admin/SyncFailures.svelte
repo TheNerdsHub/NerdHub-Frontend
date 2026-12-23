@@ -41,6 +41,9 @@
 {#if Array.isArray(result.skippedDueToBlacklist) && result.skippedDueToBlacklist.length}
   <p>Skipped because of the blacklist: {result.skippedDueToBlacklist.length}</p>
 {/if}
+{#if kind === 'prices' && typeof result.storeBatchFailures === 'number' && result.storeBatchFailures > 0}
+  <p>Storefront discovery or US pricing failed for {result.storeBatchFailures} batches. Check the backend logs for details.</p>
+{/if}
 {#if kind === 'prices' && typeof result.failedBatchCount === 'number' && result.failedBatchCount > 0}
   <p>Failed price batches: {result.failedBatchCount}. Retry later or reduce the batch size.</p>
 {/if}
