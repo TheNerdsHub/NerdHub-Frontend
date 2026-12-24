@@ -101,7 +101,7 @@ test('sign-out posts with a token and accepts an empty successful response', asy
 test('game and quote adapters preserve string IDs, update scopes, and repeated filters', async t => {
   const result = () => Response.json({ items: [], total: null, hasMore: false })
   const empty = () => new Response(null, { status: 204 })
-  const { requests, headers } = mockRequests(t, session('csrf'), ...Array(6).fill(result), empty(), empty(), empty())
+  const { requests, headers } = mockRequests(t, session('csrf'), ...Array(6).fill(result), ...Array.from({ length: 6 }, empty))
   const { gameService } = await import('../src/lib/game-service.ts')
   const { quoteService } = await import('../src/lib/quote-service.ts')
   await gameService.startUpdate(' 76561198000000001 , , 76561198000000002 ', true, [42])
@@ -115,8 +115,12 @@ test('game and quote adapters preserve string IDs, update scopes, and repeated f
   await gameService.deleteGame(42)
   const id = '0123456789abcdef01234567'
   const partyPlay = { minPlayers: 2, maxPlayers: 4, singleCopy: true, mod: { maxPlayers: 10, allPlayers: false } }
-  await gameService.setPartyPlay(id, partyPlay)
-  await gameService.setPartyPlay(id, null)
+  await gameService.setPartyPlay(id, partyPlay, 0)
+  await gameService.setPartyPlay(id, null, 1)
+  const ownerLinks = [{ steamId: '76561198000000001', platform: 'Epic Games Store' }]
+  await gameService.editDetails(id, { ownerLinks }, 2)
+  await gameService.editDetails(id, { notes: 'Play with friends.' }, 3)
+  await gameService.editDetails(id, { ownerLinks: [] }, 4)
   assert.equal(new URL(requests()[7][0]).pathname, '/api/Games/42')
   assert.equal(requests()[7][1].method, 'DELETE')
   assert.deepEqual(requests().slice(1, 5).map(([, options]) => JSON.parse(options.body)), [
@@ -134,8 +138,14 @@ test('game and quote adapters preserve string IDs, update scopes, and repeated f
     assert.equal(headers(index).get('X-CSRF-TOKEN'), 'csrf')
     assert.equal(headers(index).get('Content-Type'), 'application/json')
   }
-  assert.deepEqual(JSON.parse(requests()[8][1].body), { partyPlay })
-  assert.deepEqual(JSON.parse(requests()[9][1].body), { partyPlay: null })
+  assert.deepEqual(JSON.parse(requests()[8][1].body), { partyPlay, expectedRevision: 0 })
+  assert.deepEqual(JSON.parse(requests()[9][1].body), { partyPlay: null, expectedRevision: 1 })
+  assert.deepEqual(requests().slice(10).map(([url, options]) => {
+    assert.equal(new URL(url).pathname, `/api/Games/by-id/${id}/details`)
+    assert.equal(options.method, 'POST')
+    assert.equal(new Headers(options.headers).get('X-CSRF-TOKEN'), 'csrf')
+    return JSON.parse(options.body)
+  }), [{ ownerLinks, expectedRevision: 2 }, { notes: 'Play with friends.', expectedRevision: 3 }, { ownerLinks: [], expectedRevision: 4 }])
 })
 
 test('admin catalog searches include unpriced games and exclude partial ID matches', async t => {
@@ -149,4 +159,18 @@ test('admin catalog searches include unpriced games and exclude partial ID match
   const params = new URL(requests()[2][0]).searchParams
   assert.equal(params.get('hideNoPrice'), 'false')
   assert.equal(params.get('page'), '2')
+})
+
+test('conditional board reads reuse the current view on a bodyless 304', async t => {
+  const tag = 'W/"board-42-1"'
+  const { headers } = mockRequests(t, Response.json({ revision: 1 }, { headers: { ETag: tag } }),
+    new Response(null, { status: 304 }), new Response(null, { status: 404 }))
+  const { api } = await apiModule()
+  const path = '/api/brackets/test'
+  const first = await api.conditional(path)
+  assert.equal(first.data.revision, 1)
+  assert.equal(first.tag, tag)
+  assert.deepEqual(await api.conditional(path, first.tag), { data: null, tag })
+  assert.equal(headers(1).get('If-None-Match'), tag)
+  await assert.rejects(api.conditional(path, tag), { status: 404 })
 })

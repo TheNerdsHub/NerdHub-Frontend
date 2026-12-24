@@ -5,19 +5,19 @@
 <svelte:head><title>{page.status} · NerdHub</title></svelte:head>
 <section class="panel centered" class:missing={page.status === 404 && !gameRoute}>
   {#if gameRoute}
-    <h1>{page.status === 404 ? 'Game not found' : 'Could not load this game'}</h1>
-    <p>{page.error?.message}</p><a class="button" href="/games">Back to games</a>
+    <h1>{page.status === 404 ? 'Game Not Found' : 'Could Not Load This Game'}</h1>
+    <p>{page.error?.message}</p><a class="button" href="/games">Back to Games</a>
   {:else if page.status === 404}
     <div class="sliced-logo" aria-hidden="true">
       <img class="lower" src="/TheNerdsWordmark.webp" alt="" width="512" height="481">
       <img class="upper" src="/TheNerdsWordmark.webp" alt="" width="512" height="481">
     </div>
-    <h1>Page not found</h1>
+    <h1>Page Not Found</h1>
     <p>This page may have moved or the address may be incorrect.</p>
-    <a class="button primary" href="/">Return home</a>
+    <a class="button primary" href="/">Return Home</a>
   {:else}
-    <h1>Page unavailable</h1>
-    <p>{page.error?.message}</p><a class="button" href="/">Return home</a>
+    <h1>Page Unavailable</h1>
+    <p>{page.error?.message}</p><a class="button" href="/">Return Home</a>
   {/if}
 </section>
 

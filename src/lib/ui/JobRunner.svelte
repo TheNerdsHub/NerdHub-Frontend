@@ -1,9 +1,10 @@
 <script lang="ts">
+  import JobResult from './JobResult.svelte'
   import type { Snippet } from 'svelte'
   import { invalidateAll } from '$app/navigation'
   import { getPreference, savePreference } from '#lib/preferences'
   import { gameService, HttpError } from '#lib/services'
-  import { invalidateReads } from '#lib/catalog'
+  import { catalogChanged } from '#lib/catalog'
   import { jobPollDelay } from '#lib/jobs'
 
   let { title, start, label, disabled = false, resultActions, onComplete }: {
@@ -20,6 +21,8 @@
   let progress = $state<Awaited<ReturnType<typeof gameService.getProgress>> | null>(null)
   let expired = $state(false)
   let interrupted = $state(false)
+  let paused = $state(false)
+  let resume = $state(0)
   let error = $state('')
   const running = $derived(starting || Boolean(id && !expired && progress?.progress !== 100))
 
@@ -28,10 +31,13 @@
   })
 
   $effect(() => {
+    void resume
     const operation = id
     if (!operation) return
     const completionKey = `${storageKey}-completed`
     let timer: ReturnType<typeof setTimeout> | undefined
+    let failures = 0
+    paused = false
     const controller = new AbortController()
     progress = null
     expired = false
@@ -41,12 +47,13 @@
       try {
         const next = await gameService.getProgress(operation, controller.signal)
         if (controller.signal.aborted) return
+        failures = 0
         progress = next
         interrupted = false
         if (next.progress === 100) {
           if (getPreference(completionKey, '', 'sessionStorage') !== operation) {
             savePreference(completionKey, operation, 'sessionStorage')
-            invalidateReads('/api/catalog?', '/api/catalog/filters', '/api/catalog/featured', '/api/Games/')
+            catalogChanged()
             void invalidateAll()
             onComplete?.()
           }
@@ -59,8 +66,10 @@
           expired = true
           return
         }
-        interrupted = true
-        timer = setTimeout(poll, jobPollDelay())
+        failures++
+        paused = failures >= 5 || (failure instanceof HttpError && [400, 401, 403].includes(failure.status))
+        interrupted = !paused
+        if (!paused) timer = setTimeout(poll, jobPollDelay(undefined, failures))
       }
     }
 
@@ -93,18 +102,27 @@
     <div aria-live="polite" class="job-progress">
       <div class="section-heading"><span>{progress?.phase ?? 'Starting'}</span><span>{progress?.progress ?? 0}%</span></div>
       <progress aria-label={`${label ?? title} progress`} value={progress?.progress ?? 0} max="100"></progress>
-      <p>{interrupted ? 'Connection interrupted. Retrying…' : progress?.message ?? ''}</p>
+      {#if paused}
+        <p role="alert">Status updates paused. The job may still be running.</p>
+        <button type="button" onclick={() => resume++}>Retry Status</button>
+      {:else}
+        {#if progress?.provider}<strong>{progress.provider}</strong>{/if}
+        <p>{interrupted ? 'Connection interrupted. Retrying…' : progress?.message ?? ''}</p>
+      {/if}
     </div>
   {/if}
   {#if expired}<p class="muted">This update record has expired.</p>{/if}
   {#if progress?.result}
     {@const result = progress.result}
-    {#if typeof result.totalGamesCount === 'number'}
-      <p>{result.totalGamesCount} games · {result.updatedGamesCount} updated · {result.skippedGamesCount} skipped · {result.failedGamesCount} failed</p>
-    {/if}
-    {#if resultActions && progress.progress === 100}
-      {#key id}{@render resultActions(id, result)}{/key}
-    {/if}
-    <details><summary>Full results</summary><pre>{JSON.stringify(result, null, 2)}</pre></details>
+    {#key id}
+      <JobResult {result}>
+        {#if resultActions && progress.progress === 100 && !result.cancelled}
+          {@render resultActions(id, result)}
+        {/if}
+        {#if ['Failed', 'Cancelled', 'Partial'].includes(progress.phase)}
+          <a href="/admin?section=maintenance&tool=runs">Review or retry in Run History</a>
+        {/if}
+      </JobResult>
+    {/key}
   {/if}
 </div>

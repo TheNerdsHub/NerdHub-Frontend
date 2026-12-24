@@ -15,6 +15,13 @@
   let pendingCriteria = $state<CatalogCriteria | null>(null)
   let timer: ReturnType<typeof setTimeout> | undefined
   const criteria = $derived(pendingCriteria ?? data.criteria)
+  const active = $derived([criteria.genres.length, criteria.owners.length, criteria.categories.length,
+    criteria.hideNoPrice, criteria.onlyOnSale, criteria.multiOwner].filter(Boolean).length)
+  const toggles = [
+    ['onlyOnSale', 'On Sale'], ['multiOwner', '2+ Owners'], ['hideNoPrice', 'Hide Unpriced Steam Games'],
+  ] as const
+  const total = $derived(data.result?.total)
+  const pastEnd = $derived(!data.result?.items.length && data.criteria.page > 1)
 
   afterNavigate(({ type, from }) => {
     if (type === 'enter' || type === 'popstate' || from?.route.id !== '/games') {
@@ -49,7 +56,7 @@
 
   function clearFilters() {
     search = ''
-    apply({ genres: [], categories: [], owners: [], onlyOnSale: false, multiOwner: false, hideNoPrice: true })
+    apply({ genres: [], categories: [], owners: [], onlyOnSale: false, multiOwner: false, hideNoPrice: false })
   }
 </script>
 
@@ -57,22 +64,22 @@
 
 {#snippet searchBox()}
   <form class="catalog-controls" onsubmit={event => { event.preventDefault(); apply() }}>
-    <label>Search games<input type="search" placeholder="Search games..." bind:value={search} oninput={changeSearch}></label>
+    <label><span class="visually-hidden">Search Games</span><input type="search" placeholder="Search games..." bind:value={search} oninput={changeSearch}></label>
   </form>
 {/snippet}
 
 {#snippet controls()}
   <div class="desktop-search">{@render searchBox()}</div>
-  <label>Sort by
+  <label>Sort By
     <select value={criteria.sort} onchange={event => apply({ sort: event.currentTarget.value as CatalogCriteria['sort'], descending: true })}>
       {#each sortOptions as [key, label]}<option value={key}>{label}</option>{/each}
     </select>
   </label>
-  <button aria-pressed={criteria.descending} onclick={() => apply({ descending: !criteria.descending })}>
-    {criteria.descending ? 'Descending' : 'Ascending'}
+  <button onclick={() => apply({ descending: !criteria.descending })}>
+    {criteria.descending ? '↓ Descending' : '↑ Ascending'}
   </button>
   <button aria-pressed={criteria.hideNoPrice} onclick={() => apply({ hideNoPrice: !criteria.hideNoPrice })}>
-    {criteria.hideNoPrice ? 'Hiding unpriced Steam games' : 'Hide unpriced Steam games'}
+    {criteria.hideNoPrice ? 'Hiding Unpriced Steam Games' : 'Hide Unpriced Steam Games'}
   </button>
   <button aria-pressed={criteria.onlyOnSale} onclick={() => apply({ onlyOnSale: !criteria.onlyOnSale })}>On Sale</button>
   <button aria-pressed={criteria.multiOwner} onclick={() => apply({ multiOwner: !criteria.multiOwner })}>2+ Owners</button>
@@ -88,24 +95,54 @@
     <Facet label="All Categories" selected={criteria.categories}
       options={facets.categories.map(value => ({ value, label: value }))} change={categories => apply({ categories })} />
   {/await}
-  <button onclick={clearFilters}>Clear filters</button>
+  <button onclick={clearFilters} disabled={!active && !search}>Clear Filters</button>
 {/snippet}
 
-<Library title="Game Library" subtitle={data.result?.total == null ? 'Games' : `${data.result.total} Games`}
-  storageKey="games" {controls} mobileSearch={searchBox}>
+<Library title="Game Library" subtitle={total == null ? '' : `${total.toLocaleString()} ${total === 1 ? 'Game' : 'Games'}`}
+  storageKey="games" {active} {controls} mobileSearch={searchBox}>
+  {#await data.degraded then degraded}
+    {#if degraded}<p role="alert">Some filters or owner names could not load. <button onclick={() => invalidateAll()}>Retry</button></p>{/if}
+  {/await}
+  {#if active || criteria.search}
+    <div class="filter-list" aria-label="Active filters">
+      {#if criteria.search}<button onclick={() => { search = ''; apply() }}>Search “{criteria.search}” ×</button>{/if}
+      {#each toggles as [key, label]}
+        {#if criteria[key]}<button onclick={() => apply({ [key]: false })}>Remove {label} ×</button>{/if}
+      {/each}
+      {#each ['genres', 'categories'] as name}
+        {@const key = name as 'genres' | 'categories'}
+        {#each criteria[key] as value}
+          <button onclick={() => apply({ [key]: criteria[key].filter(item => item !== value) })}>{value} ×</button>
+        {/each}
+      {/each}
+      {#await data.owners then owners}
+        {#each criteria.owners as value}
+          {@const owner = owners.find(entry => entry.steamId === value)}
+          <button onclick={() => apply({ owners: criteria.owners.filter(item => item !== value) })}>{owner?.nickname || owner?.username || value} ×</button>
+        {/each}
+      {/await}
+    </div>
+  {/if}
   {#if data.failed}
     <p role="alert">Could not connect to the game catalog.</p>
+    <button onclick={() => invalidateAll()}>Try Again</button>
   {:else if !data.result}
     <p class="muted" role="status">Loading games…</p>
-    <div class="grid" aria-hidden="true">{#each Array(8) as _}<div class="placeholder"></div>{/each}</div>
+    <div class="grid games-grid" aria-hidden="true">{#each Array(12) as _}<div class="placeholder"></div>{/each}</div>
   {:else}
     {@const result = data.result}
-    <div class="grid" aria-label="Game results" aria-busy={navigating.to?.route.id === '/games'}>
-      {#each result.items as game (game.id ?? game.appid ?? game.name)}
-        <GameCard {game} owners={data.owners} />
+    <div class="grid games-grid" aria-label="Game Results" aria-busy={navigating.to?.route.id === '/games'}>
+      {#each result.items as game, position (game.id ?? game.appid ?? game.name)}
+        <GameCard {game} owners={data.owners} priority={position === 0} />
       {/each}
     </div>
-    {#if !result.items.length}<p>No records matching “{data.criteria.search}”</p>{/if}
+    {#if !result.items.length}
+      <div class="panel centered">
+        <p>{pastEnd ? 'This page is outside the available results.' : data.criteria.search
+          ? `No games match “${data.criteria.search}”.` : 'No games match these filters.'}</p>
+        {#if active || search}<button onclick={clearFilters}>Reset Filters</button>{/if}
+      </div>
+    {/if}
     <Pager page={data.criteria.page} total={result.total} hasMore={result.hasMore} change={changePage} />
   {/if}
 </Library>

@@ -1,0 +1,261 @@
+<script lang="ts">
+  import { onMount, tick } from 'svelte'
+  import { api, formatDateTime, type UserMapping } from '#lib/services'
+  import type { GameOffer, PartyPlay } from '#lib/game-service'
+  import { ownerLabels } from '#lib/catalog'
+
+  type Pick = {
+    id: string; name: string; owners: string[]; host: string | null; buyers: string[]
+    buyersNeeded: number; free: boolean; unknown: boolean; reason: string; offer: GameOffer | null
+    mode: { unverified: boolean; minPlayers: number | null; maxPlayers: number | null; connection: string; edition: string | null; stores: string[]; mod: PartyPlay['mod'] }
+  }
+  type Results = { items: Pick[]; total: number; page: number; last: number }
+  let labels = $state<UserMapping[]>([])
+  let loading = $state(true)
+  let loadFailed = $state(false)
+  let filter = $state('')
+  let players = $state<string[]>([])
+  let size = $state<number>()
+  let systems = $state<string[]>([])
+  let mods = $state('include')
+  let store = $state('')
+  let maxBuyers = $state(0)
+  let allowUnknown = $state(false)
+  let inPerson = $state(false)
+  let results = $state<Results>()
+  let saved = $state<Pick[]>([])
+  type Shortlist = { players: number; items: { gameId: string; name: string; note: string }[] }
+  let shared = $state<Shortlist>()
+  let sharedError = $state(false)
+  let includeUnverified = $state(false)
+  let busy = $state(false)
+  let error = $state('')
+  let published = $state(false)
+  let heading = $state<HTMLHeadingElement>()
+  const stop = new AbortController()
+  const plan = $derived({ players, size: size ?? players.length, systems, mods, store, maxBuyers, allowUnknown, inPerson, includeUnverified: mods === 'include' && includeUnverified })
+  const visible = $derived(labels.filter(entry => entry.username.toLowerCase().includes(filter.trim().toLowerCase())))
+  const valid = $derived(plan.size >= 2 && plan.size <= players.length && players.length <= 100)
+  const group = (match: Pick) => match.mode.unverified ? 'Unverified games' : match.unknown ? 'Unverified cross-play' : match.buyersNeeded ? 'Needs purchases'
+    : match.host ? 'Needs a host' : 'Playable now'
+  const groups = ['Playable now', 'Needs a host', 'Needs purchases', 'Unverified cross-play', 'Unverified games']
+
+  async function load() {
+    loading = true
+    loadFailed = false
+    try { labels = [...await ownerLabels(fetch)].sort((a, b) => a.username.localeCompare(b.username)) }
+    catch { loadFailed = true }
+    finally { loading = false }
+  }
+  async function loadShared() {
+    sharedError = false
+    try { shared = await api.get<Shortlist>('/api/party/shortlists', stop.signal) }
+    catch { if (!stop.signal.aborted) sharedError = true }
+  }
+  onMount(() => { void loadShared(); void load(); return () => stop.abort() })
+
+  function reset() {
+    results = undefined
+    saved = []
+    published = false
+    error = ''
+  }
+  async function find(page = 1) {
+    if (!valid || busy) return
+    busy = true
+    error = ''
+    try {
+      results = await api.post<Results>('/api/party/plan?page=' + page, plan)
+      await tick()
+      heading?.focus()
+    } catch (failure) {
+      error = failure instanceof Error ? failure.message : 'Could not load matches.'
+    } finally { busy = false }
+  }
+  function toggle(pick: Pick) {
+    published = false
+    saved = saved.some(item => item.id === pick.id) ? saved.filter(item => item.id !== pick.id) : [...saved, pick]
+  }
+  async function create() {
+    if (!saved.length || busy) return
+    busy = true
+    published = false
+    error = ''
+    try {
+      shared = await api.post<Shortlist>('/api/party/shortlists',
+        { plan, games: saved.map(match => match.id) })
+      published = true
+    } catch (failure) { error = failure instanceof Error ? failure.message : 'Unable to save this shortlist.' }
+    finally { busy = false }
+  }
+</script>
+
+<h1>Game Night</h1>
+<p class="muted">Pick who’s playing. We’ll check confirmed modes, compatible editions and copies before suggesting a game.</p>
+<div class="planner">
+  <form class="panel control-stack" onsubmit={event => { event.preventDefault(); void find() }}>
+    <fieldset class="control-stack" disabled={busy}>
+      <legend>Players ({players.length})</legend>
+      {#if loading}<p role="status">Loading players…</p>
+      {:else if loadFailed}<p role="alert">Could not load players. <button type="button" onclick={load}>Retry</button></p>
+      {:else if !labels.length}<p>No linked accounts yet.</p>
+      {:else}
+        {#if labels.length > 6}<input type="search" aria-label="Search players" placeholder="Search players" bind:value={filter}>{/if}
+        <div class="players">
+          {#each visible as account (account.steamId)}
+            <label><input type="checkbox" bind:group={players} value={account.steamId} onchange={() => { size = undefined; reset() }}>
+              <span>{account.username}{#if labels.filter(item => item.username === account.username).length > 1}
+                <small> · …{account.steamId.slice(-4)}</small>{/if}</span>
+            </label>
+          {:else}<p>No matching players.</p>{/each}
+        </div>
+      {/if}
+    </fieldset>
+    <fieldset class="control-stack" disabled={busy} onchange={reset}>
+      <legend>Requirements</legend>
+      <label>Group size
+        <select bind:value={size}>
+          <option value={undefined}>Everyone ({players.length})</option>
+          {#each Array.from({ length: Math.max(0, players.length - 2) }, (_, i) => i + 2) as count}
+            <option value={count}>{count} players</option>
+          {/each}
+        </select>
+      </label>
+      <label>Purchases
+        <select bind:value={maxBuyers}>
+          <option value={0}>No purchases</option>
+          <option value={1}>One discounted copy</option>
+          <option value={2}>Up to two discounted copies</option>
+        </select>
+      </label>
+      <label>Mods
+        <select bind:value={mods}>
+          <option value="include">Include confirmed mods</option><option value="off">No mods</option><option value="only">Mods only</option>
+        </select>
+      </label>
+      <label>Store or platform
+        <input bind:value={store} oninput={reset} placeholder="Any, e.g. Steam or GOG" maxlength="80">
+      </label>
+      <div>
+        <p>Required systems</p>
+        <div class="actions">{#each ['Windows', 'Mac', 'Linux'] as system}
+          <label><input type="checkbox" value={system} bind:group={systems}>{system}</label>
+        {/each}</div>
+      </div>
+      <label><input type="checkbox" bind:checked={inPerson}> Include local and LAN games</label>
+      <label><input type="checkbox" bind:checked={allowUnknown}> Include unverified cross-play</label>
+      <label><input type="checkbox" disabled={mods !== 'include'} checked={mods === 'include' && includeUnverified}
+        onchange={event => includeUnverified = event.currentTarget.checked}> Include unverified games</label>
+      <small class="muted">{mods === 'include' ? 'Shows shared titles with unknown multiplayer support after confirmed matches.' : 'Select Include confirmed mods to see unreviewed games.'}</small>
+    </fieldset>
+    <button class="primary" disabled={busy || !valid}>{busy ? 'Checking…' : 'Find Games'}</button>
+    {#if !valid}<small class="muted">Select 2 to 100 players.</small>{/if}
+  </form>
+
+  <div class="results">
+    {#if error}<p class="error" role="alert">{error}</p>{/if}
+    {#if saved.length}
+      <section class="panel shortlist">
+        <h2>Shortlist · {saved.length} of 5</h2>
+        <div class="filter-list">
+          {#each saved as match (match.id)}
+            <button disabled={busy} onclick={() => toggle(match)} aria-label={'Remove ' + match.name}>{match.name} ×</button>
+          {/each}
+        </div>
+        <p class="muted">Everyone can view the saved list here or with /shortlist in Discord. Player names stay private.</p>
+        <button disabled={busy || !shared || published} onclick={create}>{shared?.items.length ? 'Replace Group Shortlist' : 'Save Group Shortlist'}</button>
+        {#if published}<p role="status">Group shortlist saved.</p>{/if}
+      </section>
+    {/if}
+    {#if sharedError}
+      <p role="alert">Couldn’t load the group shortlist. <button onclick={loadShared}>Retry</button></p>
+    {:else if shared?.items.length}
+      <section class="panel shortlist">
+        <h2>Group shortlist · {shared.players} players</h2>
+        {#each shared.items as item}
+          <p><a href={'/games/' + item.gameId}>{item.name}</a> · {item.note}</p>
+        {/each}
+        <p class="muted">Preview with /shortlist in Discord. Choose “Post to this channel” to share.</p>
+      </section>
+    {/if}
+
+    {#if results}
+      <h2 tabindex="-1" bind:this={heading}>{results.total} {results.total === 1 ? 'match' : 'matches'} for {plan.size} players</h2>
+      {#if !results.total}
+        <p class="panel">No confirmed modes match. Try fewer players, another store or allowing mods. <a href="/games">Browse every game</a>.</p>
+      {/if}
+      {#each groups as label}
+        {@const matches = results.items.filter(match => group(match) === label)}
+        {#if matches.length}
+          <h3>{label}</h3>
+          {#each matches as match (match.id)}
+            {@const selected = saved.some(item => item.id === match.id)}
+            {@const mode = match.mode}
+            <article class="panel">
+              <div class="section-heading">
+                <h3><a href={`/games/${match.id}`}>{match.name}</a></h3>
+                <button disabled={busy || (!selected && saved.length === 5)} aria-pressed={selected}
+                  onclick={() => toggle(match)}>{selected ? 'Shortlisted' : 'Add to Shortlist'}</button>
+              </div>
+              <p>{match.reason}{match.host ? ' · Host ' + match.host : ''}</p>
+              {#if mode.edition}<p>Edition · {mode.edition}</p>{/if}
+              <div class="tag-list">
+                {#if !mode.unverified}
+                <span>{mode.minPlayers}{mode.maxPlayers !== mode.minPlayers ? '–' + mode.maxPlayers : ''} players</span>
+                <span>{mode.connection}</span>
+                {/if}
+                {#each mode.stores as platform}<span>{platform}</span>{/each}
+              </div>
+              {#if mode.mod}
+                <p><strong>{mode.mod.name ?? 'Mod required'}</strong> {mode.mod.version ?? ''} · {mode.mod.allPlayers ? 'Everyone installs' : 'Host installs'}
+                  {#if mode.mod.setupUrl?.startsWith('https://')} · <a href={mode.mod.setupUrl} target="_blank" rel="noreferrer">Setup guide</a>{/if}
+                </p>
+              {/if}
+              {#if match.owners.length && !match.host}<p class="muted">Owners · {match.owners.join(', ')}</p>{/if}
+              {#if match.buyersNeeded && match.offer?.price}
+                <p>{match.buyers.length ? match.buyers.join(', ') + ' · ' : ''}
+                  {match.offer.store} · {match.offer.price.finalFormatted || (match.offer.price.final / 100).toFixed(2) + ' ' + match.offer.price.currency} per copy
+                  {#if match.offer.expiry} · Ends {formatDateTime(match.offer.expiry)}{/if}</p>
+              {/if}
+            </article>
+          {/each}
+        {/if}
+      {/each}
+      {#if results.last > 1}
+        <nav class="pagination" aria-label="Matches">
+          <button disabled={busy || results.page === 1} onclick={() => results && find(results.page - 1)}>Previous</button>
+          {results.page} of {results.last}
+          <button disabled={busy || results.page === results.last} onclick={() => results && find(results.page + 1)}>Next</button>
+        </nav>
+      {/if}
+    {:else}
+      <section class="panel">
+        <h2>Start with games you own</h2>
+        <p>Pick at least two people to find games they can play together. Free games and single-copy hosts count too.</p>
+        <p class="muted">Missing a mode? Open the game and suggest it for review under Party Play.</p>
+        <a href="/games">Browse the library</a>
+      </section>
+    {/if}
+  </div>
+</div>
+
+<style>
+  .planner { display: grid; gap: 1.25rem; align-items: start; margin-block: 1.25rem; }
+  .results { min-width: 0; }
+  fieldset { padding: 0; border: 0; max-height: none; }
+  legend { margin-bottom: .65rem; }
+  .players { max-height: 15rem; overflow: auto; }
+  .players label { min-height: 2.6rem; flex-wrap: nowrap; }
+  .players span { overflow-wrap: anywhere; min-inline-size: 0; }
+  select, input:not([type=checkbox]) { width: 100%; }
+  article, .shortlist { margin-bottom: 1rem; }
+  .shortlist { border-color: var(--accent); }
+  .shortlist > p { margin-top: .65rem; }
+  .section-heading { margin-bottom: .65rem; }
+  article p:last-child { margin-bottom: 0; }
+  h2 { scroll-margin-top: 1rem; }
+  .shortlist { overflow-wrap: anywhere; }
+  @media (min-width: 53rem) {
+    .planner { grid-template-columns: 20rem minmax(0, 1fr); }
+  }
+</style>

@@ -2,10 +2,7 @@
   import { onMount } from 'svelte'
   import { gameService, type ManualBlacklistEntry } from '#lib/game-service'
   import AppLinks from './AppLinks.svelte'
-  import ManageGames from './ManageGames.svelte'
 
-  let { onGameRenamed }: { onGameRenamed: () => void } = $props()
-  let manager: ManageGames
   let ids = $state<number[]>([])
   let query = $state('')
   let loading = $state(true)
@@ -46,7 +43,7 @@
   }
 
   async function unblock(entry: ManualBlacklistEntry) {
-    if (manualSaving || !confirm(`Allow “${entry.name ?? 'Untitled game'}” to be added again? You can then re-import it or add it manually.`)) return
+    if (manualSaving || !confirm(`Allow “${entry.name ?? 'Untitled Game'}” to be added again? You can then re-import it or add it manually.`)) return
     manualSaving = true
     manualError = ''
     try {
@@ -97,21 +94,21 @@
   }
 </script>
 
-<ManageGames bind:this={manager} blacklist={ids} onRenamed={onGameRenamed} />
+
 
 <section class="panel blacklist">
   <div class="section-heading">
     <h2>Game Blacklist{loading || error ? '' : ` (${ids.length})`}</h2>
-    <button disabled={loading || saving} onclick={() => reload()}>Refresh blacklist</button>
+    <button disabled={loading || saving} onclick={() => reload()}>Refresh Blacklist</button>
   </div>
-  <p class="muted">Library syncs, game detail refreshes and price updates skip these App IDs. Blacklisting keeps existing games in the catalog. Use Find in catalog to review or delete one.</p>
+  <p class="muted">Library syncs, game detail refreshes and price updates skip these App IDs. Blacklisting keeps existing games in the catalog. Use Find in Catalog to review or delete one.</p>
   {#if notice}<p role="status">{notice}</p>{/if}
   {#if loading}
     <p>Loading blacklist…</p>
   {:else if error}
     <p role="alert" class="error">{error}</p>
   {:else}
-    <label>Search blacklist by App ID
+    <label>Search Blacklist by App ID
       <input type="search" inputmode="numeric" placeholder="Enter a Steam App ID" disabled={saving} bind:value={query}>
     </label>
     {#if saveError}<p role="alert" class="error">{saveError}</p>{/if}
@@ -122,7 +119,7 @@
       <div class="actions candidate">
         <span>App ID {id} isn’t blacklisted.</span>
         <AppLinks {id} />
-        <button class="primary" disabled={saving} onclick={() => change(id, true)}>Add App ID {id} to blacklist</button>
+        <button class="primary" disabled={saving} onclick={() => change(id, true)}>Add App ID {id} to Blacklist</button>
       </div>
     {:else if !ids.length}
       <p>No games are blacklisted.</p>
@@ -132,15 +129,15 @@
         <li>
           <strong>App ID {id}</strong>
           <AppLinks {id} />
-          <button class="find" disabled={saving} onclick={() => manager.find(id)}>Find in catalog</button>
-          <button aria-label={`Remove App ID ${id} from blacklist`} disabled={saving} onclick={() => change(id, false)}>Remove from blacklist</button>
+          <a class="find" href={`/admin?section=games&tool=manage&appid=${id}`}>Find in Catalog</a>
+          <button aria-label={`Remove App ID ${id} from Blacklist`} disabled={saving} onclick={() => change(id, false)}>Remove from Blacklist</button>
         </li>
       {/each}
     </ul>
   {/if}
   <div class="section-heading">
     <h3>Non-Steam Blacklist{manualLoading ? '' : ` (${manual.length})`}</h3>
-    <button type="button" disabled={manualLoading || manualSaving} onclick={reloadManual}>Refresh non-Steam blacklist</button>
+    <button type="button" disabled={manualLoading || manualSaving} onclick={reloadManual}>Refresh Non-Steam Blacklist</button>
   </div>
   {#if manualLoading}<p role="status">Loading non-Steam blacklist…</p>{/if}
   {#if manualError}<p class="error" role="alert">{manualError}</p>{/if}
@@ -148,11 +145,11 @@
     <ul>
       {#each manual as entry (entry.id)}
         <li>
-          <strong>{entry.name ?? 'Untitled game'}</strong>
+          <strong>{entry.name ?? 'Untitled Game'}</strong>
           <span>{[entry.source ?? 'Manual', entry.platform].filter(Boolean).join(' · ')}</span>
           <button class="find" type="button" disabled={manualLoading || manualSaving}
-            aria-label={`Remove ${entry.name ?? 'untitled game'} from non-Steam blacklist`}
-            onclick={() => unblock(entry)}>Remove from blacklist</button>
+            aria-label={`Remove ${entry.name ?? 'Untitled Game'} from Non-Steam Blacklist`}
+            onclick={() => unblock(entry)}>Remove from Blacklist</button>
         </li>
       {/each}
     </ul>

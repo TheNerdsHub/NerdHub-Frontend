@@ -13,7 +13,8 @@
   let size = $state<number | undefined>()
   let labels = $state<string[]>([])
   let roster = $state('')
-  let guild = $state('')
+  let discordEnabled = $state(false)
+  let deadline = $state('')
   let saving = $state(false)
   let error = $state('')
   const teams = $derived(roster.split(/\r?\n/).map(t => t.trim()).filter(Boolean))
@@ -32,7 +33,8 @@
     error = ''
     try {
       const result = await api.post<Bracket>('/api/brackets', {
-        name, size: count, teams: template ? [] : teams, guildId: guild || null,
+        pickDeadline: deadline && !template ? new Date(deadline).toISOString() : null,
+        name, size: count, teams: template ? [] : teams, discordEnabled: !template && discordEnabled,
         rounds: rounds.map((label, i) => labels[i]?.trim() || label),
       })
       if (template) saved()
@@ -45,15 +47,15 @@
 
 <form class="panel" onsubmit={submit}>
   <div class="section-heading">
-    <h2>{template ? 'New template' : 'New master bracket'}</h2>
+    <h2>{template ? 'New Template' : 'New Master Bracket'}</h2>
     <button type="button" disabled={saving} onclick={cancel}>Cancel</button>
   </div>
   <div class="fields">
     <div class="control-stack">
-      <label>{template ? 'Template name' : 'Bracket name'}
+      <label>{template ? 'Template Name' : 'Bracket Name'}
         <input required maxlength="80" bind:value={name} placeholder={template ? 'Weekend doubles' : 'Friday night doubles'} />
       </label>
-      <label>Number of entrants
+      <label>Number of Entrants
         <input type="number" min="2" max="128" required value={count}
           oninput={event => {
             const value = event.currentTarget.valueAsNumber
@@ -65,7 +67,7 @@
       </label>
       <p class="muted">{count - 1} matches · {rounds.length} rounds{byes ? ' · ' + byes + ' byes' : ''}</p>
       <details open={template}>
-        <summary>Round names</summary>
+        <summary>Round Names</summary>
         <div class="control-stack">
           {#each rounds as label, i}
             <label>Round {i + 1}<input maxlength="40" placeholder={label} bind:value={labels[i]} /></label>
@@ -73,15 +75,17 @@
         </div>
       </details>
       {#if !template}
-        <label>Discord server ID (optional)
-          <input inputmode="numeric" pattern={'[0-9]{17,20}'} bind:value={guild} placeholder="Enable /bracket winner" />
+        <label>Pick Deadline (optional)
+          <input type="datetime-local" bind:value={deadline} />
         </label>
-        <p class="muted">Server managers can record winners in this server. Leave blank for web only.</p>
+        <p class="muted">Use your local time. A deadline locks picks before results can be entered and enables standings. Leave blank for a casual bracket.</p>
+        <label><input type="checkbox" bind:checked={discordEnabled}> Enable Discord commands</label>
+        <p class="muted">Members can check status and server managers can record winners with /bracket.</p>
       {/if}
     </div>
     {#if !template}
       <div class="control-stack">
-        <label>Teams or players · {teams.length} of {count}
+        <label>Teams or Players · {teams.length} of {count}
           <textarea required rows="10" bind:value={roster} placeholder={'Blue\nOrange\nGreen\nRed'}></textarea>
         </label>
         <p class="muted">Paste one name per line in bracket order. {byes ? 'Byes are spread across the first round.' : 'The first two play each other, then the next two, and so on.'} Names lock when you create the bracket.</p>
@@ -89,12 +93,12 @@
     {/if}
   </div>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
-  <button class="primary" disabled={saving}>{saving ? 'Saving…' : template ? 'Save template' : 'Create bracket'}</button>
+  <button class="primary" disabled={saving}>{saving ? 'Saving…' : template ? 'Save Template' : 'Create Bracket'}</button>
 </form>
 
 <style>
   form { margin-block: 1.4rem; }
   .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); align-items: start; gap: 1.5rem; margin-block: 1.25rem; }
-  input, textarea { width: 100%; }
+  input:not([type="checkbox"]), textarea { width: 100%; }
   summary { color: var(--accent); }
 </style>

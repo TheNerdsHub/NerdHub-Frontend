@@ -1,9 +1,9 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
-  import { invalidateReads } from '#lib/catalog'
-  import { gameHref, gameService, type UserMapping } from '#lib/game-service'
+  import { catalogChanged, gameHref } from '#lib/catalog'
+  import { gameService, type UserMapping } from '#lib/game-service'
 
-  let { mappings, onSaved }: { mappings: UserMapping[]; onSaved: () => void } = $props()
+  let { mappings, igdb, onSaved }: { igdb: boolean; mappings: UserMapping[]; onSaved: () => void } = $props()
   let nextOwner = 0
   let owners = $state<{ key: number; steamId: string }[]>([])
   let saving = $state(false)
@@ -75,7 +75,7 @@
     saving = true
     try {
       const game = await gameService.createManualGame(data)
-      invalidateReads('/api/catalog?', '/api/catalog/', '/api/Games/')
+      catalogChanged()
       created = { name: game.name, href: gameHref(game) }
       form.reset()
       source = 'manual'
@@ -93,21 +93,22 @@
 <section class="panel">
   <h2>Add Game</h2>
   <form onsubmit={save}>
-    <fieldset class="control-stack" disabled={saving} aria-label="Game information">
-      <label>Add from
+    <fieldset class="control-stack" disabled={saving} aria-label="Game Information">
+      <label>Add From
         <select bind:value={source} onchange={resetProvider}>
-          <option value="manual">Manual entry</option>
+          <option value="manual">Manual Entry</option>
           <option value="steam">Steam</option>
-          <option value="igdb">IGDB</option>
+          <option value="igdb" disabled={!igdb}>IGDB</option>
         </select>
       </label>
+      {#if !igdb}<small>IGDB lookup needs Twitch application credentials on the server.</small>{/if}
       {#if source !== 'manual'}
-        <label>{source === 'steam' ? 'Steam app ID' : 'IGDB ID'}
+        <label>{source === 'steam' ? 'Steam App ID' : 'IGDB ID'}
           <input name={source === 'steam' ? 'AppId' : 'IgdbId'} required inputmode="numeric" pattern="[0-9]+"
             bind:this={idInput} bind:value={providerId} oninput={() => { selectedMatch = '' }}>
         </label>
         {#if selectedMatch}<p role="status">Selected {selectedMatch}</p>{/if}
-        <label>Search {provider} by title
+        <label>Search {provider} by Title
           <input type="search" maxlength="200" bind:value={query} oninput={clearSearch} onkeydown={event => {
             if (event.key === 'Enter' && !event.isComposing) {
               event.preventDefault()
@@ -118,7 +119,7 @@
         <div><button type="button" disabled={searching || !query.trim()} onclick={search}>{searching ? 'Searching…' : 'Search'}</button></div>
         {#if searchError}<p class="error" role="alert">{searchError}</p>{/if}
         {#if matches?.length}
-          <ul class="matches" aria-label={`${provider} search results`}>
+          <ul class="matches" aria-label={`${provider} Search Results`}>
             {#each matches as match (match.id)}
               <li><button type="button" onclick={() => {
                 providerId = String(match.id)
@@ -131,27 +132,28 @@
         {:else if matches}<p role="status">No matching games found.</p>{/if}
       {/if}
       <div class="game-fields">
-        <label>{source === 'manual' ? 'Game title' : 'Custom title (optional)'} <input name="Name" required={source === 'manual'} maxlength="200"></label>
+        <label>{source === 'manual' ? 'Game Title' : 'Custom Title (optional)'} <input name="Name" required={source === 'manual'} maxlength="200"></label>
         <label>{source === 'manual' ? 'Platform' : 'Platform (optional)'} <input name="Platform" required={source === 'manual'} maxlength="80" placeholder="e.g. Nintendo 64"></label>
       </div>
       <label>Description <textarea name="Description" rows="3" maxlength="4000"></textarea></label>
-      <label>Cover image <input name="Cover" type="file" accept="image/jpeg,image/png,image/webp"></label>
+      <label>Cover Image <input name="Cover" type="file" accept="image/jpeg,image/png,image/webp"></label>
       {#if source === 'manual'}<details>
-        <summary>Match an imported game</summary>
+        <summary>Match an Imported Game</summary>
         <div class="control-stack">
           <p class="muted">Use the NerdHub game ID, or enter the source and game ID from the store or Playnite export.</p>
-          <label>NerdHub game ID <input name="ExistingGameId" maxlength="24"></label>
+          <label>NerdHub Game ID <input name="ExistingGameId" maxlength="24"></label>
           <label>Source <input name="LibrarySource" maxlength="80" placeholder="e.g. Steam or GOG"></label>
           <label>Game ID <input name="LibraryGameId" maxlength="250"></label>
         </div>
       </details>{/if}
+      <p class="muted">Existing owners stay linked. Enter a new total to update a named owner’s playtime, or leave it blank to keep the current time.</p>
       {#each owners as owner, i (owner.key)}
         <fieldset class="control-stack owner">
           <legend>Owner {i + 1}</legend>
           {#if accounts.length}
             <label>Account
               <select name={`Owners[${i}].SteamId`} bind:value={owner.steamId}>
-                <option value="">Enter an owner name</option>
+                <option value="">Enter an Owner Name</option>
                 {#each accounts as account (account.steamId)}
                   <option value={account.steamId}>{account.nickname || account.username} ({account.steamId})</option>
                 {/each}
@@ -159,21 +161,21 @@
             </label>
           {/if}
           {#if !owner.steamId}
-            <label>Owner name <input name={`Owners[${i}].Name`} required maxlength="80"></label>
+            <label>Owner Name <input name={`Owners[${i}].Name`} required maxlength="80"></label>
           {/if}
-          <label>Playtime in minutes <input name={`Owners[${i}].PlaytimeMinutes`} type="number" min="0" max="10000000" step="1"></label>
-          <div><button type="button" onclick={() => { owners = owners.filter(item => item.key !== owner.key) }}>Remove owner</button></div>
+          <label>Playtime in Minutes <input name={`Owners[${i}].PlaytimeMinutes`} type="number" min="0" max="10000000" step="1"></label>
+          <div><button type="button" onclick={() => { owners = owners.filter(item => item.key !== owner.key) }}>Remove Owner</button></div>
         </fieldset>
       {/each}
       <div class="actions">
-        <button type="submit">{saving ? 'Adding…' : 'Add to library'}</button>
-        <button type="button" disabled={owners.length >= 100} onclick={() => owners.push({ key: nextOwner++, steamId: '' })}>Add owner</button>
+        <button type="submit">{saving ? 'Adding…' : 'Add to Library'}</button>
+        <button type="button" disabled={owners.length >= 100} onclick={() => owners.push({ key: nextOwner++, steamId: '' })}>Add Owner</button>
       </div>
     </fieldset>
   </form>
   {#if error}<p role="alert" class="error">{error}</p>{/if}
   {#if created}
-    <p role="status">Saved {created.name} to the library. {#if created.href}<a href={created.href}>View game</a>{/if}</p>
+    <p role="status">Saved {created.name} to the library. {#if created.href}<a href={created.href}>View Game</a>{/if}</p>
   {/if}
 </section>
 

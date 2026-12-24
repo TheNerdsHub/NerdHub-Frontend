@@ -1,14 +1,14 @@
 import { api } from './api'
 
 export const taskLabels = {
-  libraries: 'Steam library import',
-  prices: 'Store price update',
-  metadata: 'Game detail refresh',
-  wishlists: 'Steam wishlist sync',
-  'steam-match-review': 'Auto-ignore games with no Steam matches',
+  libraries: 'Steam Library Import',
+  prices: 'Store Price Update',
+  metadata: 'Game Detail Refresh',
+  wishlists: 'Steam Wishlist Sync',
+  'steam-match-review': 'Auto-Ignore Games with No Steam Matches',
 } as const
 
-export const frequencyLabels = { once: 'One time', hours: 'Every few hours', daily: 'Daily', weekly: 'Weekly' } as const
+export const frequencyLabels = { once: 'One Time', hours: 'Every Few Hours', daily: 'Daily', weekly: 'Weekly' } as const
 
 interface TaskOptions {
   kind: keyof typeof taskLabels

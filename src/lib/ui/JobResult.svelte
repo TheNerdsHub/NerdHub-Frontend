@@ -1,0 +1,45 @@
+<script lang="ts">
+  import type { Snippet } from 'svelte'
+
+  let { result, children }: { result: Record<string, unknown>; children?: Snippet } = $props()
+  let expanded = $state(false)
+  const size = (value: unknown) => Array.isArray(value) ? value.length : 0
+</script>
+
+{#if typeof result.totalGamesCount === 'number'}
+  <p>{result.totalGamesCount} {result.totalGamesCount === 1 ? 'game' : 'games'} · {result.updatedGamesCount} updated · {result.skippedGamesCount} skipped · {result.failedGamesCount} failed</p>
+{:else if typeof result.checked === 'number'}
+  {#if typeof result.matched === 'number'}
+    <p>{result.checked} checked · {result.matched} linked · {result.unmatched} unmatched · {result.skipped} skipped · {result.failed} failed</p>
+  {:else if typeof result.matches === 'number'}
+    <p>{result.checked} checked · {result.ignored} ignored · {result.matches} with results · {result.failed} failed</p>
+  {/if}
+{:else if typeof result.synced === 'number'}
+  <p>Wishlists · {result.synced} synced · {result.unavailable} unavailable · {result.failed} failed · {result.items} items</p>
+{:else if typeof result.error === 'string'}
+  <p class="error">{result.error}</p>
+{/if}
+{#if typeof result.attemptedWrites === 'number' && result.attemptedWrites > 0}
+  <p class="muted">Steam writes · {result.confirmedWrites} of {result.attemptedWrites} confirmed · Conflicts · {size(result.conflictedAppIds)}</p>
+{/if}
+{#if typeof result.storeGamesChecked === 'number' && result.storeGamesChecked > 0}
+  <p class="muted">Other stores · {result.storeConfirmedWrites} of {result.storeAttemptedWrites} writes confirmed · Conflicts · {result.storeConflicts}</p>
+{/if}
+{#if size(result.inaccessibleLibraries)}<p>Inaccessible libraries · {size(result.inaccessibleLibraries)}</p>{/if}
+{#if size(result.partialLibraries)}<p>Incomplete libraries · {size(result.partialLibraries)}</p>{/if}
+{#if size(result.failedLibraries)}<p>Failed libraries · {size(result.failedLibraries)}</p>{/if}
+{#if size(result.skippedDueToBlacklist)}<p>Excluded by the blacklist · {size(result.skippedDueToBlacklist)}</p>{/if}
+{#if typeof result.storeBatchFailures === 'number' && result.storeBatchFailures > 0}
+  <p>Storefront or US pricing batch failures · {result.storeBatchFailures}. Check the backend logs for details.</p>
+{/if}
+{#if typeof result.failedBatchCount === 'number' && result.failedBatchCount > 0}
+  <p>Failed Steam price batches · {result.failedBatchCount}. Retry later or reduce the batch size.</p>
+{/if}
+{#if typeof result.failedWriteBatches === 'number' && result.failedWriteBatches > 0}
+  <p>Steam batches missing a write acknowledgement · {result.failedWriteBatches}.</p>
+{/if}
+{@render children?.()}
+<details bind:open={expanded}>
+  <summary>Full Results</summary>
+  {#if expanded}<pre>{JSON.stringify(result, null, 2)}</pre>{/if}
+</details>

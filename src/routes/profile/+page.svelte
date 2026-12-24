@@ -1,24 +1,179 @@
 <script lang="ts">
+  import { tick } from 'svelte'
   import { useSession } from '#lib/session.svelte'
+  import { draft, linkError, platformKeys, platforms, profiles, type Profile } from '#lib/profile'
   import Access from '#lib/ui/Access.svelte'
+  import { HttpError } from '#lib/api'
   const session = useSession()
+  let avatarFailed = $state(false)
+  let current = $state<Profile>()
+  let editing = $state(false)
+  let form = $state(draft({ revision: 0, displayName: '', platforms: {} }))
+  let saving = $state(false)
+  let reload = $state(0)
+  let saved = $state(false)
+  let failed = $state('')
+  let conflict = $state(false)
+  let nameInput = $state<HTMLInputElement>()
+  let editButton = $state<HTMLButtonElement>()
+  const name = $derived(current?.displayName || session.user?.username || '')
+  const initials = $derived(name.trim().split(/\s+/).slice(0, 2).map(word => Array.from(word)[0]).join('').toUpperCase() || '?')
+  const hasLinks = $derived(platformKeys.some(key => current?.platforms[key]))
+
+  $effect(() => {
+    if (!session.user) return
+    void reload
+    const controller = new AbortController()
+    failed = ''
+    current = undefined
+    profiles.get(controller.signal).then(data => {
+      if (!controller.signal.aborted) current = data
+    }).catch(error => { if (!controller.signal.aborted) failed = error.message })
+    return () => controller.abort()
+  })
+
+  async function startEdit() {
+    if (!current) return
+    form = draft(current)
+    saved = conflict = false
+    failed = ''
+    editing = true
+    await tick()
+    nameInput?.focus()
+  }
+  async function close() {
+    editing = conflict = false
+    failed = ''
+    await tick()
+    editButton?.focus()
+  }
+  async function save(event: SubmitEvent) {
+    event.preventDefault()
+    if (saving || !current) return
+    if (!form.displayName.trim() || form.platforms.some(item => linkError(item.url))) {
+      document.querySelector<HTMLInputElement>('form input[aria-invalid="true"]')?.focus()
+      return
+    }
+    saving = true
+    failed = ''
+    try {
+      current = await profiles.save(current.revision, form)
+      saved = true
+      await close()
+    } catch (error) {
+      conflict = error instanceof HttpError && error.status === 409
+      failed = error instanceof Error ? error.message : 'Your changes could not be saved.'
+    } finally { saving = false }
+  }
 </script>
-<svelte:head><title>Profile · NerdHub</title></svelte:head>
+<svelte:head><title>My Profile · NerdHub</title></svelte:head>
 <Access simple>
   {#if session.user}
-    <h1>Agent Profile</h1>
-    <section class="panel">
-      <div class="profile-heading">
-        <img src={session.user.avatar || 'https://www.gravatar.com/avatar/?d=identicon'} alt="Avatar" width="96" height="96">
-        <div><h2>{session.user.username}</h2><p>{session.user.email || 'NO_EMAIL_RECORDED'}</p><p class="muted">Status active</p></div>
+    <div class="profile">
+      <div class="section-heading">
+        <h1>My Profile</h1>
+        <button type="button" onclick={session.logout} disabled={saving}>Sign out</button>
       </div>
-      <dl class="specs">
-        <dt>First Name</dt><dd>{session.user.firstName || '—'}</dd>
-        <dt>Last Name</dt><dd>{session.user.lastName || '—'}</dd>
-      </dl>
-      <button class="danger" onclick={session.logout}>Disconnect</button>
-    </section>
+      <section class="panel identity">
+        {#if session.user.avatar && !avatarFailed}
+          <img src={session.user.avatar} alt="" width="72" height="72" onerror={() => { avatarFailed = true }}>
+        {:else}
+          <div class="initials" aria-hidden="true">{initials}</div>
+        {/if}
+        <div class="name">
+          <h2>{name}</h2>
+          {#if session.user.email}<span class="muted">{session.user.email}</span>{/if}
+        </div>
+        {#if current && !editing}<button class="primary" bind:this={editButton} onclick={startEdit}>Edit Profile</button>{/if}
+      </section>
+      {#if current?.accounts}
+        <section class="panel">
+          <h2>Linked accounts</h2>
+          <p>Steam · <a href={'https://steamcommunity.com/profiles/' + current.accounts.steamId} target="_blank" rel="noopener noreferrer">{current.accounts.username}</a></p>
+          {#if current.accounts.discordId}
+            <p>Discord · <a href={'https://discord.com/users/' + current.accounts.discordId} target="_blank" rel="noopener noreferrer">{current.accounts.discordId}</a></p>
+          {/if}
+          <small class="muted">Managed in Admin → Accounts. You can leave these profile fields blank.</small>
+        </section>
+      {/if}
+      {#if saved}<p role="status">Profile saved.</p>{/if}
+      {#if !current}
+        {#if failed}
+          <p class="error" role="alert">{failed}</p><button onclick={() => reload++}>Retry</button>
+        {:else}<p role="status">Loading profile…</p>{/if}
+      {:else if editing}
+        <form onsubmit={save} novalidate>
+          <label>Display name
+            <input required maxlength="80" autocomplete="nickname" bind:this={nameInput} bind:value={form.displayName}
+              disabled={saving} aria-invalid={!form.displayName.trim()} aria-describedby="name-error">
+            <small class="error" id="name-error">{!form.displayName.trim() ? 'Enter your NerdHub display name.' : ''}</small>
+          </label>
+          <h2>Platform profiles</h2>
+          <p class="muted">Each field is optional. Clearing a name or link leaves synced libraries and Discord matching unchanged.</p>
+          <div class="platforms">
+            {#each form.platforms as item (item.key)}
+              {@const error = linkError(item.url)}
+              <fieldset class="panel control-stack" disabled={saving}>
+                <legend>{platforms[item.key]}</legend>
+                <label>Username
+                  <input type="text" autocomplete="off" maxlength="80" bind:value={item.username}>
+                </label>
+                <label>Profile URL
+                  <input type="url" maxlength="2048" placeholder="https://" bind:value={item.url}
+                    aria-invalid={!!error} aria-describedby={item.key + '-error'}>
+                  <small class="error" id={item.key + '-error'}>{error}</small>
+                </label>
+              </fieldset>
+            {/each}
+          </div>
+          <div class="save-bar">
+            {#if failed}<p role="alert" class="error">{failed}</p>{/if}
+            <div class="actions">
+              {#if conflict}
+                <button type="button" onclick={() => { void close(); reload++ }}>Discard Changes and Reload</button>
+              {:else}
+                <button class="primary" type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
+              {/if}
+              <button type="button" disabled={saving} onclick={close}>Cancel</button>
+            </div>
+          </div>
+        </form>
+      {:else}
+        <h2>Platform profiles</h2>
+        {#if hasLinks}
+          <div class="platforms">
+            {#each platformKeys as key}
+              {@const link = current.platforms[key]}
+              {#if link}
+                <section class="panel">
+                  <h3>{platforms[key]}</h3>
+                  {#if link.username}<p>{link.username}</p>{/if}
+                  {#if link.url}<a href={link.url} rel="noopener noreferrer" target="_blank">Open {platforms[key]} profile ↗</a>{/if}
+                </section>
+              {/if}
+            {/each}
+          </div>
+        {:else}
+          <p class="muted">Use Edit Profile to add a username or link for Steam, Discord, Xbox, GOG, PlayStation or Plex.</p>
+        {/if}
+      {/if}
+    </div>
   {:else}
-    <p class="panel">Profiles are available when OIDC sign-in is enabled.</p>
+    <p class="panel">Profiles are available when sign-in is enabled.</p>
   {/if}
 </Access>
+
+<style>
+  .profile { max-width: 56rem; margin-inline: auto; }
+  .identity { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; margin-block: .8rem 1.5rem; }
+  img, .initials { width: 4.5rem; height: 4.5rem; border-radius: 50%; object-fit: cover; }
+  .initials { display: grid; place-items: center; background: var(--hover); color: var(--accent); font-size: var(--text-section); font-weight: 750; }
+  .name { min-width: 0; flex: 1 1 10rem; }
+  .name h2 { margin-block-end: .15rem; }
+  .platforms { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr)); gap: 1rem; }
+  .platforms :is(legend, h3) { color: var(--accent); }
+  .platforms legend { padding-inline: .35rem; }
+  form > label { display: grid; max-width: 26rem; gap: .4rem; margin-bottom: 1.25rem; }
+  .save-bar { position: sticky; bottom: 0; background: var(--surface); padding-block: .85rem; margin-top: 1rem; border-top: 1px solid var(--line); }
+  small:empty { display: none; }
+</style>

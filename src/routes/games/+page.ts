@@ -5,21 +5,25 @@ import { restoreCatalog } from '#lib/catalog-preferences'
 
 export const prerender = true
 
-export const load: PageLoad = async ({ fetch, url }) => {
+export const load: PageLoad = async ({ fetch, url, depends }) => {
+  depends('nerdhub:catalog')
   if (!browser) {
     return {
       criteria: catalogCriteria(new URL('http://localhost/games')),
-      result: null, failed: false, facets: Promise.resolve(emptyFacets), owners: Promise.resolve([]),
+      result: null, failed: false, facets: Promise.resolve(emptyFacets), owners: Promise.resolve([]), degraded: Promise.resolve(false),
     }
   }
 
   const criteria = restoreCatalog(new URL(url.href))
   // Keep the previous catalog visible until the new grid is ready. The owner
   // and facet requests can complete independently of the route.
-  const facets = readJson<Facets>(fetch, '/api/catalog/filters').catch(() => emptyFacets)
-  const owners = ownerLabels(fetch).catch(() => [])
-  const result = await catalogPage(fetch, criteria).catch(() => null)
+  const cards = catalogPage(fetch, criteria).catch(() => null)
+  let failed = false
+  const facets = readJson<Facets>(fetch, '/api/catalog/filters').catch(() => { failed = true; return emptyFacets })
+  const owners = ownerLabels(fetch).catch(() => { failed = true; return [] })
+  const degraded = Promise.all([facets, owners]).then(() => failed)
+  const result = await cards
   return {
-    criteria, result, failed: result === null, facets, owners,
+    criteria, result, failed: result === null, facets, owners, degraded,
   }
 }

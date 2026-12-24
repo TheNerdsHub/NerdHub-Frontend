@@ -11,9 +11,9 @@
   {@render children()}
 {:else}
   <section class="panel centered">
-    <h1>{simple ? 'Access Denied' : admin ? 'Administrator access required' : 'Sign in to continue'}</h1>
+    <h1>{simple ? 'Access Denied' : admin ? 'Administrator Access Required' : 'Sign In to Continue'}</h1>
     {#if !session.user && session.loginEnabled}
-      <button type="button" onclick={session.login}>Sign in</button>
+      <button type="button" onclick={session.login}>Sign In</button>
     {:else if !session.user}
       <p>Sign-in is unavailable.</p>
     {/if}

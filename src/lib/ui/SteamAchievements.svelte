@@ -1,16 +1,16 @@
 <script lang="ts">
+  import { onMount } from 'svelte'
   import { formatDateTime } from '#lib/date-utils'
   import { gameService, type SteamAchievement, type SteamAchievementProgress } from '#lib/game-service'
   import { useSession } from '#lib/session.svelte'
 
-  let { appId }: { appId: number } = $props()
+  let { appId, achievements }: { appId: number; achievements: SteamAchievement[] } = $props()
   const session = useSession()
-  let achievements = $state<SteamAchievement[] | null>(null)
+  let section: HTMLElement
+  let visible = $state(false)
   let players = $state<SteamAchievementProgress[] | null>(null)
-  let listError = $state('')
   let progressError = $state(false)
   let selected = $state('')
-  let listRetry = $state(0)
   let progressRetry = $state(0)
 
   const ids = $derived(new Set(achievements?.map(item => item.id)))
@@ -19,22 +19,25 @@
   const player = $derived(availablePlayers.find(entry => entry.steamId === selected))
   const unlocks = $derived(new Map(player?.unlocks.map(unlock => [unlock.id, unlock])))
 
-  $effect(() => {
-    void listRetry
-    const controller = new AbortController()
-    achievements = null
-    listError = ''
-    void gameService.getAchievements(appId, controller.signal).then(result => {
-      if (!controller.signal.aborted) achievements = result
-    }).catch(error => {
-      if (!controller.signal.aborted) listError = error instanceof Error ? error.message : 'Could not load Steam achievements.'
-    })
-    return () => controller.abort()
+  onMount(() => {
+    if (location.hash === '#achievements') {
+      visible = true
+      section.scrollIntoView({ block: 'start' })
+      return
+    }
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        visible = true
+        observer.disconnect()
+      }
+    }, { rootMargin: '180px' })
+    observer.observe(section)
+    return () => observer.disconnect()
   })
 
   $effect(() => {
     void progressRetry
-    if (!session.canViewQuotes || !achievements?.length) {
+    if (!visible || !session.canViewQuotes || !achievements.length) {
       players = null
       return
     }
@@ -50,28 +53,20 @@
   })
 </script>
 
-<section id="achievements" class="panel achievement-panel" aria-labelledby="game-achievement-title">
+<section bind:this={section} id="achievements" class="panel achievement-panel" aria-labelledby="game-achievement-title">
   <div class="section-heading">
     <h2 id="game-achievement-title">Steam Achievements</h2>
     {#if achievements?.length}<strong>{achievements.length} total</strong>{/if}
   </div>
-  {#if listError}
-    <p class="error" role="alert">{listError}</p>
-    <button type="button" onclick={() => { listRetry++ }}>Retry</button>
-  {:else if !achievements}
-    <p role="status">Loading achievements…</p>
-  {:else if achievements.length === 0}
-    <p class="muted">This game has no Steam achievements.</p>
-  {:else}
-    {#if session.canViewQuotes}
+    {#if session.canViewQuotes && visible}
       {#if progressError}
         <p class="error" role="alert">Could not load linked player progress.</p>
-        <button type="button" onclick={() => { progressRetry++ }}>Retry progress</button>
+        <button type="button" onclick={() => { progressRetry++ }}>Retry Progress</button>
       {:else if !players}
         <p class="muted" role="status">Loading linked player progress…</p>
       {:else if players.length}
         {#if availablePlayers.length}
-          <ul class="player-progress" aria-label="Linked player progress">
+          <ul class="player-progress" aria-label="Linked Player Progress">
             {#each availablePlayers as entry (entry.steamId)}
               <li>
                 <button type="button" aria-pressed={selected === entry.steamId}
@@ -85,7 +80,7 @@
         {/if}
         {#if unavailablePlayers.length}
           <details>
-            <summary>Players with unavailable progress ({unavailablePlayers.length})</summary>
+            <summary>Players with Unavailable Progress ({unavailablePlayers.length})</summary>
             <ul class="unavailable-players">
               {#each unavailablePlayers as entry (entry.steamId)}
                 <li>
@@ -97,13 +92,13 @@
           </details>
         {/if}
       {:else}
-        <p class="muted">No Steam accounts are linked.</p>
+        <p class="muted">No linked accounts own this game on Steam.</p>
       {/if}
-    {:else if !session.loading}
+    {:else if !session.canViewQuotes && !session.loading}
       <p class="muted">Sign in to see linked player progress.</p>
     {/if}
 
-    <ul class="achievement-list" aria-label={player ? `Achievements for ${player.name}` : 'Game achievements'}>
+    <ul class="achievement-list" aria-label={player ? `Achievements for ${player.name}` : 'Game Achievements'}>
       {#each achievements as achievement (achievement.id)}
         {@const unlock = unlocks.get(achievement.id)}
         {@const icon = player && !unlock ? achievement.iconGray || achievement.icon : achievement.icon || achievement.iconGray}
@@ -124,7 +119,6 @@
         </li>
       {/each}
     </ul>
-  {/if}
 </section>
 
 <style>
@@ -143,5 +137,5 @@
   .achievement-list li:last-child { border-bottom: 0; }
   .achievement-list li div { flex: 1 1 14rem; }
   .achievement-list p { margin: .15rem 0 0; }
-  .achievement-state { font-size: .875rem; }
+  .achievement-state { font-size: var(--text-small); }
 </style>

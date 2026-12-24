@@ -9,6 +9,7 @@ export interface Summary extends Layout {
   template: boolean
   completed: number
   champion: string | null
+  pickDeadline?: string | null
 }
 
 export interface Match {
@@ -30,7 +31,25 @@ export interface Sheet {
 export interface Bracket extends Layout, Sheet {
   id: string
   teams: string[]
-  guildId: string | null
+  discordEnabled: boolean
+  pickDeadline?: string | null
+  picksLocked: boolean
+  corrections: {
+    match: number
+    revision: number
+    at: string
+    previous: string
+    winner: string | null
+    cleared: { match: number; winner: string }[]
+  }[]
+}
+
+export interface Standing {
+  name: string
+  rank: number
+  points: number
+  picked: number
+  mine: boolean
 }
 
 export function roundNames(size: number) {
@@ -40,6 +59,6 @@ export function roundNames(size: number) {
     if (remaining === 2) return 'Final'
     if (remaining === 4) return 'Semifinals'
     if (remaining === 8) return 'Quarterfinals'
-    return i === 0 && remaining > size ? 'Play-in' : `Round of ${remaining}`
+    return i === 0 && remaining > size ? 'Play-In' : `Round of ${remaining}`
   })
 }

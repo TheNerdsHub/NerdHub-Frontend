@@ -78,8 +78,15 @@
     timeZoneId = browserZone
     runAt = defaultTime(timeZoneId)
     void reload()
-    const timer = setInterval(reload, 10_000)
-    return () => { mounted = false; clearInterval(timer); listRequest?.abort() }
+    const refresh = () => { if (!document.hidden) void reload() }
+    document.addEventListener('visibilitychange', refresh)
+    const timer = setInterval(refresh, 10_000)
+    return () => {
+      document.removeEventListener('visibilitychange', refresh)
+      mounted = false
+      clearInterval(timer)
+      listRequest?.abort()
+    }
   })
 
   function reset() {
@@ -161,7 +168,7 @@
   <h2 id="scheduled-tasks">Scheduled Tasks</h2>
   <div class="schedule-grid">
     <form class="control-stack" bind:this={form} onsubmit={save}>
-      <h3>{editing ? 'Edit schedule' : 'Create schedule'}</h3>
+      <h3>{editing ? 'Edit Schedule' : 'Create Schedule'}</h3>
       <fieldset class="control-stack" disabled={busy}>
         <div class="schedule-field">
           <label for="schedule-kind">Task</label>
@@ -175,7 +182,7 @@
           </label>
           {#if mappings.length}
             <button type="button" onclick={() => { steamIds = mappings.map(account => account.steamId).join(', ') }}>
-              Use linked Steam IDs
+              Use Linked Steam IDs
             </button>
           {/if}
         {/if}
@@ -185,7 +192,7 @@
           </label>
         {/if}
         {#if kind === 'prices'}
-          <label>Batch size
+          <label>Batch Size
             <input type="number" min="1" max="500" required bind:value={batchSize}>
           </label>
         {/if}
@@ -196,24 +203,24 @@
           </select>
         </div>
         {#if frequency === 'hours'}
-          <label>Hours between runs
+          <label>Hours Between Runs
             <input type="number" min="1" max="23" required bind:value={intervalHours}>
           </label>
         {/if}
-        <label>{frequency === 'once' ? 'Run at' : 'First run'} {timeZoneId ? `(${timeZoneId})` : ''}
+        <label>{frequency === 'once' ? 'Run At' : 'First Run'} {timeZoneId ? `(${timeZoneId})` : ''}
           <input type="datetime-local" required bind:value={runAt}>
         </label>
         <div class="actions">
-          <button type="submit">{editing ? 'Save changes' : 'Schedule task'}</button>
-          {#if editing}<button type="button" onclick={reset}>Cancel edit</button>{/if}
+          <button type="submit">{editing ? 'Save Changes' : 'Schedule Task'}</button>
+          {#if editing}<button type="button" onclick={reset}>Cancel Edit</button>{/if}
         </div>
       </fieldset>
     </form>
     <div>
-      <h3>Saved schedules</h3>
+      <h3>Saved Schedules</h3>
       {#if loadError}
         <p class="error" role="alert">{loadError}</p>
-        <button type="button" onclick={() => void reload()}>Retry schedules</button>
+        <button type="button" onclick={() => void reload()}>Retry Schedules</button>
       {:else if loading}
         <p class="muted">Loading schedules…</p>
       {:else if !tasks.length}
@@ -237,14 +244,14 @@
               }).join(', ')}</p>
             {/if}
             {#if task.task.appIds?.length}<p class="muted">App IDs {task.task.appIds.join(', ')}</p>{/if}
-            {#if task.task.kind === 'prices'}<p class="muted">Batch size {task.task.batchSize}</p>{/if}
+            {#if task.task.kind === 'prices'}<p class="muted">Batch Size {task.task.batchSize}</p>{/if}
             {#if task.nextRunAt}
               <p>{task.enabled ? 'Next run' : 'Paused'} · {displayDate(task.nextRunAt, task.timeZoneId)} ({task.timeZoneId})</p>
             {/if}
             {#if task.lastQueuedAt && task.lastProgress}
               <p>Last run · {displayDate(task.lastQueuedAt, task.timeZoneId)} ({task.timeZoneId}) · {task.lastProgress.phase}</p>
               {#if task.lastProgress.progress < 100}
-                <progress aria-label="Last run progress" value={task.lastProgress.progress} max="100"></progress>
+                <progress aria-label="Last Run Progress" value={task.lastProgress.progress} max="100"></progress>
               {/if}
               <p class="muted">{task.lastProgress.message}</p>
             {/if}

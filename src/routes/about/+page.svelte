@@ -23,7 +23,7 @@
   <section class="panel">
     <h2>{name}</h2>
     <dl>
-      <dt>Deployed version</dt>
+      <dt>Deployed Version</dt>
       <dd>{release.deployedVersion || (waiting ? 'Checking…' : 'Unavailable')}</dd>
       <dt><a href={packages + image}>Latest on GitHub</a></dt>
       <dd>{release.latestVersion || (waiting ? 'Checking…' : 'Unavailable')}</dd>

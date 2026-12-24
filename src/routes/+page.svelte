@@ -1,12 +1,12 @@
 <script lang="ts">
   import type { PageProps } from './$types'
   import { useSession } from '#lib/session.svelte'
-  import { quoteService } from '#lib/services'
+  import { HttpError, quoteService } from '#lib/services'
   import QuoteText from '#lib/ui/QuoteText.svelte'
   import GameCard from '#lib/ui/GameCard.svelte'
   const session = useSession()
   let { data }: PageProps = $props()
-  const daily = $derived(session.canViewQuotes ? quoteService.getQuoteOfTheDay().catch(() => null) : null)
+  const daily = $derived(session.canViewQuotes ? quoteService.getQuoteOfTheDay().catch(error => error instanceof HttpError && error.status === 404 ? null : undefined) : null)
   const links = $derived([
     [session.current?.communityLinks?.calendar, 'Calendar'],
     [session.current?.communityLinks?.fileShare, 'File Share'],
@@ -37,25 +37,28 @@
         {#if quote}
           <blockquote><QuoteText value={quote.quoteText} /></blockquote>
           <p>— {quote.quotedPersons.join(', ')}</p><p class="muted">Submitted by {quote.submitter}</p>
-        {:else}<p>No quote available.</p>{/if}
+          {#if quote.id}<a class="meta" href={`/quotes?quote=${quote.id}`}>View quote</a>{/if}
+        {:else if quote === null}<p>No quotes have been added yet.</p>
+        {:else}<p role="alert">Today’s quote could not be loaded.</p>{/if}
       {/await}
     {:else if session.loading}<p role="status">Loading quote…</p>
-    {:else if session.loginEnabled}<button onclick={session.login}>Sign in to see the quote</button>
+    {:else if session.loginEnabled}<button onclick={session.login}>Sign In to See the Quote</button>
     {:else}<p>No quote available.</p>{/if}
   </section>
   {#if links.length}
-    <section class="panel"><h2>Community links</h2>
+    <section class="panel"><h2>Community Links</h2>
       <ul>{#each links as [url, label]}<li><a href={url} target="_blank" rel="noreferrer">{label}</a></li>{/each}</ul>
     </section>
   {/if}
 </div>
 <section class="page-section">
-  <div class="section-heading"><h2>Featured Games</h2><a href="/games">View All →</a></div>
+  <div class="section-heading"><h2>Featured Games</h2><a class="slide-link" href="/games">View All →</a></div>
   {#if data.featured}
     {#await data.featured}<p role="status">Loading games…</p>
     {:then games}
       {#if games?.length}
         <div class="grid featured">{#each games as game (game.id ?? game.appid ?? game.name)}<GameCard {game} owners={data.owners} />{/each}</div>
+      {:else if games === null}<p role="alert">Featured games could not be loaded.</p>
       {:else}<p>No featured games available.</p>{/if}
     {/await}
   {:else}<p role="status">Loading games…</p>{/if}
@@ -83,7 +86,7 @@
   }
   .welcome img { width: clamp(8rem, 26vw, 14rem); height: auto; }
   .welcome h1 {
-    font: 400 clamp(1.15rem, 3vw, 2.35rem) / 1.5 'Press Start 2P', monospace;
+    font: 400 var(--text-title) / 1.5 'Press Start 2P', monospace;
     letter-spacing: normal;
   }
   .welcome h1 span { display: block; color: var(--gold); }

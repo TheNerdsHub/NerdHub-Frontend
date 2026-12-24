@@ -1,0 +1,96 @@
+<script lang="ts">
+  import { untrack } from 'svelte'
+  import { clock, minutes, money, type PriceWatch, type PriceSettings } from '#lib/wishlist'
+  import { formatDateTime } from '#lib/services'
+
+  let { watch, save, saving, regionChanged }: {
+    watch: PriceWatch
+    save: (edit: PriceSettings) => Promise<void>
+    saving: boolean
+    regionChanged: boolean
+  } = $props()
+  const original = untrack(() => watch.settings)
+  let enabled = $state(original.enabled)
+  let quiet = $state(original.quietFrom !== null)
+  let start = $state(clock(original.quietFrom ?? 1320))
+  let end = $state(clock(original.quietUntil ?? 480))
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+  let timeZone = $state(original.revision ? original.timeZoneId : zone)
+
+  function preferences(event: SubmitEvent) {
+    event.preventDefault()
+    void save({ ...watch.settings, enabled, timeZoneId: timeZone,
+      quietFrom: quiet ? minutes(start) : null, quietUntil: quiet ? minutes(end) : null })
+  }
+</script>
+
+<div class="alerts">
+  <div class="control-stack">
+    <form class="panel control-stack" onsubmit={preferences}>
+      <h2>Delivery</h2>
+      <label><input type="checkbox" disabled={regionChanged || saving} bind:checked={enabled}> Send alerts to my NerdHub inbox</label>
+      <small>Look for a fresh, compatible price at or below your target every 10 minutes. Alerts stay on this page.</small>
+      <label><input type="checkbox" disabled={regionChanged || saving} bind:checked={quiet}> Set quiet hours</label>
+      {#if quiet}
+        <div class="actions">
+          <label>From <input type="time" required bind:value={start}></label>
+          <label>Until <input type="time" required bind:value={end}></label>
+        </div>
+        <label>Time zone
+          <select bind:value={timeZone}>
+            {#each [...new Set([original.timeZoneId, zone, 'UTC'])] as option}
+              <option value={option}>{option}</option>
+            {/each}
+          </select>
+        </label>
+        <small>Any matching prices will be checked again after quiet hours.</small>
+      {/if}
+      <button class="primary" disabled={saving || regionChanged}>Save Preferences</button>
+    </form>
+    <section class="panel control-stack">
+      <h2>Targets ({watch.settings.targets.length}/50)</h2>
+      {#each watch.settings.targets as target (target.appId)}
+        <div class="section-heading target">
+          <div>{target.name || `Steam App ${target.appId}`}
+            <strong>{money(target.amount, watch.settings.currency)}</strong>
+          </div>
+          <button disabled={saving || regionChanged} aria-label={`Remove target for ${target.name || target.appId}`}
+            onclick={() => save({ ...watch.settings, targets: watch.settings.targets.filter(t => t.appId !== target.appId) })}>Remove</button>
+        </div>
+      {:else}
+        <p class="muted">Open Deals &amp; Overlap to set a target price for a game.</p>
+      {/each}
+    </section>
+  </div>
+  <section class="panel control-stack" class:received={watch.inbox.length > 0}>
+    <div class="section-heading">
+      <h2>My Price Alerts</h2>
+      <span class="badge">{watch.settings.enabled && !regionChanged ? 'On' : 'Paused'}</span>
+    </div>
+    <p class="muted">Your latest 100 matches. Check the current price before buying.</p>
+    {#each watch.inbox as alert}
+      <article>
+        <div class="section-heading">
+          <a href={`/games/${alert.appId}`}>{alert.name}</a>
+          <strong>{money(alert.amount, alert.currency)} · {alert.store} · {alert.country.toUpperCase()}</strong>
+        </div>
+        <small>Received {formatDateTime(alert.createdAt)} · Observed {formatDateTime(alert.observedAt)}
+          {#if alert.expiry} · Offer ends {formatDateTime(alert.expiry)}{/if}
+        </small>
+      </article>
+    {:else}
+      <p>No price alerts yet.</p>
+    {/each}
+  </section>
+</div>
+
+<style>
+  .alerts { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 1rem; }
+  .target, article { padding-block: .75rem; border-top: 1px solid var(--line); }
+  article small { color: var(--muted); }
+  .control-stack { align-content: start; }
+  @media (max-width: 51.99rem) { .received { order: -1; max-height: 50dvh; overflow-y: auto; } }
+  @media (min-width: 52rem) {
+    .alerts { grid-template-columns: minmax(18rem, 1fr) minmax(0, 2fr); }
+  }
+</style>

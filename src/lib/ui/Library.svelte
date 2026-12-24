@@ -2,14 +2,15 @@
   import { onMount, type Snippet } from 'svelte'
   import { getPreference, savePreference } from '#lib/preferences'
 
-  let { title, subtitle, storageKey, controls, mobileSearch, children }: {
-    title: string; subtitle: string; storageKey: string; controls: Snippet;
-    mobileSearch?: Snippet; children: Snippet;
+  let { title, subtitle, storageKey, controls, mobileSearch, children, actions, active = 0 }: {
+    title: string; subtitle: string; storageKey: string; controls: Snippet; active?: number
+    mobileSearch?: Snippet; actions?: Snippet; children: Snippet
   } = $props()
   const label = $props.id()
   let mobile = $state(false)
   let expanded = $state(true)
   let dialog = $state<HTMLDialogElement>()
+  const count = $derived(active ? ` (${active})` : '')
 
   onMount(() => {
     expanded = getPreference(storageKey + '_sidebarOpen', true)
@@ -26,25 +27,33 @@
   }
 </script>
 
+<div class="section-heading library-heading">
+  <div class="actions"><h1>{title}</h1><span class="muted" role="status">{subtitle}</span></div>
+  {@render actions?.()}
+</div>
 <div class="library">
   {#if mobile}
     <div class="library-mobile">
-      <h1>{title}</h1><p class="muted">{subtitle}</p>
-      {#if mobileSearch}{@render mobileSearch()}{/if}
-      <button class="open-filters" aria-label="Filters and sort" onclick={() => dialog?.showModal()}>Filters</button>
+      <div class="actions">
+        {@render mobileSearch?.()}
+        <button class="open-filters" data-active={active > 0} aria-label={'Filters and Sort' + count}
+          onclick={() => dialog?.showModal()}>Filters{count}</button>
+      </div>
     </div>
     <dialog bind:this={dialog} class="filter-sheet" aria-labelledby={label}>
-      <header><h2 id={label}>Filters &amp; Sort</h2><form method="dialog"><button>Close</button></form></header>
+      <header>
+        <div><h2 id={label}>Filters &amp; Sort</h2><span class="muted" role="status">{subtitle}</span></div>
+        <form method="dialog"><button>Close</button></form>
+      </header>
       <div class="control-stack">{@render controls()}</div>
     </dialog>
   {:else}
     <aside class="library-sidebar panel" class:collapsed={!expanded}>
       <div class="section-heading">
-        <h1>{title}</h1>
-        <button aria-label={expanded ? 'Collapse filters' : 'Expand filters'} aria-expanded={expanded}
-          onclick={toggleSidebar}>{expanded ? '−' : '+'}</button>
+        <h2>Filters{count}</h2>
+        <button aria-label={expanded ? 'Collapse Filters' : 'Expand Filters' + count} aria-expanded={expanded}
+          data-active={!expanded && active > 0} onclick={toggleSidebar}>{expanded ? '−' : active || '+'}</button>
       </div>
-      <p class="muted">{subtitle}</p>
       {#if expanded}<div class="control-stack">{@render controls()}</div>{/if}
     </aside>
   {/if}

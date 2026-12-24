@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { formatQuote, groupQuotes, quoteRequest } from '../src/lib/quotes.ts'
+import { formatQuote, groupQuotes, quoteRequest, readQuoteFilters, writeQuoteFilters } from '../src/lib/quotes.ts'
 import { libraryAppIds, jobPollDelay } from '../src/lib/jobs.ts'
 import { getPreference, savePreference } from '../src/lib/preferences.ts'
 
@@ -65,4 +65,14 @@ test('quote text preserves dialogue lines and wraps plain text once', () => {
   assert.equal(formatQuote('Ready?'), '"Ready?"')
   assert.equal(formatQuote('"Ready?"'), '"Ready?"')
   assert.equal(formatQuote('“Ready?”'), '“Ready?”')
+})
+
+test('old server filters are ignored while channels are preserved', () => {
+  const url = new URLSearchParams('guildId=200000000000000001&channels=lounge')
+  const filters = readQuoteFilters(url, {})
+  const saved = readQuoteFilters(new URLSearchParams(), { ...filters, guildId: 'legacy' })
+  assert.equal(new URLSearchParams(quoteRequest(saved, 1)).has('guildId'), false)
+  writeQuoteFilters(url, filters)
+  assert.equal(url.toString(), 'channels=lounge')
+  assert.equal(new URLSearchParams(quoteRequest(filters, 1)).has('guildId'), false)
 })

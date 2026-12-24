@@ -38,10 +38,10 @@ async function write(endpoint: string, options: RequestInit): Promise<Response> 
   return send(endpoint, { ...options, headers })
 }
 
-function send(endpoint: string, options?: RequestInit) {
+function send(endpoint: string, options?: RequestInit, fetcher = fetch) {
   const headers = new Headers(options?.headers)
   if (typeof options?.body === 'string') headers.set('Content-Type', 'application/json')
-  return fetch(`${getApiRoot()}${endpoint}`, { ...options, headers })
+  return fetcher(`${getApiRoot()}${endpoint}`, { ...options, headers })
 }
 
 async function requireSuccess(response: Response, endpoint: string, method: string) {
@@ -60,15 +60,23 @@ async function requireSuccess(response: Response, endpoint: string, method: stri
   throw new HttpError(response.status, message || `${method} ${endpoint} failed (${response.status})`)
 }
 
-async function request<T>(endpoint: string, options?: RequestInit): Promise<T> {
-  const response = await send(endpoint, options)
+export async function request<T>(endpoint: string, options?: RequestInit, fetcher = fetch,
+  received?: (response: Response) => void): Promise<T> {
+  const response = await send(endpoint, options, fetcher)
   await requireSuccess(response, endpoint, options?.method ?? 'GET')
+  received?.(response)
   return response.json()
 }
 
 export const api = {
   getSession,
   get: <T>(endpoint: string, signal?: AbortSignal) => request<T>(endpoint, { signal }),
+  async conditional<T>(endpoint: string, tag?: string, signal?: AbortSignal) {
+    const response = await send(endpoint, { signal, headers: tag ? { 'If-None-Match': tag } : {} })
+    if (response.status === 304 && tag) return { data: null, tag }
+    await requireSuccess(response, endpoint, 'GET')
+    return { data: await response.json() as T, tag: response.headers.get('ETag') ?? undefined }
+  },
   async post<T>(endpoint: string, data?: unknown): Promise<T> {
     const body = data instanceof FormData ? data : JSON.stringify(data)
     const response = await write(endpoint, { method: 'POST', body })

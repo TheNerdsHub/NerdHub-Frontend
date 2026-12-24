@@ -5,7 +5,10 @@
   import Access from '#lib/ui/Access.svelte'
   import JobRunner from '#lib/ui/JobRunner.svelte'
 
+  import Deals from './Deals.svelte'
+
   const session = useSession()
+  let view = $state<'account' | 'deals' | 'alerts'>('account')
   let selected = $state('')
   let data = $state<SteamWishlistPage | null>(null)
   let loading = $state(true)
@@ -15,7 +18,7 @@
     a.priority - b.priority || (a.name ?? '').localeCompare(b.name ?? '') || a.appId - b.appId))
 
   $effect(() => {
-    if (!session.canViewQuotes) return
+    if (!session.canViewQuotes || view !== 'account') return
     const account = selected
     const controller = new AbortController()
     void refresh
@@ -35,9 +38,19 @@
 <svelte:head><title>Steam Wishlists · NerdHub</title></svelte:head>
 <Access>
   <h1>Steam Wishlists</h1>
+  <div class="pill-bar title-row" role="group" aria-label="Wishlist views">
+    <button aria-pressed={view === 'account'} onclick={() => view = 'account'}>By Account</button>
+    <button aria-pressed={view === 'deals'} onclick={() => view = 'deals'}>Deals &amp; Overlap</button>
+    {#if session.user}
+      <button aria-pressed={view === 'alerts'} onclick={() => view = 'alerts'}>Price Alerts</button>
+    {/if}
+  </div>
+  {#if view !== 'account'}
+    <Deals inbox={view === 'alerts'} />
+  {:else}
   <section class="panel control-stack">
     {#if data?.accounts.length}
-      <label>Linked account
+      <label>Linked Account
         <select value={selected || data.steamId || ''} onchange={event => { selected = event.currentTarget.value }}>
           {#each data.accounts as account (account.steamId)}
             <option value={account.steamId}>{account.name}</option>
@@ -46,7 +59,7 @@
       </label>
     {/if}
     {#if session.canAdmin}
-      <JobRunner title="Steam wishlists" label="Sync wishlists" start={gameService.startWishlistSync}
+      <JobRunner title="Steam wishlists" label="Sync Wishlists" start={gameService.startWishlistSync}
         onComplete={() => { refresh++ }} />
     {/if}
     {#if loading}
@@ -76,10 +89,10 @@
                 <tr>
                   <td>
                     {#if item.inCatalog}
-                      <a href={`/games/${item.appId}`}>{item.name || `Steam app ${item.appId}`}</a>
+                      <a href={`/games/${item.appId}`}>{item.name || `Steam App ${item.appId}`}</a>
                     {:else}
                       <a href={`https://store.steampowered.com/app/${item.appId}`} target="_blank" rel="noreferrer">
-                        {item.name || `Steam app ${item.appId}`}
+                        {item.name || `Steam App ${item.appId}`}
                       </a>
                     {/if}
                   </td>
@@ -92,4 +105,5 @@
       {/if}
     {/if}
   </section>
+  {/if}
 </Access>

@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { priceText, type GameDetails, type UserMapping } from '#lib/catalog'
-  import { gameHref } from '#lib/game-service'
-  import { getProxyImageUrl } from '#lib/services'
-  let { game, owners }: { game: GameDetails; owners: Promise<UserMapping[]> } = $props()
+  import { gameHref, priceText, type CatalogCard, type UserMapping } from '#lib/catalog'
+  import { formatDateTime } from '#lib/date-utils'
+  import { getProxyImageUrl } from '#lib/get-proxy-image'
+  let { game, owners, priority = false }: { game: CatalogCard; owners: Promise<UserMapping[]>; priority?: boolean } = $props()
   const ids = $derived(game.ownedBy?.steamId ?? [])
   const names = $derived(game.manualOwnerNames ?? [])
   const ownerCount = $derived(ids.length + names.length)
@@ -10,22 +10,26 @@
   const sale = $derived(game.priceObservation?.status === 'priced' ? game.priceOverview?.discountPercent ?? 0 : 0)
   const platformAndSource = $derived([game.platformName, game.librarySource].filter(Boolean).join(' · '))
   let ownerListOpen = $state(false)
+  let failed = $state<string>()
 </script>
 
 {#snippet content()}
-  {#if game.headerImage}
-    <img class="card-art" src={getProxyImageUrl(game.headerImage)} alt="" loading="lazy" width="460" height="215">
+  {#if game.headerImage && game.headerImage !== failed}
+    <img class="card-art" onerror={() => { failed = game.headerImage ?? undefined }} src={getProxyImageUrl(game.headerImage)} alt=""
+      loading={priority ? 'eager' : 'lazy'} fetchpriority={priority ? 'high' : 'auto'} width="460" height="215">
   {:else}
-    <div class="card-art blank"></div>
+    <div class="card-art blank"><img src="/NerdHubIcon.webp" width="48" height="48" alt=""></div>
   {/if}
   <div class="card-body">
     <h2>{game.name}</h2>
     <p>{game.shortDescription || 'No description available.'}</p>
     {#if platformAndSource}<p>{platformAndSource}</p>{/if}
-    {#if game.appid || game.priceStore}<div class="pricing">
+    {#if game.matchedAppId}<small>Steam App {game.matchedAppId}</small>{/if}
+    {#if game.appid || game.matchedAppId || game.priceStore}<div class="pricing">
       {#if sale > 0}<span class="sale">−{sale}%</span>{#if game.priceOverview?.initialFormatted}<s>{game.priceOverview.initialFormatted}</s>{/if}{/if}
       <strong>{priceText(game)}</strong>
       {#if game.priceStore}<small>{game.priceStore}</small>{:else if game.priceObservation?.status === 'priced'}<small>Steam</small>{/if}
+      {#if game.priceExpiry}<small>Ends {formatDateTime(game.priceExpiry)}</small>{/if}
     </div>{/if}
   </div>
 {/snippet}
@@ -39,7 +43,7 @@
   <div class="card-owners">
     {#if ownerCount}
       <details ontoggle={event => { ownerListOpen = event.currentTarget.open }}>
-        <summary>{ownerCount} {ownerCount === 1 ? 'owner' : 'owners'}</summary>
+        <summary>{ownerCount} {ownerCount === 1 ? 'Owner' : 'Owners'}</summary>
         {#if ownerListOpen}{#await owners then entries}
           {@const labels = new Map(entries.map(entry => [entry.steamId, entry.nickname || entry.username]))}
           <ul>{#each [...names, ...ids.map(id => labels.get(id) || id)].sort((a, b) => a.localeCompare(b)) as name}
@@ -47,6 +51,6 @@
           {/each}</ul>
         {/await}{/if}
       </details>
-    {:else}<span>0 owners</span>{/if}
+    {:else}<span>0 Owners</span>{/if}
   </div>
 </article>

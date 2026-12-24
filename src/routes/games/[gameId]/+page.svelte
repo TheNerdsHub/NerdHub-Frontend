@@ -1,13 +1,13 @@
 <script lang="ts">
   import DOMPurify from 'dompurify'
-  import { afterNavigate } from '$app/navigation'
+  import { afterNavigate, invalidate } from '$app/navigation'
   import { getCatalogLocation, priceText } from '#lib/catalog'
   import { formatDate, formatDateTime, formatPlaytime, calculateTotalPlaytime, getLastPlayedDate, getProxyImageUrl, gameService } from '#lib/services'
   import { useSession } from '#lib/session.svelte'
   import OwnerActions from '#lib/ui/OwnerActions.svelte'
-  import SteamAchievements from '#lib/ui/SteamAchievements.svelte'
+  import PartyInfo from './PartyInfo.svelte'
   import Storefronts from './Storefronts.svelte'
-  import GameEditor from './GameEditor.svelte'
+  import type { SteamAchievement } from '#lib/game-service'
   import type { PageProps } from './$types'
 
   let { data }: PageProps = $props()
@@ -35,6 +35,25 @@
   }
 
   const appId = $derived(game.appid)
+  const steamId = $derived(game.matchedAppId ?? appId)
+  let failedArt = $state<string>()
+  type AchievementPanel = typeof import('#lib/ui/SteamAchievements.svelte').default
+  let schema = $state.raw<{ id: number; list: SteamAchievement[]; panel: AchievementPanel }>()
+  const achievements = $derived(schema?.id === steamId ? schema : undefined)
+  $effect(() => {
+    const id = steamId
+    schema = undefined
+    if (!id || id < 1) return
+    const controller = new AbortController()
+    gameService.getAchievements(id, controller.signal).then(async list => {
+      if (controller.signal.aborted || !list?.length) return
+      const { default: panel } = await import('#lib/ui/SteamAchievements.svelte')
+      if (!controller.signal.aborted) schema = { id, list, panel }
+    }).catch(error => {
+      if (!controller.signal.aborted) console.warn('Steam achievement list unavailable', error)
+    })
+    return () => controller.abort()
+  })
   const igdbIds = $derived([...new Set([game.igdbId, ...(game.editions ?? []).map(edition => edition.igdbId)])]
     .filter((id): id is number => id != null && id > 0))
   const index = $derived(new Map(owners.map(user => [user.steamId, user])))
@@ -58,12 +77,21 @@
   const otherOwners = $derived(gameOwners.filter(owner => !owner.steamId || !game.playtimeByUser?.[owner.steamId]))
   const platformAndSource = $derived([game.platformName, game.librarySource].filter(Boolean).join(' · '))
   const lastPlayed = $derived(getLastPlayedDate(game))
-  const sale = $derived(game.priceObservation?.status === 'priced' ? game.priceOverview?.discountPercent ?? 0 : 0)
+  const offer = $derived(game.bestOffer ?? game.steamOffer)
+  const headline = $derived(offer ? { ...game, priceOverview: offer.price ?? undefined,
+    priceObservation: { status: offer.status, country: offer.country ?? null, checkedAt: offer.observedAt ?? '' } } : game)
+  const sale = $derived(headline.priceObservation?.status === 'priced' ? headline.priceOverview?.discountPercent ?? 0 : 0)
   const adminTools = $derived(session.canAdmin && appId ? import('#lib/ui/JobRunner.svelte') : null)
 
   function displayName(id: string) {
     const user = index.get(id)
     return user?.nickname || user?.username || `User ${id.slice(0, 8)}`
+  }
+  function ownerPlatforms(id: string) {
+    if (game.ownerPlatforms?.[id]) return game.ownerPlatforms[id]
+    if (!game.ownedBy?.steamId?.includes(id)) return []
+    const source = game.librarySource || (game.appid ? 'Steam' : game.platformName)
+    return source ? [source] : []
   }
   function backToCatalog(event: MouseEvent) {
     if (!fromCatalog || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
@@ -78,11 +106,12 @@
 </script>
 
 {#snippet ownerList(entries: typeof gameOwners)}
-  <ul>
+  <ul class="owner-list">
     {#each entries as owner}
       <li>
         {#if owner.steamId}
           <a href={`/games?owner=${encodeURIComponent(owner.steamId)}`}>{owner.name}</a>
+          {#if ownerPlatforms(owner.steamId).length} · {ownerPlatforms(owner.steamId).join(', ')}{/if}
         {:else}
           {owner.name}
         {/if}
@@ -105,30 +134,38 @@
 {/snippet}
 
 <svelte:head><title>{game.name} · NerdHub</title></svelte:head>
-<a class="return" href={getCatalogLocation()} onclick={backToCatalog}>← Back to Catalog</a>
+<a class="return slide-link" href={getCatalogLocation()} onclick={backToCatalog}>← Back to Catalog</a>
+{#await data.ownerError then failed}
+  {#if failed}<p role="alert">Owner names are unavailable. <button onclick={() => invalidate('nerdhub:game-details')}>Retry</button></p>{/if}
+{/await}
 <section class="detail-hero">
-  {#if game.headerImage}<img class:portrait-cover={game.headerImage.startsWith('https://images.igdb.com/')} src={getProxyImageUrl(game.headerImage)} alt={game.name} width="460" height="215" fetchpriority="high">{/if}
+  {#if game.headerImage && game.headerImage !== failedArt}<img onerror={() => { failedArt = game.headerImage ?? undefined }} src={getProxyImageUrl(game.headerImage)} alt={game.name} width="460" height="215" fetchpriority="high">{/if}
   <div>
     <div class="tag-list">{#each game.genres ?? [] as genre}<span>{genre.description}</span>{/each}</div>
     <div class="section-heading">
       <h1>{game.name}</h1>
-      {#if session.canAdmin && game.id}<button type="button" aria-expanded={editing} onclick={() => { editing = !editing }}>Edit game</button>{/if}
+      {#if session.canAdmin && game.id}<button type="button" aria-expanded={editing} onclick={() => { editing = !editing }}>Edit Game</button>{/if}
     </div>
     {#if platformAndSource}<p>{platformAndSource}</p>{/if}
-    {#if game.appid}
-    {#if game.shortDescription}<p class="manual-description">{game.shortDescription}</p>{/if}
+    {#if game.matchedAppId}
+      <p class="muted">Showing stores and achievements for {game.editions?.find(item => item.appid === game.matchedAppId)?.name ?? 'Steam'} · App {game.matchedAppId}</p>
+    {/if}
+    {#if steamId || game.bestOffer}
+    {#if game.appid && game.shortDescription}<p class="manual-description">{game.shortDescription}</p>{/if}
     <div class="pricing">
-      {#if sale > 0}<span class="sale">−{sale}%</span>{#if game.priceOverview?.initialFormatted}<s>{game.priceOverview.initialFormatted}</s>{/if}{/if}
-      <strong>{priceText(game)}</strong> <small>Steam</small>
+      {#if sale > 0}<span class="sale">−{sale}%</span>{#if headline.priceOverview?.initialFormatted}<s>{headline.priceOverview.initialFormatted}</s>{/if}{/if}
+      <strong>{priceText(headline)}</strong> <small>{offer?.store ?? 'Steam'}</small>
+      {#if offer?.observedAt}<small class="muted">Observed {formatDateTime(offer.observedAt)}</small>{/if}
+      {#if offer?.expiry}<small>Ends {formatDateTime(offer.expiry)}</small>{/if}
     </div>
     {/if}
-    {#if game.appid || game.itadId}
-    <nav aria-label="Game links" class="detail-links">
-      {#if game.appid}
-      <a href="#achievements">Achievements</a>
-      <a href={`https://store.steampowered.com/app/${game.appid}`} target="_blank" rel="noreferrer">Steam</a>
-      <a href={`https://steamdb.info/app/${game.appid}`} target="_blank" rel="noreferrer">SteamDB</a>
-      <a href={`https://www.protondb.com/app/${game.appid}`} target="_blank" rel="noreferrer">ProtonDB</a>
+    {#if steamId || game.itadId}
+    <nav aria-label="Game Links" class="detail-links">
+      {#if steamId}
+      {#if achievements}<a href="#achievements">Achievements</a>{/if}
+      <a href={`https://store.steampowered.com/app/${steamId}`} target="_blank" rel="noreferrer">Steam</a>
+      <a href={`https://steamdb.info/app/${steamId}`} target="_blank" rel="noreferrer">SteamDB</a>
+      <a href={`https://www.protondb.com/app/${steamId}`} target="_blank" rel="noreferrer">ProtonDB</a>
       {/if}
       {#if game.itadId}<a href={itadUrl(game.itadId)} target="_blank" rel="noreferrer">IsThereAnyDeal</a>{/if}
     </nav>
@@ -137,21 +174,34 @@
 </section>
 {#if session.canAdmin && game.id && editing}
   {#key game.id}
-    <GameEditor {game} onClose={() => { editing = false }} />
+    {#await import('./GameEditor.svelte')}
+      <p role="status">Loading editor…</p>
+    {:then { default: GameEditor }}
+      <GameEditor {game} {owners} onClose={() => { editing = false }} />
+    {:catch}<p role="alert">Could not load the editor. Close it and try again.</p>{/await}
   {/key}
 {/if}
 <Storefronts {game} />
-<section class="panel game-notes">
-  <h2>Game notes</h2>
-  {#if game.notes}<p class="manual-description">{game.notes}</p>{:else}<p class="muted">No notes yet.</p>{/if}
-</section>
+{#if game.id && (session.canViewQuotes || game.partyPlay || game.editions?.some(edition => edition.partyPlay))}
+  {#key game.id}<PartyInfo {game} member={session.canViewQuotes} />{/key}
+{/if}
+{#if game.notes?.trim()}
+  <section class="panel game-notes">
+    <h2>Game Notes</h2>
+    <p class="manual-description">{game.notes}</p>
+  </section>
+{/if}
 {#if game.editions?.length}
   <section class="panel">
     <h2>Merged Entries</h2>
     <ul>
       {#each game.editions as edition (edition.id)}
         <li>
-          {edition.name || game.name}
+          {#if edition.appid && edition.appid !== steamId}
+            <a href={`/games/${edition.appid}`}>{edition.name || game.name}</a>
+          {:else}
+            {edition.name || game.name}
+          {/if}
           {#if edition.platformName} · {edition.platformName}{/if}
           {#if edition.appid}
             · <a href={`https://store.steampowered.com/app/${edition.appid}`} target="_blank" rel="noreferrer">Steam</a>
@@ -166,11 +216,11 @@
   <div class="detail-panels">
     {#if game.shortDescription || game.igdbId}
       <section class="panel">
-        <h2>Game details</h2>
+        <h2>Game Details</h2>
         {#if game.shortDescription}<p class="manual-description">{game.shortDescription}</p>{/if}
         {#if game.releaseDate?.date || game.developers?.length || game.publishers?.length}
           <dl class="specs">
-            {#if game.releaseDate?.date}<dt>First release</dt><dd>{game.releaseDate.date}</dd>{/if}
+            {#if game.releaseDate?.date}<dt>First Release</dt><dd>{game.releaseDate.date}</dd>{/if}
             {#if game.developers?.length}<dt>Developers</dt><dd>{game.developers.join(', ')}</dd>{/if}
             {#if game.publishers?.length}<dt>Publishers</dt><dd>{game.publishers.join(', ')}</dd>{/if}
           </dl>
@@ -182,7 +232,7 @@
       <section class="panel">
         <h2>Owners</h2>
         {#if gameOwners.some(owner => owner.minutes != null)}
-          <p>Total playtime: {formatPlaytime(calculateTotalPlaytime(game))}</p>
+          <p>Total Playtime: {formatPlaytime(calculateTotalPlaytime(game))}</p>
         {/if}
         {@render ownerList(gameOwners)}
       </section>
@@ -191,8 +241,9 @@
   </div>
 {:else}
 <div class="detail-panels">
+  {#if game.detailedDescription?.trim() || game.categories?.length || requirements.length}
   <section class="panel">
-    <h2>Game details</h2>
+    <h2>Game Details</h2>
     {#if game.detailedDescription}<div class="description">{@html DOMPurify.sanitize(game.detailedDescription)}</div>{/if}
     {#if game.categories?.length}
       <div class="tag-list">{#each game.categories as category}<span>{category.description}</span>{/each}</div>
@@ -204,12 +255,13 @@
       {/each}
     {/if}
   </section>
+  {/if}
   <div class="details-side">
     {#if adminTools}
       {#await adminTools then { default: JobRunner }}
         {#key game.appid}
-          <section class="panel"><h2>Refresh game data</h2>
-            <JobRunner title={`metadata for App ${game.appid}`} start={() => gameService.startGameInfoUpdate(game.appid ?? undefined)} />
+          <section class="panel"><h2>Refresh Game Data</h2>
+            <JobRunner title={`metadata for App ${game.appid}`} label={`Start Metadata for App ${game.appid}`} start={() => gameService.startGameInfoUpdate(game.appid ?? undefined)} />
           </section>
         {/key}
       {/await}
@@ -229,9 +281,9 @@
       <section class="panel">
         <h2>Playtime Statistics</h2>
         <dl class="playtime-summary">
-          <div><dt>Total playtime</dt><dd>{formatPlaytime(calculateTotalPlaytime(game))}</dd></div>
+          <div><dt>Total Playtime</dt><dd>{formatPlaytime(calculateTotalPlaytime(game))}</dd></div>
           {#if lastPlayed}
-            <div><dt>Last played</dt><dd>{formatDate(lastPlayed)}</dd></div>
+            <div><dt>Last Played</dt><dd>{formatDate(lastPlayed)}</dd></div>
           {/if}
         </dl>
         <div class="section-heading">
@@ -240,10 +292,6 @@
         </div>
         {#each playtime as [id, time] (id)}
           {@const open = expanded.includes(id)}
-          {@const values = [['Windows', time.playtime_windows_forever], ['Mac', time.playtime_mac_forever],
-            ['Linux', time.playtime_linux_forever], ['Steam Deck', time.playtime_deck_forever],
-            ['Offline', time.playtime_disconnected]].filter((entry): entry is [string, number] =>
-              typeof entry[1] === 'number' && entry[1] > 0)}
           <div class="playtime-player">
             <div class="section-heading">
               <button class="player-toggle" aria-expanded={open} onclick={() => {
@@ -253,18 +301,19 @@
                 <span>
                   <strong>{displayName(id)}</strong> · {formatPlaytime(time.playtime_forever)}
                   {#if time.rtime_last_played > 0}
-                    <span class="muted player-date">Last played {formatDate(time.rtime_last_played * 1000)}</span>
+                    <span class="muted player-date">Last Played {formatDate(time.rtime_last_played * 1000)}</span>
                   {/if}
                 </span>
               </button>
               <OwnerActions steamId={id} user={index.get(id)} name={displayName(id)} />
             </div>
             {#if open}
+              {@const stores = ownerPlatforms(id)}
               <div class="platform-breakdown">
-                <h4>Platform breakdown</h4>
-                {#if values.length}<dl class="specs">{#each values as [label, minutes]}
-                  <dt>{label}</dt><dd>{formatPlaytime(minutes)}</dd>
-                {/each}</dl>{:else}<p class="muted">No platform-specific data available.</p>{/if}
+                <h4>Platform Breakdown</h4>
+                {#if stores.length}
+                  <div class="tag-list">{#each stores as store}<span>{store}</span>{/each}</div>
+                {:else}<p class="muted">No ownership platform recorded.</p>{/if}
               </div>
             {/if}
           </div>
@@ -280,33 +329,23 @@
     {@render dbRecord()}
   </div>
 </div>
-{#key game.appid}
-  <SteamAchievements appId={game.appid} />
-{/key}
+{/if}
+{#if steamId && achievements}
+  <!-- A refreshed game can have different Steam owners for the same app.
+       Reset player progress and its observer while keeping the cached schema. -->
+  {#key game}
+    <achievements.panel appId={steamId} achievements={achievements.list} />
+  {/key}
 {/if}
 
 <style>
-  .return { position: relative; padding-block-end: .2rem; text-decoration: none; }
-  .return::after {
-    content: '';
-    position: absolute;
-    inset: auto 0 0;
-    height: 2px;
-    background: currentColor;
-    transform: scaleX(0);
-    transform-origin: left;
-  }
-  .return:is(:hover, :focus-visible)::after { transform: scaleX(1); }
-  @media (prefers-reduced-motion: no-preference) {
-    .return::after { transition: transform .3s ease; }
-  }
   .playtime-summary {
     display: flex; flex-wrap: wrap; gap: .75rem 2rem;
     margin: 0 0 1rem; padding: .75rem 1rem;
     border-inline-start: 3px solid var(--gold); border-radius: .5rem; background: var(--hover);
   }
-  .playtime-summary dt { color: var(--muted); font-size: .92rem; }
-  .playtime-summary dd { margin: .15rem 0 0; font-size: 1.2rem; font-weight: 700; }
+  .playtime-summary dt { color: var(--muted); font-size: var(--text-small); }
+  .playtime-summary dd { margin: .15rem 0 0; font-size: var(--text-subtitle); font-weight: 700; }
   .playtime-summary + .section-heading h3 { margin: 0; }
   .player-toggle {
     display: flex; align-items: baseline; gap: .55rem; flex: 1 1 11rem; min-width: 0;
@@ -320,8 +359,8 @@
   .player-toggle[aria-expanded='true'] .player-chevron { transform: rotate(135deg); }
   .player-date { display: block; margin-top: .15rem; }
   .platform-breakdown { padding: .65rem .85rem 0; }
-  .platform-breakdown h4, .platform-breakdown dl, .platform-breakdown p { margin: 0 0 .35rem; }
-  .detail-hero .portrait-cover { object-fit: contain; object-position: left center; }
+  .platform-breakdown h4, .platform-breakdown p { margin: 0 0 .35rem; }
+  .owner-list, .platform-breakdown .tag-list span { overflow-wrap: anywhere; }
   .manual-description { white-space: pre-wrap; overflow-wrap: anywhere; }
   .game-notes { margin-block: 1.1rem; }
 </style>

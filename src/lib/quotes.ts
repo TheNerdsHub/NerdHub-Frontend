@@ -45,3 +45,37 @@ export function formatQuote(value: string) {
   return /^(?:"[\s\S]*"|“[\s\S]*”)$/u.test(text) || /^[^:\n]+:\s*["“]/u.test(text)
     ? text : `"${text}"`
 }
+
+export const quoteFacets = [['persons', 'All Quotees'], ['submitters', 'All Submitters'], ['channels', 'All Channels']] as const
+
+// URL dates are local calendar days. Convert only when building the API query.
+export function readQuoteFilters(params: Pick<URLSearchParams, 'size' | 'get' | 'getAll' | 'has'>, saved: QuoteFilters): QuoteFilters {
+  if (!params.size || (params.size === 1 && params.has('view'))) return saved
+  const sort = params.get('sort')
+  const list = (key: string) => [...new Set(params.getAll(key).filter(Boolean))]
+  const date = (key: string) => /^\d{4}-\d\d-\d\d$/.test(params.get(key) ?? '') ? params.get(key)! : ''
+  return {
+    sort: sort === 'submitter' || sort === 'quotedPersons' ? sort : 'timestamp',
+    descending: params.get('descending') !== 'false',
+    search: params.get('q') ?? '', persons: list('persons'), submitters: list('submitters'),
+    channels: list('channels'), from: date('from'), through: date('through'),
+  }
+}
+
+export function writeQuoteFilters(params: URLSearchParams, filters: QuoteFilters) {
+  params.delete('guildId')
+  for (const [field] of quoteFacets) {
+    params.delete(field)
+    for (const value of filters[field]) params.append(field, value)
+  }
+  for (const [key, value] of Object.entries({ q: filters.search, from: filters.from, through: filters.through,
+    sort: filters.sort === 'timestamp' ? '' : filters.sort, descending: filters.descending ? '' : 'false' })) {
+    if (value) params.set(key, value)
+    else params.delete(key)
+  }
+}
+
+export function quoteSource(quote: Quote) {
+  const ids = [quote.guildId, quote.channelId, quote.messageId]
+  return ids.every(value => value && /^\d{1,20}$/.test(value)) ? 'https://discord.com/channels/' + ids.join('/') : null
+}

@@ -1,0 +1,213 @@
+<script lang="ts">
+  import { useSession } from '#lib/session.svelte'
+  import { formatDateTime } from '#lib/services'
+  import { money, wishlist, type WishlistDeal, type DealPage, type PriceWatch, type PriceSettings } from '#lib/wishlist'
+  import Alerts from './Alerts.svelte'
+
+  let { inbox }: { inbox: boolean } = $props()
+  const session = useSession()
+  let data = $state<DealPage>()
+  let search = $state('')
+  let shared = $state(false)
+  let sales = $state(false)
+  let store = $state('')
+  let page = $state(1)
+  let loading = $state(true)
+  let failed = $state(false)
+  let refresh = $state(0)
+  let watch = $state<PriceWatch>()
+  let watchLoad = $state(0)
+  const regionChanged = $derived(!!watch && (watch.currentCountry !== watch.settings.country ||
+    watch.currentCurrency !== watch.settings.currency))
+  let saving = $state(false)
+  let alertError = $state('')
+  let notice = $state('')
+  let editing = $state<number>()
+  let target = $state<number>()
+
+  $effect(() => {
+    if (inbox) return
+    void refresh
+    const params = new URLSearchParams({ search, store, shared: String(shared), sales: String(sales), page: String(page) })
+    const controller = new AbortController()
+    loading = true
+    failed = false
+    const timer = setTimeout(() => {
+      wishlist.deals(params, controller.signal).then(result => {
+        if (!controller.signal.aborted) data = result
+      }).catch(() => { if (!controller.signal.aborted) failed = true })
+        .finally(() => { if (!controller.signal.aborted) loading = false })
+    }, search ? 220 : 0)
+    return () => { clearTimeout(timer); controller.abort() }
+  })
+  $effect(() => {
+    if (!session.user) return
+    void refresh
+    const controller = new AbortController()
+    alertError = ''
+    wishlist.read(controller.signal).then(result => {
+      if (controller.signal.aborted) return
+      watch = result
+      watchLoad++
+    }).catch(() => { if (!controller.signal.aborted) alertError = 'Could not load price alerts.' })
+    return () => controller.abort()
+  })
+
+  async function save(edit: PriceSettings) {
+    if (saving) return
+    saving = true
+    notice = alertError = ''
+    try {
+      const changedRegion = regionChanged
+      watch = await wishlist.save(edit)
+      if (changedRegion) watchLoad++
+      editing = undefined
+      notice = edit.enabled ? 'Saved. Alerts are on.' : 'Saved. Turn on delivery in Price Alerts to receive matches.'
+    } catch (error) {
+      alertError = error instanceof Error ? error.message : 'Could not save your price alerts.'
+    } finally { saving = false }
+  }
+
+  function switchRegion() {
+    if (!watch || !regionChanged || saving) return
+    const reset = watch.currentCurrency !== watch.settings.currency
+    if (reset && watch.settings.targets.length &&
+        !confirm('Clear your existing targets to switch currencies? Your previous alerts will be kept.')) return
+    void save({ ...watch.settings, enabled: false, country: watch.currentCountry, currency: watch.currentCurrency,
+      targets: reset ? [] : watch.settings.targets })
+  }
+
+  function edit(game: WishlistDeal) {
+    const saved = watch?.settings.targets.find(t => t.appId === game.appId)
+    editing = game.appId
+    target = saved ? saved.amount / 100 : undefined
+    notice = ''
+  }
+  function saveTarget(event: SubmitEvent, game: WishlistDeal) {
+    event.preventDefault()
+    if (!watch || !data || target == null) return
+    const other = watch.settings.targets.filter(t => t.appId !== game.appId)
+    void save({ ...watch.settings, targets: [...other, {
+      appId: game.appId, name: game.name.slice(0, 200), amount: Math.round(target * 100),
+    }] })
+  }
+</script>
+
+{#if alertError}
+  <p role="alert" class="error">{alertError} <button onclick={() => refresh++}>Reload Alerts</button></p>
+{:else if notice}
+  <p role="status">{notice}</p>
+{/if}
+{#if regionChanged && watch}
+  <section class="panel control-stack">
+    <h2>Store region changed</h2>
+    <p>Your alerts for {watch.settings.country.toUpperCase()} / {watch.settings.currency} are paused.
+      The current store uses {watch.currentCountry.toUpperCase()} / {watch.currentCurrency}.
+      {watch.currentCurrency === watch.settings.currency
+        ? 'You can keep your targets and review them before switching delivery back on.'
+        : 'Switching currencies clears your targets. Your inbox will be kept.'}</p>
+    <button disabled={saving} onclick={switchRegion}>Use Current Region</button>
+  </section>
+{/if}
+{#if inbox}
+  {#if watch}
+    {#key watchLoad}
+      <Alerts {watch} {save} {saving} {regionChanged} />
+    {/key}
+  {:else if !alertError}
+    <p role="status">Loading price alerts…</p>
+  {/if}
+{:else}
+  <section class="panel control-stack">
+    <div class="section-heading">
+      <h2>Deals &amp; Overlap</h2>
+      {#if data}<span class="badge">{data.total} {data.total === 1 ? 'game' : 'games'} · {data.country.toUpperCase()} / {data.currency}</span>{/if}
+    </div>
+    <div class="actions">
+      <label>Game <input type="search" placeholder="Search wishlists" maxlength="120" bind:value={search} oninput={() => page = 1}></label>
+      <label>Store
+        <select bind:value={store} onchange={() => page = 1}>
+          <option value="">All stores</option>
+          {#each data?.stores ?? [] as option}<option value={option}>{option}</option>{/each}
+        </select>
+      </label>
+      <label><input type="checkbox" bind:checked={shared} onchange={() => page = 1}> Two or more people</label>
+      <label><input type="checkbox" bind:checked={sales} onchange={() => page = 1}> On sale or free</label>
+    </div>
+    <small>Includes synced lists only. Sales and alerts use prices observed within 48 hours. Other stores need confirmed Steam compatibility for alerts.</small>
+  </section>
+
+  {#if loading}
+    <p role="status">Comparing wishlists…</p>
+  {:else if failed}
+    <p role="alert" class="error">Could not compare wishlists.</p><button onclick={() => refresh++}>Retry</button>
+  {:else if data?.items.length}
+    <div class="deals">
+      {#each data.items as item (item.appId)}
+        {@const existing = watch?.settings.targets.find(t => t.appId === item.appId)}
+        <article class="panel control-stack">
+          <h3>
+            {#if item.inCatalog}<a href={`/games/${item.appId}`}>{item.name}</a>
+            {:else}<a href={`https://store.steampowered.com/app/${item.appId}`} target="_blank" rel="noreferrer">{item.name}</a>{/if}
+          </h3>
+          <div><span class="badge">{item.interested.length} interested</span> · {item.interested.join(', ')}</div>
+          {#if item.syncedAt}<small>Oldest list sync {formatDateTime(item.syncedAt)}</small>{/if}
+          {#each item.offers as { offer, compatible, fresh }}
+            <div class="offer">
+              <div class="section-heading">
+                {#if offer.url?.startsWith('https://')}<a href={offer.url} target="_blank" rel="noreferrer">{offer.store}</a>
+                {:else}<span>{offer.store}</span>{/if}
+                <strong>
+                  {offer.price ? money(offer.price.final, data.currency) : 'Free'}
+                  {#if offer.price?.discountPercent} · {offer.price.discountPercent}% off{/if}
+                </strong>
+              </div>
+              <small>{compatible ? 'Compatible' : 'Check compatibility'} · {fresh ? 'Observed' : 'Older price'}
+                {offer.observedAt ? formatDateTime(offer.observedAt) : '· Unknown date'}
+                {#if offer.expiry} · Ends {formatDateTime(offer.expiry)}{/if}
+              </small>
+            </div>
+          {:else}
+            <small>{item.inCatalog ? 'No current price.' : 'Outside the library. No prices tracked yet.'}</small>
+          {/each}
+          {#if watch && !regionChanged && item.inCatalog}
+            {#if editing === item.appId}
+              <form class="control-stack" onsubmit={event => saveTarget(event, item)}>
+                <label>Target price ({data.currency})
+                  <input type="number" inputmode="decimal" required min="0" max="1000000" step="0.01" bind:value={target}>
+                </label>
+                <div class="actions">
+                  <button class="primary" disabled={saving}>Save Target</button>
+                  <button type="button" disabled={saving} onclick={() => editing = undefined}>Cancel</button>
+                </div>
+              </form>
+            {:else}
+              <button class="target" disabled={saving || !existing && watch.settings.targets.length >= 50} onclick={() => edit(item)}>
+                {existing ? `Edit Target · ${money(existing.amount, watch.settings.currency)}` : 'Set Target Price'}
+              </button>
+            {/if}
+          {/if}
+        </article>
+      {/each}
+    </div>
+    {#if data.total > data.pageSize}
+      <div class="actions">
+        <button disabled={page === 1} onclick={() => page--}>Previous</button>
+        <span>Page {page} of {Math.ceil(data.total / data.pageSize)}</span>
+        <button disabled={page * data.pageSize >= data.total} onclick={() => page++}>Next</button>
+      </div>
+    {/if}
+  {:else}
+    <p>No synced games match these filters.</p>
+    <button onclick={() => { search = store = ''; shared = sales = false; page = 1 }}>Reset Filters</button>
+  {/if}
+{/if}
+
+<style>
+  .deals { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); margin-block: 1rem; }
+  article { align-content: start; }
+  h3 { margin: 0; }
+  .offer { padding-block-start: .6rem; border-top: 1px solid var(--line); }
+  .offer small { color: var(--muted); }
+  .target { justify-self: start; }
+</style>

@@ -1,31 +1,36 @@
 <script lang="ts">
-  import { tick } from 'svelte'
-  import { invalidateReads } from '#lib/catalog'
-  import { gameHref, type PartyPlay } from '#lib/game-service'
+  import PartyEditor from './PartyEditor.svelte'
+  import MergePreview from './MergePreview.svelte'
+  import { tick, onMount } from 'svelte'
+  import { catalogChanged, gameHref } from '#lib/catalog'
+  import { editionLabel, type PartyPlay, type CatalogCard } from '#lib/game-service'
   import { gameService, HttpError, type GameDetails } from '#lib/services'
 
-  let { blacklist, onRenamed }: { blacklist: number[]; onRenamed: () => void } = $props()
+  let { initialId, onRenamed }: { initialId: number; onRenamed: () => void } = $props()
+  let blacklist = $state<number[]>([])
+  let blacklistFailed = $state(false)
+  onMount(() => {
+    if (Number.isInteger(initialId) && initialId > 0) find(initialId)
+  })
   let input: HTMLInputElement
   let query = $state('')
-  let games = $state<GameDetails[]>([])
+  let games = $state<CatalogCard[]>([])
   let page = $state(1)
   let more = $state(false)
   let busy = $state(false)
   let notice = $state('')
   let error = $state('')
+  let conflict = $state(false)
   let editing = $state<GameDetails | null>(null)
-  let renaming = $state<GameDetails | null>(null)
+  let renaming = $state<CatalogCard | null>(null)
   let titleInput = $state<HTMLInputElement>()
   let title = $state('')
-  let mergeTarget = $state<GameDetails | null>(null)
-  let minPlayers = $state<number>()
-  let maxPlayers = $state<number>()
-  let singleCopy = $state(false)
-  let modMaxPlayers = $state<number>()
-  let modRequiredFor = $state<'' | 'all' | 'host'>('')
+  let mergeTarget = $state<CatalogCard | null>(null)
+  let preview: MergePreview
 
   function clear() {
     page = 1
+    conflict = false
     games = []
     more = false
     editing = null
@@ -33,18 +38,21 @@
     notice = error = ''
   }
 
-  function editPartyPlay(game: GameDetails) {
+  async function editPartyPlay(game: CatalogCard) {
+    if (!game.id || busy) return
     renaming = null
-    editing = game
-    minPlayers = game.partyPlay?.minPlayers ?? 2
-    maxPlayers = game.partyPlay?.maxPlayers
-    singleCopy = game.partyPlay?.singleCopy ?? false
-    modMaxPlayers = game.partyPlay?.mod?.maxPlayers
-    modRequiredFor = game.partyPlay?.mod ? (game.partyPlay.mod.allPlayers ? 'all' : 'host') : ''
     notice = error = ''
+    busy = true
+    try {
+      editing = await gameService.getById(game.id)
+      await tick()
+      document.getElementById('party-settings')?.scrollIntoView({ block: 'start', behavior: 'instant' })
+    } catch (failure) {
+      error = failure instanceof Error ? failure.message : 'Could not load this game.'
+    } finally { busy = false }
   }
 
-  async function editTitle(game: GameDetails) {
+  async function editTitle(game: CatalogCard) {
     editing = null
     renaming = game
     title = game.name ?? ''
@@ -57,49 +65,41 @@
     event.preventDefault()
     const id = renaming?.id
     const name = title.trim()
-    if (busy || !id || !name) return
+    if (busy || !renaming || !id || !name) return
     busy = true
     notice = error = ''
     try {
-      await gameService.renameGame(id, name)
-      games = games.map(game => game.id === id ? { ...game, name } : game)
+      await gameService.renameGame(id, name, renaming.editRevision)
+      games = games.map(game => game.id === id ? { ...game, name, editRevision: game.editRevision + 1 } : game)
       renaming = null
-      invalidateReads('/api/catalog?', '/api/catalog/', '/api/Games/')
+      catalogChanged()
       onRenamed()
       notice = `Saved title “${name}”.`
     } catch (failure) {
+      conflict = failure instanceof HttpError && failure.status === 409
       error = failure instanceof Error ? failure.message : 'Could not save the title.'
     } finally { busy = false }
   }
 
-  async function savePartyPlay(event: SubmitEvent) {
-    event.preventDefault()
-    if (minPlayers === undefined || maxPlayers === undefined) return
-    const partyPlay: PartyPlay = { minPlayers, maxPlayers, singleCopy }
-    if (modMaxPlayers !== undefined) {
-      if (modRequiredFor === '') return
-      partyPlay.mod = { maxPlayers: modMaxPlayers, allPlayers: modRequiredFor === 'all' }
-    }
-    await updatePartyPlay(partyPlay)
-  }
-
-  async function updatePartyPlay(partyPlay: PartyPlay | null) {
+  async function updatePartyPlay(partyPlay: PartyPlay | null, id: string, editRevision: number) {
     if (busy || !editing?.id) return
-    const { id, appid, name } = editing
+    const edition = editing.editions?.find(item => item.id === id)
+    const name = edition ? editionLabel(edition) : editing.name
     busy = true
     notice = error = ''
     try {
-      await gameService.setPartyPlay(id, partyPlay)
-      games = games.map(game => game.id === id ? { ...game, partyPlay } : game)
-      invalidateReads('/api/catalog?', '/api/catalog/', `/api/Games/by-id/${id}`, ...(appid ? [`/api/Games/${appid}`] : []))
+      await gameService.setPartyPlay(id, partyPlay, editRevision, editing.id)
+      games = games.map(game => game.id === id ? { ...game, partyPlay, editRevision: editRevision + 1 } : game)
+      catalogChanged()
       editing = null
       notice = partyPlay ? `Party settings saved for ${name}.` : `Party settings cleared for ${name}.`
     } catch (failure) {
+      conflict = failure instanceof HttpError && failure.status === 409
       error = failure instanceof Error ? failure.message : 'Could not save party settings.'
     } finally { busy = false }
   }
 
-  export function find(id: number) {
+  function find(id: number) {
     if (busy) return
     query = String(id)
     input.scrollIntoView({ block: 'center' })
@@ -112,7 +112,11 @@
     clear()
     busy = true
     try {
-      const result = await gameService.searchCatalog(query.trim(), next)
+      const [result, blocked] = await Promise.all([
+        gameService.searchCatalog(query.trim(), next), gameService.getBlacklist().catch(() => null),
+      ])
+      blacklist = blocked ?? []
+      blacklistFailed = blocked === null
       games = result.items
       page = next
       more = result.hasMore
@@ -122,7 +126,7 @@
     } finally { busy = false }
   }
 
-  async function remove(game: GameDetails) {
+  async function remove(game: CatalogCard) {
     const { appid, id } = game
     if (busy || (!appid && !id)) return
     const label = appid ? `${game.name} (App ID ${appid})` : game.name
@@ -141,58 +145,64 @@
       }
       notice = `${label} is no longer in the catalog.`
     } finally { busy = false }
-    invalidateReads('/api/catalog?', '/api/catalog/', appid ? `/api/Games/${appid}` : `/api/Games/by-id/${id}`)
+    catalogChanged()
     games = games.filter(entry => appid ? entry.appid !== appid : entry.id !== id)
   }
 
-  function gameLabel(game: GameDetails) {
+  function gameLabel(game: CatalogCard) {
     const edition = [game.platformName, game.librarySource, game.appid ? `App ID ${game.appid}` : '']
       .filter(Boolean).join(' · ')
     return edition ? `${game.name} (${edition})` : game.name
   }
 
-  async function mergeIntoTarget(source: GameDetails) {
+  async function mergeIntoTarget(source: CatalogCard) {
     const target = mergeTarget
     if (busy || !target?.id || !source.id || source.id === target.id) return
-    if (!confirm(`Merge ${gameLabel(source)} into ${gameLabel(target)}? The catalog will use the title you’re keeping and combine ownership and playtime by user.`)) return
     busy = true
     notice = error = ''
     try {
-      await gameService.mergeGames(source.id, target.id)
+      const revision = await preview.review([{ sourceId: source.id, targetId: target.id }])
+      if (revision == null) return
+      await gameService.mergeGames(source.id, target.id, revision)
     } catch (failure) {
       error = failure instanceof Error ? failure.message : 'Could not merge the games.'
       return
     } finally { busy = false }
     mergeTarget = null
-    invalidateReads('/api/catalog?', '/api/catalog/', '/api/Games/')
+    catalogChanged()
     await search(page)
     notice = `Merged ${source.name} into ${target.name}.`
   }
 </script>
 
+<MergePreview bind:this={preview} />
 <section class="panel manage">
   <h2>Manage Games</h2>
+  {#if blacklistFailed}<p class="error" role="alert">Blacklist status unavailable. Search again to retry.</p>{/if}
   <p class="muted">To merge editions, pick the game to keep, then search for the game to merge into it. To keep a deleted Steam game out of future syncs, blacklist its App ID first.</p>
   <form class="actions" onsubmit={event => { event.preventDefault(); void search(1) }}>
-    <input type="search" aria-label="Game name or App ID" placeholder="Game name or App ID" bind:this={input}
+    <input type="search" aria-label="Game Name or App ID" placeholder="Game Name or App ID" bind:this={input}
       bind:value={query} oninput={clear} disabled={busy}>
-    <button disabled={busy || !query.trim()}>Search catalog</button>
+    <button disabled={busy || !query.trim()}>Search Catalog</button>
   </form>
   {#if mergeTarget}
     <div class="actions">
       <p>Keeping <strong>{gameLabel(mergeTarget)}</strong></p>
-      <button type="button" disabled={busy} onclick={() => { mergeTarget = null }}>Cancel merge</button>
+      <button type="button" disabled={busy} onclick={() => { mergeTarget = null }}>Cancel Merge</button>
     </div>
   {/if}
   {#if notice}<p role="status">{notice}</p>{/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {#if conflict && error}
+    <button disabled={busy} onclick={() => search(page)}>Discard Changes and Reload Results</button>
+  {/if}
   {#if games.length}
     <ul>
       {#each games as game}
         {@const href = gameHref(game)}
         {#if href}
           <li>
-            <a {href}>{game.name || 'Untitled game'}</a>
+            <a {href}>{game.name || 'Untitled Game'}</a>
             {#if game.appid}
               <span>App ID {game.appid}</span>
               {#if blacklist.includes(game.appid)}<strong>Blacklisted</strong>{/if}
@@ -201,25 +211,26 @@
             {#if game.librarySource}<span>{game.librarySource}</span>{/if}
             {#if game.editionCount}<span>{game.editionCount + 1} merged entries</span>{/if}
             {#if game.partyPlay}
-              <span>{game.partyPlay.minPlayers}–{game.partyPlay.maxPlayers} players</span>
-              {#if game.partyPlay.mod}<span>Up to {game.partyPlay.mod.maxPlayers} with a mod</span>{/if}
+              {#if game.partyPlay.solo}<span>Solo</span>
+              {:else if game.partyPlay.minPlayers}<span>{game.partyPlay.minPlayers}–{game.partyPlay.maxPlayers} players</span>{/if}
+              {#if game.partyPlay.mod}<span>{game.partyPlay.mod.name || 'Mod'} · up to {game.partyPlay.mod.maxPlayers} players</span>{/if}
             {/if}
             {#if game.id}
               {#if !mergeTarget}
-                <button type="button" disabled={busy} aria-label={`Edit title for ${gameLabel(game)}`}
-                  onclick={() => editTitle(game)}>Edit title</button>
+                <button type="button" disabled={busy} aria-label={`Edit Title for ${gameLabel(game)}`}
+                  onclick={() => editTitle(game)}>Edit Title</button>
               {/if}
-              <button type="button" disabled={busy} onclick={() => editPartyPlay(game)}>Party settings</button>
+              <button type="button" disabled={busy} onclick={() => editPartyPlay(game)}>Party Settings</button>
               {#if !mergeTarget}
-                <button type="button" disabled={busy} aria-label={`Keep ${gameLabel(game)} as the merged title`}
-                  onclick={() => { mergeTarget = game; editing = renaming = null; notice = error = '' }}>Keep for merge</button>
+                <button type="button" disabled={busy} aria-label={`Keep ${gameLabel(game)} as the Merged Title`}
+                  onclick={() => { mergeTarget = game; editing = renaming = null; notice = error = '' }}>Keep for Merge</button>
               {:else if game.id !== mergeTarget.id}
                 <button type="button" disabled={busy} aria-label={`Merge ${gameLabel(game)} into ${gameLabel(mergeTarget)}`}
-                  onclick={() => mergeIntoTarget(game)}>Merge into selected game</button>
+                  onclick={() => mergeIntoTarget(game)}>Merge Into Selected Game</button>
               {/if}
             {/if}
             {#if !game.editionCount && !mergeTarget}
-              <button class="danger" aria-label={`Delete game ${game.name || ''}${game.appid ? ` (App ID ${game.appid})` : ''}`} disabled={busy} onclick={() => remove(game)}>Delete game</button>
+              <button class="danger" aria-label={`Delete Game ${game.name || ''}${game.appid ? ` (App ID ${game.appid})` : ''}`} disabled={busy} onclick={() => remove(game)}>Delete Game</button>
             {/if}
           </li>
         {/if}
@@ -228,44 +239,23 @@
   {/if}
   {#if renaming}
     <form class="control-stack" onsubmit={saveTitle}>
-      <fieldset class="control-stack" disabled={busy}>
-        <legend>Edit title for {renaming.name || 'untitled game'}</legend>
-        <label>Game title <input required maxlength="200" bind:this={titleInput} bind:value={title}></label>
+      <fieldset class="control-stack" disabled={busy} aria-label={`Edit Title for ${renaming.name || 'Untitled Game'}`}>
+        <legend>Edit Title</legend>
+        <span class="muted">Current title · {renaming.name || 'Untitled Game'}</span>
+        <label>Game Title <input required maxlength="200" bind:this={titleInput} bind:value={title}></label>
         <div class="actions">
-          <button type="submit" disabled={!title.trim()}>Save title</button>
+          <button type="submit" disabled={!title.trim()}>Save Title</button>
           <button type="button" onclick={() => { renaming = null }}>Cancel</button>
         </div>
       </fieldset>
     </form>
   {/if}
   {#if editing}
-    <form class="control-stack" onsubmit={savePartyPlay}>
-      <fieldset class="control-stack" disabled={busy}>
-        <legend>Party settings for {editing.name}</legend>
-        <label>Minimum players <input type="number" min="2" max="2147483647" step="1" required bind:value={minPlayers}></label>
-        <label>Maximum players without mods <input type="number" min={minPlayers ?? 2} max="2147483647" step="1" required bind:value={maxPlayers}></label>
-        <label><input type="checkbox" bind:checked={singleCopy}> One owner can host the whole group</label>
-        <label>Maximum players with a mod (optional)
-          <input type="number" min={(maxPlayers ?? 2) + 1} max="2147483647" step="1" bind:value={modMaxPlayers}>
-        </label>
-        {#if modMaxPlayers !== undefined}
-          <label>Who needs the mod?
-            <select required bind:value={modRequiredFor}>
-              <option value="">Choose who needs the mod</option>
-              <option value="host">Host only</option>
-              <option value="all">All players</option>
-            </select>
-          </label>
-        {/if}
-        <div class="actions">
-          <button type="submit">Save party settings</button>
-          {#if editing.partyPlay}
-            <button type="button" onclick={() => void updatePartyPlay(null)}>Clear settings</button>
-          {/if}
-          <button type="button" onclick={() => { editing = null }}>Cancel</button>
-        </div>
-      </fieldset>
-    </form>
+    <div id="party-settings">
+      {#key editing.id}
+        <PartyEditor game={editing} {busy} save={updatePartyPlay} cancel={() => { editing = null }} />
+      {/key}
+    </div>
   {/if}
   {#if more || page > 1}
     <div class="actions">

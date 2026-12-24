@@ -1,9 +1,9 @@
 # NerdHub Frontend
 
-This SvelteKit app provides the game catalog and detailed library records, the home
-dashboard, quotes, profiles, and the admin console. Browser sessions and permissions
-come from the ASP.NET API. Catalog and quote preferences and admin job IDs stay in
-browser storage across upgrades.
+NerdHub’s SvelteKit app serves the community game library, Game Night planner,
+wishlists and price alerts, quote archive, profiles, brackets and admin tools.
+ASP.NET provides sessions and permissions. Browser preferences stay local.
+Profiles, watch targets, bracket picks and update history live on the server.
 
 ## Local Development
 
@@ -18,6 +18,22 @@ Open `http://localhost:5173`. Vite proxies the API and `/signin-oidc` callback
 to the backend. Set `NERDHUB_API_ORIGIN` when the backend uses a different origin.
 Without OIDC, the API allows everyone to use Quotes and Admin. Profile and sign-in controls appear only with OIDC. For local sign-in, allow the frontend origin's `/signin-oidc` callback in your
 OIDC provider. The production image serves the frontend and API from one origin.
+
+## Finding the main workflows
+
+- **Games** shows the full library, including unpriced entries. Hide Unpriced is opt-in and a saved choice survives a return visit. Clear Filters brings back all titles. Selected facets keep their names and counts. A linked edition with a nonempty achievement list gets a jump link and panel. Owner progress loads when the section approaches the viewport.
+- **Game Night** uses the same party rules as Discord. Unverified multiplayer and cross-play are separate opt-ins. Save up to five games to the group shortlist, which persists until replaced. Preview it with `/shortlist` before explicitly choosing channel visibility.
+- **My Profile** stores a display name and optional handles or links for six platforms. Linked accounts from **Admin → Accounts** appear automatically when the session supplies a matching Steam or Discord ID. Editing profile handles leaves those mappings unchanged. Personal profiles and **Wishlists → Price Alerts** require an individual session. The inbox is opt-in.
+- **Quotes** lets members search, filter and link to individual quotes. Admins choose **Edit Quotes** to reveal Delete in Grid, Table and Kanban. **Done Editing**, Escape or leaving the archive hides the controls. A deletion still requires confirmation.
+- **Admin** opens Manage Games first. Deep links include `/admin?section=games&tool=party` for reports, `/admin?section=games&tool=history` for undo, `/admin?section=imports&tool=changes` for library reconciliation and `/admin?section=maintenance&tool=runs` for job recovery. Review tools fetch their own data when opened.
+
+## UI conventions
+
+`src/routes/catalog.css` defines shared text sizes for both themes. Use `--text-small` for secondary labels, `--text-body` for content and controls, `--text-subtitle` and `--text-section` for headings and `--text-title` for the page title. The default body is 1rem. Keep form controls readable and let user-supplied names wrap.
+
+Games has a 100rem maximum width and 48 cards per page. The grid and placeholders use one column below 600 CSS pixels, two from 600, four from 1024 and six from 1440. Portrait layouts from 1024 through 1100 keep two columns. The sidebar can collapse without changing the grid count. Reading widths and other card grids are independent.
+
+Use `src/lib/api.ts` for HTTP transport. Pass the route’s SvelteKit fetch function through catalog loads and keep caching in `src/lib/catalog.ts`. Publish catalog mutations with `catalogChanged()` so other tabs can invalidate grouped detail, facet and count data. Fetch a fresh revision after a conflict before retrying an edit.
 
 ## Verification and Release
 

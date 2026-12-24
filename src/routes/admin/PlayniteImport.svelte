@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { invalidateReads } from '#lib/catalog'
+  import { catalogChanged } from '#lib/catalog'
   import { gameService, type PlayniteImportResult, type UserMapping } from '#lib/game-service'
 
   let { mappings, onImported }: { mappings: UserMapping[]; onImported: () => void } = $props()
@@ -38,7 +38,7 @@
     } catch (failure) {
       error = failure instanceof Error ? failure.message : 'Could not import the library.'
     } finally {
-      invalidateReads('/api/catalog?', '/api/catalog/')
+      catalogChanged()
       importing = false
     }
   }
@@ -48,9 +48,9 @@
   <h2>Import Playnite Library</h2>
   <p class="muted">Export an English CSV with Name, Sources and Game Id. Include Platforms and Time Played to import those fields.</p>
   <form class="control-stack" onsubmit={upload}>
-    <label>Library owner
+    <label>Library Owner
       <select name="steamId" disabled={importing} onchange={resetReview} required>
-        <option value="">Choose a linked account</option>
+        <option value="">Choose a Linked Account</option>
         {#each accounts as account (account.steamId)}
           <option value={account.steamId}>{account.nickname || account.username} ({account.steamId})</option>
         {/each}
@@ -58,9 +58,9 @@
     </label>
     <label>Library CSV <input name="file" type="file" accept=".csv,text/csv" disabled={importing} onchange={resetReview} required></label>
     {#if result?.reviewCount}
-      <fieldset disabled={importing}>
-        <legend>Possible duplicates ({result.reviewCount})</legend>
-        <p class="muted">These rows were skipped. Check only games you want to keep as separate catalog entries.</p>
+      <fieldset disabled={importing} aria-label={`Possible Duplicates (${result.reviewCount})`}>
+        <legend>Possible Duplicates</legend>
+        <p class="muted">{result.reviewCount} {result.reviewCount === 1 ? 'row was' : 'rows were'} skipped for review. Check only games you want to keep as separate catalog entries.</p>
         {#if result.reviewCount > result.potentialDuplicates.length}
           <p class="muted">Showing the first {result.potentialDuplicates.length}. Export a smaller selection from Playnite to review the rest.</p>
         {/if}
@@ -89,10 +89,10 @@
         </ul>
       </fieldset>
       <button type="submit" disabled={importing || !keepSeparate.length}>
-        {importing ? 'Importing…' : 'Import checked games separately'}
+        {importing ? 'Importing…' : 'Import Checked Games Separately'}
       </button>
     {:else}
-      <button type="submit" disabled={importing || !accounts.length}>{importing ? 'Importing…' : 'Import library'}</button>
+      <button type="submit" disabled={importing || !accounts.length}>{importing ? 'Importing…' : 'Import Library'}</button>
     {/if}
   </form>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
@@ -107,7 +107,7 @@
           {#if result.blockedManualRows}<li>{result.blockedManualRows} blocked non-Steam games</li>{/if}
         </ul>
       {/if}
-      <a href="#merge-suggestions">Review likely duplicates</a>
+      <a href="/admin?section=games&tool=duplicates">Review Likely Duplicates</a>
     </div>
   {/if}
 </section>

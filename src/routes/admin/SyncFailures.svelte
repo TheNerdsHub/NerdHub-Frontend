@@ -5,7 +5,7 @@
   let { operationId, result, onAdded, kind = 'libraries' }: {
     operationId: string
     result: Record<string, unknown>
-    onAdded: () => void
+    onAdded?: () => void
     kind?: 'libraries' | 'prices' | 'metadata'
   } = $props()
   const storeLookup = $derived(kind !== 'libraries')
@@ -28,25 +28,13 @@
       const { added, alreadyListed } = await gameService.blacklistUpdateFailures(operationId, selected)
       notice = `Added ${added} to the blacklist. ${alreadyListed} already listed.`
       reviewing = false
-      onAdded()
+      onAdded?.()
     } catch (failure) {
       error = failure instanceof Error ? failure.message : 'Could not update the blacklist.'
     } finally { saving = false }
   }
 </script>
 
-{#if Array.isArray(result.inaccessibleLibraries) && result.inaccessibleLibraries.length}
-  <p>Inaccessible libraries: {result.inaccessibleLibraries.length}</p>
-{/if}
-{#if Array.isArray(result.skippedDueToBlacklist) && result.skippedDueToBlacklist.length}
-  <p>Skipped because of the blacklist: {result.skippedDueToBlacklist.length}</p>
-{/if}
-{#if kind === 'prices' && typeof result.storeBatchFailures === 'number' && result.storeBatchFailures > 0}
-  <p>Storefront discovery or US pricing failed for {result.storeBatchFailures} batches. Check the backend logs for details.</p>
-{/if}
-{#if kind === 'prices' && typeof result.failedBatchCount === 'number' && result.failedBatchCount > 0}
-  <p>Failed price batches: {result.failedBatchCount}. Retry later or reduce the batch size.</p>
-{/if}
 {#if otherFailures > 0}
   {#if !Array.isArray(failures)}
     <p>This older result has no store failure details. Run the update again to review failed lookups.</p>
@@ -58,14 +46,14 @@
   {#if notice}<p role="status">{notice}</p>{/if}
   {#if !reviewing}
     <button onclick={() => { selected = storeLookup ? [] : [...ids]; reviewing = true; error = ''; notice = '' }}>
-      {storeLookup ? 'Review Steam lookup failures' : 'Review failed App IDs'} ({ids.length})
+      {storeLookup ? 'Review Steam Lookup Failures' : 'Review Failed App IDs'} ({ids.length})
     </button>
   {:else}
     <p>Steam lookups can fail temporarily. Check the store links before selecting games. Future library syncs, game detail refreshes and price updates will skip blacklisted games.</p>
     <fieldset disabled={saving}>
       <legend>Failed App IDs</legend>
       <button type="button" onclick={() => selected = selected.length === ids.length ? [] : [...ids]}>
-        {selected.length === ids.length ? 'Deselect all' : 'Select all'}
+        {selected.length === ids.length ? 'Deselect All' : 'Select All'}
       </button>
       <div class="ids">
         {#each ids as id (id)}
@@ -75,7 +63,7 @@
     </fieldset>
     <div class="actions">
       <button class="primary" disabled={saving || !selected.length} onclick={save}>
-        {saving ? 'Saving…' : `Add ${selected.length} to blacklist`}
+        {saving ? 'Saving…' : `Add ${selected.length} to Blacklist`}
       </button>
       <button disabled={saving} onclick={() => reviewing = false}>Cancel</button>
     </div>

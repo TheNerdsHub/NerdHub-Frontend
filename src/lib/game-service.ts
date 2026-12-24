@@ -1,20 +1,79 @@
+import type { Run, JobProgress } from './jobs.ts'
 import { api, type PageResult } from './api.ts'
 
-export interface PartyPlay {
-  minPlayers: number
-  maxPlayers: number
+export interface PlayOptions {
   singleCopy: boolean
-  mod?: { maxPlayers: number; allPlayers: boolean }
+  connection?: 'online' | 'remote' | 'lan' | 'local' | null
+  stores?: string[] | null
+  editionIds?: string[] | null
+}
+
+export interface PartyPlay extends PlayOptions {
+  minPlayers?: number | null
+  maxPlayers?: number | null
+  solo?: boolean
+  mod?: Omit<PlayOptions, 'singleCopy'> & {
+    singleCopy?: boolean | null
+    minPlayers?: number | null
+    maxPlayers: number
+    allPlayers: boolean
+    name?: string | null
+    setupUrl?: string | null
+    version?: string | null
+  }
+}
+
+export interface GameOffer {
+  store: string
+  price?: GameDetails['priceOverview'] | null
+  status: string
+  country?: string | null
+  observedAt?: string | null
+  expiry?: string | null
+  url?: string | null
+  current: boolean
+}
+
+export interface MergePreview {
+  revision: number
+  titles: {
+    name: string
+    owners: number
+    minutes: number
+    editions: (GameEdition & { stores: string[]; totalPlaytimeMinutes: number })[]
+  }[]
+}
+
+export interface MergeHistory {
+  revision: number
+  items: {
+    revision: number
+    source: string
+    target: string
+    editions: number
+    actor: string
+    at: string
+    undoneAt?: string
+    undoneBy?: string
+    canUndo: boolean
+  }[]
 }
 
 export interface GameEdition {
   id: string
+  editRevision: number
+  partyPlay?: PartyPlay | null
   appid: number | null
   igdbId?: number
   itadId?: string
   name: string | null
   platformName: string | null
   librarySource: string | null
+}
+
+export function editionLabel(edition: GameEdition): string {
+  const source = edition.appid ? 'Steam ' + edition.appid : edition.librarySource || edition.platformName
+  return [edition.name || 'Untitled edition', source].filter(Boolean).join(' · ')
 }
 
 export interface GameMergeSuggestion {
@@ -83,8 +142,19 @@ export interface Storefront {
   url: string | null
 }
 
+export interface OwnerLink {
+  steamId: string
+  platform: string
+}
+
 export interface GameDetails {
+  matchedAppId?: number
+  bestOffer?: GameOffer
+  steamOffer?: GameOffer
+  editRevision: number
+  editableManualOwners?: { name: string; playtimeMinutes: number | null }[]
   priceStore?: string
+  priceExpiry?: string
   storefronts?: Storefront[]
   usPrices?: {
     stale: boolean
@@ -97,16 +167,18 @@ export interface GameDetails {
   igdbId?: number
   itadId?: string
   notes?: string
-  shortDescription?: string
-  headerImage?: string
+  shortDescription?: string | null
+  headerImage?: string | null
   platformName?: string
   librarySource?: string
   mergedAppIds?: number[]
   editionCount?: number
   editions?: GameEdition[]
   manualOwners?: { name: string; playtimeMinutes: number | null }[]
+  ownerLinks?: OwnerLink[]
+  ownerPlatforms?: Record<string, string[]>
   manualOwnerNames?: string[]
-  capsuleImage?: string
+  capsuleImage?: string | null
   priceOverview?: {
     currency: string
     initial: number
@@ -114,24 +186,24 @@ export interface GameDetails {
     discountPercent: number
     initialFormatted?: string
     finalFormatted?: string
-  }
-  priceObservation?: { status: string; country: string | null; checkedAt: string } | null
-  isFree?: boolean
-  platforms?: { windows: boolean; mac: boolean; linux: boolean }
-  genres?: { description: string }[]
-  developers?: string[]
-  publishers?: string[]
-  metacritic?: { score: number }
-  releaseDate?: { date: string; comingSoon: boolean }
-  categories?: { description: string }[]
+  } | null
+  priceObservation?: { status: string; country: string | null; checkedAt: string; observedAt?: string | null } | null
+  isFree?: boolean | null
+  platforms?: { windows: boolean; mac: boolean; linux: boolean } | null
+  genres?: { description: string }[] | null
+  developers?: string[] | null
+  publishers?: string[] | null
+  metacritic?: { score: number } | null
+  releaseDate?: { date: string; comingSoon: boolean } | null
+  categories?: { description: string }[] | null
   partyPlay?: PartyPlay | null
-  detailedDescription?: string
-  aboutTheGame?: string
-  controllerSupport?: string
-  pcRequirements?: { minimum?: string; recommended?: string }
-  macRequirements?: { minimum?: string; recommended?: string }
-  linuxRequirements?: { minimum?: string; recommended?: string }
-  ownedBy?: { steamId: string[] }
+  detailedDescription?: string | null
+  aboutTheGame?: string | null
+  controllerSupport?: string | null
+  pcRequirements?: { minimum?: string | null; recommended?: string | null } | null
+  macRequirements?: { minimum?: string | null; recommended?: string | null } | null
+  linuxRequirements?: { minimum?: string | null; recommended?: string | null } | null
+  ownedBy?: { steamId: string[] | null } | null
   playtimeByUser?: Record<string, {
     playtime_forever: number
     rtime_last_played: number
@@ -140,13 +212,18 @@ export interface GameDetails {
     playtime_linux_forever?: number
     playtime_deck_forever?: number
     playtime_disconnected?: number
-  }>
+  }> | null
   totalPlaytimeFormatted?: string
-  lastPlayedDateFormatted?: string
+  lastPlayedDateFormatted?: string | null
   lastModifiedTime?: string
 }
 
-export type GameDetailsEdit = Partial<Pick<GameDetails, 'name' | 'platformName' | 'shortDescription' | 'notes'>>
+export type CatalogCard = Pick<GameDetails,
+  'id' | 'editRevision' | 'appid' | 'matchedAppId' | 'priceExpiry' | 'mergedAppIds' | 'editionCount' | 'name' | 'shortDescription' |
+  'headerImage' | 'platformName' | 'librarySource' | 'manualOwnerNames' | 'priceStore' | 'priceOverview' |
+  'priceObservation' | 'isFree' | 'genres' | 'partyPlay' | 'ownedBy'>
+
+export type GameDetailsEdit = { removeNamedOwners?: string[] } & Partial<Pick<GameDetails, 'name' | 'platformName' | 'shortDescription' | 'notes' | 'ownerLinks'>>
 
 export interface UserMapping {
   steamId: string
@@ -202,12 +279,10 @@ export interface SteamAchievementProgress {
   unlocks: { id: string; unlockedAt: string | null }[]
 }
 
-export function gameHref(game: Pick<GameDetails, 'id' | 'appid'>) {
-  const key = game.appid || game.id
-  return key ? `/games/${key}` : null
-}
+export type Providers = { igdb: boolean; steamLibraries: boolean; itadPrices: boolean }
 
 export const gameService = {
+  providers: (signal?: AbortSignal) => api.get<Providers>('/api/Games/providers', signal),
   getWishlists: (steamId: string, signal?: AbortSignal) =>
     api.get<SteamWishlistPage>(`/api/steam/wishlists?${new URLSearchParams({ steamId })}`, signal),
 
@@ -229,8 +304,8 @@ export const gameService = {
   searchSteam: (title: string, signal?: AbortSignal) =>
     api.get<{ id: number; name: string }[]>(`/api/Games/metadata/steam?${new URLSearchParams({ title })}`, signal),
 
-  editDetails: (id: string, details: GameDetailsEdit) =>
-    api.postEmpty(`/api/Games/by-id/${encodeURIComponent(id)}/details`, details),
+  editDetails: (id: string, details: GameDetailsEdit, expectedRevision: number) =>
+    api.postEmpty(`/api/Games/by-id/${encodeURIComponent(id)}/details`, { ...details, expectedRevision }),
 
   importPlaynite: (form: FormData) =>
     api.post<PlayniteImportResult>('/api/Games/playnite', form),
@@ -295,7 +370,7 @@ export const gameService = {
     api.post<{ operationId: string }>('/api/update-jobs', { kind: 'metadata', appIds: appId ? [appId] : [] }),
 
   async searchCatalog(search: string, page: number) {
-    const result = await api.get<PageResult<GameDetails>>(`/api/catalog?${new URLSearchParams({
+    const result = await api.get<PageResult<CatalogCard>>(`/api/catalog?${new URLSearchParams({
       search, page: String(page), hideNoPrice: 'false', sort: 'name', descending: 'false', includeTotal: 'false',
     })}`)
     // Catalog search falls back to partial matches for missing IDs. Never offer those for deletion.
@@ -307,11 +382,18 @@ export const gameService = {
   },
   deleteGame: (id: number) => api.delete(`/api/Games/${id}`),
   deleteManualGame: (id: string) => api.delete(`/api/Games/by-id/${id}`),
-  renameGame: (id: string, name: string) =>
-    api.postEmpty(`/api/Games/by-id/${encodeURIComponent(id)}/title`, { name }),
-  mergeGames: (sourceId: string, targetId: string) => api.postEmpty('/api/Games/merge', { sourceId, targetId }),
-  setPartyPlay: (id: string, partyPlay: PartyPlay | null) =>
-    api.postEmpty(`/api/Games/by-id/${encodeURIComponent(id)}/party-play`, { partyPlay }),
+  renameGame: (id: string, name: string, expectedRevision: number) =>
+    api.postEmpty(`/api/Games/by-id/${encodeURIComponent(id)}/title`, { name, expectedRevision }),
+  getById: (id: string, signal?: AbortSignal) => api.get<GameDetails>(`/api/Games/by-id/${encodeURIComponent(id)}`, signal),
+  previewMerge: (pairs: { sourceId: string; targetId: string }[]) =>
+    api.post<MergePreview>('/api/Games/merge-preview', pairs),
+  mergeGames: (sourceId: string, targetId: string, expectedRevision: number) =>
+    api.postEmpty('/api/Games/merge', { sourceId, targetId, expectedRevision }),
+  mergeHistory: (signal?: AbortSignal) => api.get<MergeHistory>('/api/Games/merge-history', signal),
+  undoMerge: (revision: number, expectedRevision: number) =>
+    api.postEmpty('/api/Games/undo-merge', { revision, expectedRevision }),
+  setPartyPlay: (id: string, partyPlay: PartyPlay | null, expectedRevision: number, expectedRootId: string) =>
+    api.postEmpty(`/api/Games/by-id/${encodeURIComponent(id)}/party-play`, { partyPlay, expectedRevision, expectedRootId }),
 
   getBlacklist: (signal?: AbortSignal) => api.get<number[]>("/api/Games/blacklist", signal),
   addToBlacklist: (id: number) => api.post<{ added: number; alreadyListed: number }>('/api/Games/blacklist', id),
@@ -321,12 +403,9 @@ export const gameService = {
     api.post<{ added: number; alreadyListed: number }>(
       `/api/update-jobs/${encodeURIComponent(operationId)}/blacklist`, appIds),
 
+  listRuns: (signal?: AbortSignal) => api.get<Run[]>('/api/update-jobs?limit=100', signal),
+  cancelRun: (id: string) => api.postEmpty(`/api/update-jobs/${encodeURIComponent(id)}/cancel`),
+  retryRun: (id: string) => api.post<{ operationIds: string[] }>(`/api/update-jobs/${encodeURIComponent(id)}/retry`),
   getProgress: (operationId: string, signal?: AbortSignal) =>
-    api.get<{
-      progress: number
-      phase: string
-      message: string
-      retryAfterSeconds?: number
-      result?: Record<string, unknown> | null
-    }>(`/api/update-jobs/${operationId}`, signal),
+    api.get<JobProgress>(`/api/update-jobs/${encodeURIComponent(operationId)}`, signal),
 }

@@ -1,35 +1,31 @@
-import { getApiRoot, type GameDetails, type UserMapping } from '#lib/services'
+import type { CatalogCard, GameDetails, UserMapping } from '#lib/game-service'
+import { request, type PageResult } from '#lib/api'
+export { HttpError as ApiError } from '#lib/api'
 
-export type { GameDetails, UserMapping }
-
-export type CatalogResult = {
-  items: GameDetails[]
-  total: number | null
-  hasMore: boolean
-}
+export type { CatalogCard, GameDetails, UserMapping }
+export type CatalogResult = PageResult<CatalogCard>
 
 export type Facets = { genres: string[]; categories: string[]; owners: string[] }
 
 const staticCache = new Map<string, { expires: number; value: Promise<unknown> }>()
-const totals = new Map<string, number>()
+const lifetime = 60_000
+const totals = new Map<string, { value: number; expires: number }>()
+let generation = 0
+let revision: string | undefined
+let channel: BroadcastChannel | undefined
+const changeKey = 'nerdhub-catalog-change'
 let catalogLocation = '/games'
 
 export const emptyFacets: Facets = { genres: [], categories: [], owners: [] }
 
-export class ApiError extends Error {
-  constructor(readonly status: number) {
-    super(`NerdHub request returned ${status}`)
-  }
-}
-
-export function readJson<T>(fetcher: typeof fetch, path: string, ttl = 60_000): Promise<T> {
+export function readJson<T>(fetcher: typeof fetch, path: string, ttl = lifetime): Promise<T> {
   const now = Date.now()
   const existing = staticCache.get(path)
   if (existing && existing.expires > now) return existing.value as Promise<T>
 
-  const value = fetcher(`${getApiRoot()}${path}`).then(async response => {
-    if (!response.ok) throw new ApiError(response.status)
-    return await response.json() as T
+  const started = generation
+  const value = request<T>(path, undefined, fetcher, response => {
+    if (started === generation) revision ??= response.headers.get('X-Catalog-Revision') ?? undefined
   }).catch(error => {
     if (staticCache.get(path)?.value === value) staticCache.delete(path)
     throw error
@@ -43,16 +39,70 @@ export function readJson<T>(fetcher: typeof fetch, path: string, ttl = 60_000): 
   return value
 }
 
-export function invalidateReads(...prefixes: string[]) {
-  for (const key of staticCache.keys()) {
-    if (prefixes.some(prefix => key.startsWith(prefix))) staticCache.delete(key)
+function clearCatalog() {
+  generation++
+  revision = undefined
+  staticCache.clear()
+  totals.clear()
+}
+
+export function catalogChanged() {
+  clearCatalog()
+  if (channel) channel.postMessage(changeKey)
+  else {
+    try { window.localStorage.setItem(changeKey, String(Date.now())) }
+    catch { /* Focus and visible-page checks cover restricted storage. */ }
   }
-  if (prefixes.includes('/api/catalog?')) totals.clear()
+}
+
+// Cross-tab messages are hints only. Never relay a received invalidation.
+export function watchCatalog(refresh: () => void, visible: () => boolean) {
+  function changed() {
+    clearCatalog()
+    refresh()
+  }
+  function stored(event: StorageEvent) {
+    if (event.key === changeKey) changed()
+  }
+  try {
+    channel = new BroadcastChannel(changeKey)
+    channel.onmessage = changed
+  } catch { window.addEventListener('storage', stored) }
+
+  const controller = new AbortController()
+  let checking = false
+  async function check() {
+    if (!revision || checking || document.hidden || !visible()) return
+    const started = generation
+    checking = true
+    try {
+      const result = await request<{ revision: string }>('/api/catalog/revision', { signal: controller.signal })
+      if (!controller.signal.aborted && started === generation && result.revision !== revision) changed()
+    } catch { /* Keep the last good screen offline, then retry on the next interval. */ }
+    finally { checking = false }
+  }
+  const timer = setInterval(check, lifetime)
+  document.addEventListener('visibilitychange', check)
+  window.addEventListener('focus', check)
+  return () => {
+    clearInterval(timer)
+    controller.abort()
+    document.removeEventListener('visibilitychange', check)
+    window.removeEventListener('focus', check)
+    window.removeEventListener('storage', stored)
+    channel?.close()
+    channel = undefined
+  }
+}
+
+export function gameHref(game: Pick<GameDetails, 'id' | 'appid' | 'matchedAppId'>) {
+  const key = game.matchedAppId || game.appid || game.id
+  return key ? `/games/${key}` : null
 }
 
 export const sortOptions = [
   ['owners', 'Owners'], ['name', 'Name'], ['price', 'Price'], ['discount', 'Discount'],
-  ['lastModified', 'Last updated'], ['appid', 'App ID'],
+  ['lastModified', 'Last Updated'], ['appid', 'App ID'],
 ] as const
 
 type CatalogUrl = { pathname: string; search: string; searchParams: Pick<URLSearchParams, 'get' | 'getAll'> }
@@ -65,7 +115,7 @@ export function catalogCriteria(url: CatalogUrl) {
     search: p.get('q') ?? '',
     sort: sortOptions.find(([key]) => key === p.get('sort'))?.[0] ?? 'owners',
     descending: p.get('descending') !== 'false',
-    hideNoPrice: p.get('hideNoPrice') !== 'false',
+    hideNoPrice: p.get('hideNoPrice') === 'true',
     onlyOnSale: p.get('onlyOnSale') === 'true',
     multiOwner: p.get('multiOwner') === 'true',
     genres: p.getAll('genres').sort(),
@@ -84,23 +134,25 @@ export async function catalogPage(fetcher: typeof fetch, criteria: ReturnType<ty
   for (const [key, values] of [['genres', genres], ['categories', categories], ['owners', owners]] as const) {
     for (const value of values) p.append(key, value)
   }
+  const started = generation
   const result = await readJson<CatalogResult>(fetcher, `/api/catalog?${p}`)
   p.set('page', '1')
   p.set('includeTotal', 'true')
   const key = p.toString()
-  if (result.total !== null) {
+  if (result.total !== null && started === generation) {
     totals.delete(key)
-    totals.set(key, result.total)
+    totals.set(key, { value: result.total, expires: Date.now() + lifetime })
     if (totals.size > 100) {
       const oldest = totals.keys().next().value
       if (oldest) totals.delete(oldest)
     }
   }
-  return { ...result, total: result.total ?? totals.get(key) ?? null }
+  const known = totals.get(key)
+  return { ...result, total: result.total ?? (known && known.expires > Date.now() ? known.value : null) }
 }
 
 export function ownerLabels(fetcher: typeof fetch) {
-  return readJson<UserMapping[]>(fetcher, '/api/catalog/owners', 300_000)
+  return readJson<UserMapping[]>(fetcher, '/api/catalog/owners')
 }
 
 export function setCatalogLocation(url: CatalogUrl) {
@@ -111,14 +163,14 @@ export function getCatalogLocation() {
   return catalogLocation
 }
 
-export function priceText(game: GameDetails) {
+export function priceText(game: CatalogCard) {
   const status = game.priceObservation?.status
   const price = game.priceOverview
   if (status === 'free' || (!status && game.isFree)) return 'Free'
   if (status === 'unavailable' || status === 'failed' || !price) return 'Unavailable'
   const amount = price.finalFormatted || `${(price.final / 100).toFixed(2)} ${price.currency}`
   if (status === 'stale') return `${amount} · Last known`
-  if (!status) return `${amount} · Unverified`
+  if (!status || status === 'unverified') return `${amount} · Unverified`
   return amount
 }
 

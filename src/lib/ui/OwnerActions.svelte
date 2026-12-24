@@ -7,6 +7,16 @@
   } = $props()
   let open = $state(false)
   let trigger: HTMLButtonElement
+  let message = $state('')
+  let fallback = $state('')
+
+  async function copy(label: string, value: string) {
+    open = false
+    trigger.focus()
+    const copied = await copyToClipboard(value)
+    message = copied ? `${label} copied` : 'Select and copy the value below.'
+    fallback = copied ? '' : value
+  }
   const id = $props.id()
   const actions = $derived([
     ['Steam ID', steamId], ['Discord ID', user?.discordId],
@@ -39,10 +49,12 @@
       {/if}
       {#each actions as [label, value]}
         <button type="button" role="menuitem" onkeydown={close}
-          onclick={() => { open = false; trigger.focus(); if (value) void copyToClipboard(value) }}>Copy {label}</button>
+          onclick={() => { if (label && value) void copy(label, value) }}>Copy {label}</button>
       {/each}
       <a role="menuitem" href={`/games?owner=${encodeURIComponent(steamId)}`}
         data-sveltekit-preload-data="tap" onkeydown={close} onclick={() => { open = false }}>Open Games Search</a>
     </div>
   {/if}
+  {#if message}<small role="status">{message}</small>{/if}
+  {#if fallback}<input aria-label="Copy manually" readonly value={fallback} onfocus={event => event.currentTarget.select()}>{/if}
 </div>

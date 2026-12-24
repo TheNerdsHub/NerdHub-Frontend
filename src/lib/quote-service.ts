@@ -6,6 +6,7 @@ export interface Quote {
   quotedPersons: string[]
   submitter: string
   discordUserId?: string
+  guildId?: string
   channelId?: string
   channelName?: string
   messageId?: string

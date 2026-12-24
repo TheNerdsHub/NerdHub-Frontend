@@ -31,15 +31,15 @@
 <div class="facet" onfocusout={event => {
   if (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) open = false
 }}>
-  <button bind:this={trigger} type="button" aria-expanded={open} aria-controls={id} onkeydown={escape}
-    onclick={() => { open = !open }}>{selected.length ? `${selected.length} selected` : label}</button>
+  <button bind:this={trigger} type="button" aria-haspopup="menu" data-active={selected.length > 0} aria-expanded={open} aria-controls={id} onkeydown={escape}
+    onclick={() => { open = !open }}>{selected.length ? `${label.replace(/^All /, '')} (${selected.length})` : label}</button>
   {#if open}
     <div id={id} class="facet-options" aria-label={label} role="menu">
       {#each options as option (option.value)}
         <button type="button" role="menuitemcheckbox" aria-checked={selected.includes(option.value)}
           onclick={() => toggle(option.value)} onkeydown={escape}>{option.label}</button>
       {/each}
-      {#if selected.length}<button type="button" role="menuitem" onclick={() => change([])} onkeydown={escape}>Clear all</button>{/if}
+      {#if selected.length}<button type="button" role="menuitem" onclick={() => change([])} onkeydown={escape}>Clear All</button>{/if}
       {#if !options.length}<span class="muted">No filters available</span>{/if}
     </div>
   {/if}

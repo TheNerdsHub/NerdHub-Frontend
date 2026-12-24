@@ -1,7 +1,9 @@
 <script lang="ts">
+  import MergePreview from './MergePreview.svelte'
+  let preview: MergePreview
   import { SvelteSet } from 'svelte/reactivity'
-  import { invalidateReads } from '#lib/catalog'
-  import { gameHref, gameService, type GameEdition, type GameMergeSuggestion, type MergeSuggestionPage } from '#lib/game-service'
+  import { catalogChanged, gameHref } from '#lib/catalog'
+  import { gameService, type GameEdition, type GameMergeSuggestion, type MergeSuggestionPage } from '#lib/game-service'
 
   let { refresh, onMerged }: { refresh: number; onMerged: () => void } = $props()
   let requestedPage = $state(1)
@@ -11,7 +13,7 @@
   let result = $state<MergeSuggestionPage | null>(null)
   let keep = $state<Record<string, string>>({})
   const selected = new SvelteSet<string>()
-  const reasons = ['Matching title or merged name', 'Matching title with a platform suffix', 'Similar title across stores']
+  const reasons = ['Matching Title or Merged Name', 'Matching Title with a Platform Suffix', 'Similar Title Across Stores']
   let loading = $state(true)
   let saving = $state(false)
   let loadError = $state('')
@@ -51,7 +53,7 @@
   function label(game: GameEdition) {
     const detail = [game.platformName, game.librarySource, game.appid ? `Steam App ID ${game.appid}` : '']
       .filter(Boolean).join(' · ')
-    return detail ? `${game.name ?? 'Untitled game'} (${detail})` : game.name ?? 'Untitled game'
+    return detail ? `${game.name ?? 'Untitled Game'} (${detail})` : game.name ?? 'Untitled Game'
   }
 
   async function accept(items: GameMergeSuggestion[]) {
@@ -73,31 +75,31 @@
       }
       pairs.push(pending.splice(index, 1)[0])
     }
-    const prompt = pairs.length === 1
-      ? `Merge ${label(pairs[0].source)} into ${label(pairs[0].target)}?`
-      : `Merge ${pairs.length} selected matches using the chosen titles?`
-    if (!confirm(prompt)) return
-
     saving = true
     notice = actionError = ''
     const failures: string[] = []
     let merged = 0
     try {
+      const revision = await preview.review(pairs.map(({ source, target }) => ({ sourceId: source.id, targetId: target.id })))
+      if (revision == null) return
       for (const { source, target } of pairs) {
         try {
-          await gameService.mergeGames(source.id, target.id)
+          await gameService.mergeGames(source.id, target.id, revision + merged)
           merged++
         } catch (failure) {
           const message = failure instanceof Error ? failure.message : 'Could not merge.'
-          failures.push(`${source.name} and ${target.name}. ${message}`)
+          failures.push(`${source.name} and ${target.name}. ${message} Review the remaining selections before continuing.`)
+          break
         }
       }
       if (merged) {
         onMerged()
-        invalidateReads('/api/catalog?', '/api/catalog/', '/api/Games/')
+        catalogChanged()
         notice = `Merged ${merged} ${merged === 1 ? 'match' : 'matches'}.`
       }
       actionError = failures.join(' ')
+    } catch (failure) {
+      actionError = failure instanceof Error ? failure.message : 'Could not preview the selected merges.'
     } finally {
       saving = false
       reload++
@@ -120,10 +122,11 @@
   }
 </script>
 
+<MergePreview bind:this={preview} />
 <section class="panel merge-suggestions" id="merge-suggestions">
   <div class="section-heading">
     <h2>Likely Duplicate Games</h2>
-    <button type="button" disabled={busy} onclick={() => { reload++ }}>Scan catalog</button>
+    <button type="button" disabled={busy} onclick={() => { reload++ }}>Scan Catalog</button>
   </div>
   <p class="muted">Review matches from the current catalog, including earlier imports. Choose which title to keep before merging.</p>
   {#if loading}<p role="status">Scanning the catalog…</p>{/if}
@@ -138,8 +141,8 @@
         Showing {first === last ? first.toLocaleString() : `${first.toLocaleString()}–${last.toLocaleString()}`}
         of {result.total.toLocaleString()} {result.total === 1 ? 'suggestion' : 'suggestions'}
       </span>
-      <label>Per page
-        <select aria-label="Suggestions per page" bind:value={pageSize} disabled={busy}
+      <label>Per Page
+        <select aria-label="Suggestions per Page" bind:value={pageSize} disabled={busy}
           onchange={() => navigate(1)}>
           <option value={20}>20</option>
           <option value={50}>50</option>
@@ -149,14 +152,14 @@
       {#if result.items.some(item => item.reason < 2 && !selected.has(item.source.id))}
         <button type="button" disabled={busy}
           onclick={() => result?.items.filter(item => item.reason < 2).forEach(item => selected.add(item.source.id))}>
-          Select title matches
+          Select Title Matches
         </button>
       {/if}
       {#if selected.size}
-        <button type="button" disabled={busy} onclick={() => selected.clear()}>Clear selection</button>
+        <button type="button" disabled={busy} onclick={() => selected.clear()}>Clear Selection</button>
         <button type="button" disabled={busy}
           onclick={() => accept(result?.items.filter(item => selected.has(item.source.id)) ?? [])}>
-          Merge {selected.size} selected
+          Merge {selected.size} Selected
         </button>
       {/if}
     </div>
@@ -166,7 +169,7 @@
           <div>
             <label>
               <input type="checkbox" checked={selected.has(item.source.id)} disabled={busy}
-                aria-label={`Select match between ${label(item.source)} and ${label(item.target)}`}
+                aria-label={`Select Match Between ${label(item.source)} and ${label(item.target)}`}
                 onchange={event => event.currentTarget.checked ? selected.add(item.source.id) : selected.delete(item.source.id)}>
               {reasons[item.reason]}
             </label>
@@ -185,8 +188,8 @@
             </label>
             <button type="button" disabled={busy} aria-label={`Merge ${label(item.source)} and ${label(item.target)}`}
               onclick={() => accept([item])}>Merge</button>
-            <button type="button" disabled={busy} aria-label={`Keep ${label(item.source)} and ${label(item.target)} separate`}
-              onclick={() => dismiss(item)}>Keep separate</button>
+            <button type="button" disabled={busy} aria-label={`Keep ${label(item.source)} and ${label(item.target)} Separate`}
+              onclick={() => dismiss(item)}>Keep Separate</button>
           </div>
         </li>
       {/each}

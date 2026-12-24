@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { api } from '#lib/services'
+  import { api, HttpError, formatDateTime } from '#lib/services'
   import { useSession } from '#lib/session.svelte'
   import Access from '#lib/ui/Access.svelte'
   import Create from './Create.svelte'
@@ -7,15 +7,37 @@
 
   const session = useSession()
   const presets = [4, 8, 16, 64].map(size => ({
-    name: size === 64 ? 'College basketball' : `${size} entrants`, size, rounds: roundNames(size)
+    name: size === 64 ? 'College Basketball' : `${size} Entrants`, size, rounds: roundNames(size)
   }))
   let brackets = $state<Summary[]>([])
   let creating = $state<{ layout: Layout; template: boolean } | null>(null)
   let error = $state('')
   let loading = $state(true)
+  let deleting = $state('')
+  let deleteError = $state('')
   let refresh = $state(0)
   const masters = $derived(brackets.filter(b => !b.template))
-  const templates = $derived([...brackets.filter(b => b.template), ...presets])
+  const templates = $derived(brackets.filter(b => b.template))
+
+  async function remove(bracket: Summary) {
+    if (!session.canAdmin || deleting) return
+    const question = bracket.template
+      ? `Delete the template “${bracket.name}”? Existing brackets will stay intact.`
+      : `Delete “${bracket.name}” and all its results and player picks? This cannot be undone.`
+    if (!window.confirm(question)) return
+    deleting = bracket.id
+    deleteError = ''
+    try {
+      await api.delete('/api/brackets/' + encodeURIComponent(bracket.id))
+    } catch (failure) {
+      // Another administrator may already have removed this bracket.
+      if (!(failure instanceof HttpError && failure.status === 404)) {
+        deleteError = failure instanceof Error ? failure.message : 'Could not delete the bracket.'
+        return
+      }
+    } finally { deleting = '' }
+    brackets = brackets.filter(item => item.id !== bracket.id)
+  }
 
   $effect(() => {
     if (!session.canViewQuotes) return
@@ -34,12 +56,26 @@
   })
 </script>
 
+{#snippet deleteButton(bracket: Summary)}
+  <button type="button" class="danger" disabled={!!deleting}
+    aria-label={`Delete ${bracket.template ? 'Template' : 'Bracket'} ${bracket.name}`}
+    onclick={() => remove(bracket)}>{deleting === bracket.id ? 'Deleting…' : 'Delete'}</button>
+{/snippet}
+
+{#snippet useTemplate(layout: Layout)}
+  <button class="preset" onclick={() => { creating = { layout, template: false } }}>
+    <strong>{layout.name}</strong>
+    <span class="muted">{layout.size - 1} matches · {layout.rounds.length} rounds</span>
+    <span>Use Template →</span>
+  </button>
+{/snippet}
+
 <svelte:head><title>Brackets · NerdHub</title></svelte:head>
 <Access>
   <div class="section-heading">
     <h1>Brackets</h1>
     {#if session.canAdmin && !creating}
-      <button class="primary" onclick={() => { creating = { layout: presets[0], template: false } }}>New bracket</button>
+      <button class="primary" onclick={() => { creating = { layout: presets[0], template: false } }}>New Bracket</button>
     {/if}
   </div>
   {#if creating}
@@ -50,17 +86,22 @@
     <p class="error page-section" role="alert">{error}</p>
     <button onclick={() => { refresh++ }}>Retry</button>
   {:else}
+    {#if deleteError}<p class="error" role="alert">{deleteError}</p>{/if}
     <section class="page-section">
-      <h2>Master brackets</h2>
+      <h2>Master Brackets</h2>
       {#each masters as bracket (bracket.id)}
-        <a class="panel section-heading entry" href={'/brackets/' + bracket.id}>
-          <div>
-            <strong>{bracket.name}</strong>
-            <div class="muted">{bracket.size} entrants · {bracket.completed} of {bracket.size - 1} results</div>
-          </div>
-          {#if bracket.champion}<span>Winner · {bracket.champion}</span>
-          {:else}<progress aria-label="Matches completed" value={bracket.completed} max={bracket.size - 1}></progress>{/if}
-        </a>
+        <div class="panel actions entry">
+          <a class="section-heading" href={'/brackets/' + bracket.id}>
+            <div>
+              <strong>{bracket.name}</strong>
+              {#if bracket.pickDeadline}<div class="muted">Pick deadline · {formatDateTime(bracket.pickDeadline)}</div>{/if}
+              <div class="muted">{bracket.size} entrants · {bracket.completed} of {bracket.size - 1} results</div>
+            </div>
+            {#if bracket.champion}<span>Winner · {bracket.champion}</span>
+            {:else}<progress aria-label="Matches Completed" value={bracket.completed} max={bracket.size - 1}></progress>{/if}
+          </a>
+          {#if session.canAdmin}{@render deleteButton(bracket)}{/if}
+        </div>
       {:else}
         <p class="muted">No brackets yet. {session.canAdmin ? 'Start from a template or create a custom draw.' : 'Your organizer can create a bracket for everyone to pick from.'}</p>
       {/each}
@@ -68,16 +109,18 @@
     {#if session.canAdmin}
       <section class="page-section">
         <div class="section-heading">
-          <h2>Reusable templates</h2>
-          <button onclick={() => { creating = { layout: presets[0], template: true } }}>New template</button>
+          <h2>Reusable Templates</h2>
+          <button onclick={() => { creating = { layout: presets[0], template: true } }}>New Template</button>
         </div>
         <div class="grid">
-          {#each templates as layout}
-            <button class="panel preset" onclick={() => { creating = { layout, template: false } }}>
-              <strong>{layout.name}</strong>
-              <span class="muted">{layout.size - 1} matches · {layout.rounds.length} rounds</span>
-              <span>Use template →</span>
-            </button>
+          {#each templates as template (template.id)}
+            <div class="panel template">
+              {@render useTemplate(template)}
+              {@render deleteButton(template)}
+            </div>
+          {/each}
+          {#each presets as layout}
+            <div class="panel template">{@render useTemplate(layout)}</div>
           {/each}
         </div>
       </section>
@@ -86,12 +129,14 @@
 </Access>
 
 <style>
-  .entry { margin-block: .6rem; text-decoration: none; }
+  .entry { margin-block: .6rem; }
+  .entry a { flex: 1; min-width: 0; text-decoration: none; }
   .entry, .preset { overflow-wrap: anywhere; }
-  strong { display: block; font-size: 1.1rem; color: var(--ink); }
+  strong { display: block; font-size: var(--text-subtitle); color: var(--ink); }
   .entry span { color: var(--gold); }
   .grid { margin-top: 1rem; }
-  .preset { text-align: left; display: grid; gap: .45rem; align-content: start; color: var(--accent); }
-  .entry:hover, .preset:hover { border-color: var(--accent); }
+  .template { display: flex; flex-direction: column; align-items: start; gap: .75rem; }
+  .preset { width: 100%; flex: 1; background: none; border: none; padding: 0; text-align: left; display: grid; gap: .45rem; align-content: start; color: var(--accent); }
+  .entry:hover, .template:hover { border-color: var(--accent); }
   progress { max-width: 100%; }
 </style>
