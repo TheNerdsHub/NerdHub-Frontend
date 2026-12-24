@@ -89,7 +89,12 @@
       {#if current?.accounts}
         <section class="panel">
           <h2>Linked Accounts</h2>
-          <p>Steam · <a href={'https://steamcommunity.com/profiles/' + current.accounts.steamId} target="_blank" rel="noopener noreferrer">{current.accounts.username}</a></p>
+          {#each current.accounts.steamAccounts ?? [current.accounts] as account (account.steamId)}
+            <p>
+              {account.steamId === current.accounts.steamId ? 'Steam' : 'Steam Alt'} ·
+              <a href={'https://steamcommunity.com/profiles/' + account.steamId} target="_blank" rel="noopener noreferrer">{account.username}</a>
+            </p>
+          {/each}
           {#if current.accounts.discordId}
             <p>Discord · <a href={'https://discord.com/users/' + current.accounts.discordId} target="_blank" rel="noopener noreferrer">{current.accounts.discordId}</a></p>
           {/if}
@@ -164,13 +169,14 @@
 </Access>
 
 <style>
-  .profile { max-width: 56rem; margin-inline: auto; }
+  @media (width < 1920px) { .profile { max-width: 56rem; margin-inline: auto; } }
   .identity { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; margin-block: .8rem 1.5rem; }
   img, .initials { width: 4.5rem; height: 4.5rem; border-radius: 50%; object-fit: cover; }
   .initials { display: grid; place-items: center; background: var(--hover); color: var(--accent); font-size: var(--text-section); font-weight: 750; }
   .name { min-width: 0; flex: 1 1 10rem; }
   .name h2 { margin-block-end: .15rem; }
   .platforms { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr)); gap: 1rem; }
+  @media (min-width: 1920px) { .platforms { grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); } }
   .platforms :is(legend, h3) { color: var(--accent); }
   .platforms legend { padding-inline: .35rem; }
   form > label { display: grid; max-width: 26rem; gap: .4rem; margin-bottom: 1.25rem; }

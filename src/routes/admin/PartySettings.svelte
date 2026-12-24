@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { editionLabel, type GameDetails, type PartyPlay, type PlayOptions } from '#lib/game-service'
+  import { editionLabel, type GameDetails, type PartyNativeMode, type PartyPlay, type PlayOptions } from '#lib/game-service'
+  import { normalizePartyConnection, partyConnections } from '#lib/catalog'
 
   let { game, busy, save, cancel }: {
     game: GameDetails; busy: boolean; save: (profile: PartyPlay | null) => Promise<void>; cancel: () => void
@@ -20,18 +21,21 @@
   const native = $derived(type === 'Native' || type === 'Native and Mod')
   const modded = $derived(type === 'Mod Only' || type === 'Native and Mod')
   const freeVersion = () => ({ store: '', withAds: false, adFreePrice: '', systems: [] as string[] })
-  const options = (spec?: PartyPlay | PartyPlay['mod']) => ({
-    connection: spec?.connection ?? original?.connection ?? 'online',
-    singleCopy: spec?.singleCopy ?? original?.singleCopy ?? false,
-    stores: (spec?.stores ?? original?.stores ?? []).join(', '),
+  const options = (spec?: Partial<PlayOptions>, defaults?: PartyPlay | null) => ({
+    connection: normalizePartyConnection(spec?.connection ?? defaults?.connection ?? 'online'),
+    singleCopy: spec?.singleCopy ?? defaults?.singleCopy ?? false,
+    stores: (spec?.stores ?? defaults?.stores ?? []).join(', '),
     freeVersions: (spec?.freeVersions ?? []).map(item => ({
       store: item.store, withAds: item.withAds, adFreePrice: item.adFreePrice ?? '', systems: [...(item.systems ?? [])],
     })),
-    editionIds: (spec?.editionIds ?? original?.editionIds ?? [])
+    editionIds: (spec?.editionIds ?? defaults?.editionIds ?? [])
       .filter(id => game.editions?.some(item => item.id === id && id !== game.id)),
   })
   const base = $state(options(original ?? undefined))
-  const mod = $state(options(original?.mod))
+  const mod = $state(options(original?.mod ? { ...original.mod, singleCopy: original.mod.singleCopy ?? undefined } : undefined, original))
+  let additionalModes = $state((original?.additionalModes ?? []).map(mode => ({
+    minPlayers: mode.minPlayers, maxPlayers: mode.maxPlayers, options: options(mode),
+  })))
   function fields(value: typeof base): PlayOptions {
     return {
       ...value,
@@ -47,6 +51,11 @@
     if (type === 'Solo') return void save({ solo: true, singleCopy: false })
     void save({
       ...(native ? { minPlayers: nativeMin, maxPlayers: nativeMax, ...fields(base) } : { singleCopy: false }),
+      ...(native && additionalModes.length > 0 && {
+        additionalModes: additionalModes.map(mode => ({
+          ...fields(mode.options), connection: mode.options.connection, minPlayers: mode.minPlayers, maxPlayers: mode.maxPlayers,
+        })) satisfies PartyNativeMode[],
+      }),
       ...(modded && { mod: { minPlayers: modMin, maxPlayers: modMax, allPlayers,
         name: name.trim(), version: version.trim() || undefined, setupUrl: setupUrl.trim() || undefined, ...fields(mod) } }),
     })
@@ -56,8 +65,7 @@
 {#snippet rules(values: typeof base)}
   <label>Connection
     <select bind:value={values.connection}>
-      <option value="online">Online</option><option value="remote">Remote Play</option>
-      <option value="local">Local Only</option><option value="lan">LAN Only</option>
+      {#each partyConnections as [key, label]}<option value={key}>{label}</option>{/each}
     </select>
   </label>
   <label><input type="checkbox" bind:checked={values.singleCopy}> One Owner Can Host the Group</label>
@@ -139,6 +147,21 @@
         <label>Maximum Players<input required min={nativeMin} max="2147483647" type="number" bind:value={nativeMax}></label>
       </div>
       {@render rules(base)}
+      {#each additionalModes as mode, index (mode)}
+        <fieldset class="control-stack">
+          <legend>Additional Native Mode {index + 1}</legend>
+          <div class="range">
+            <label>Minimum Players<input required min="2" max="2147483647" type="number" bind:value={mode.minPlayers}></label>
+            <label>Maximum Players<input required min={mode.minPlayers} max="2147483647" type="number" bind:value={mode.maxPlayers}></label>
+          </div>
+          {@render rules(mode.options)}
+          <button type="button" onclick={() => additionalModes.splice(index, 1)}>Remove Native Mode</button>
+        </fieldset>
+      {/each}
+      <div><button type="button" disabled={additionalModes.length >= 12} onclick={() =>
+        additionalModes.push({ minPlayers: 2, maxPlayers: 4, options: options({ connection: 'local', singleCopy: true }) })}>
+        Add Native Mode
+      </button></div>
     {/if}
     {#if modded}
       <h3>With a Mod</h3>
@@ -154,7 +177,7 @@
       </label>
       {@render rules(mod)}
     {/if}
-    <p class="muted">Discord suggests confirmed online and remote play options. Solo, LAN and local games stay in the library.</p>
+    <p class="muted">Discord suggests confirmed Online and Remote Play modes.</p>
     <div class="actions">
       <button type="submit" class="primary">Save Party Settings</button>
       {#if original}<button type="button" onclick={() => save(null)}>Mark Unreviewed</button>{/if}

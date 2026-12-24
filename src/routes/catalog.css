@@ -60,7 +60,6 @@ button.primary:hover, .button.primary:hover { filter: brightness(1.08); }
 button:focus-visible, .card-link:focus-visible { outline-offset: -3px; }
 dialog { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: .9rem; }
 dialog::backdrop { background: #050a17b8; }
-.shell.wide { width: calc(100% - 2rem); }
 
 h1, h2, h3, p { margin-block: 0 0.65rem; }
 h1 { font-size: var(--text-title); }
@@ -68,7 +67,9 @@ a { color: var(--accent); }
 button, input, textarea, select { font-family: inherit; font-size: var(--text-body); }
 button, select, summary { cursor: pointer; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
-.shell { width: min(100% - 2rem, 76rem); margin-inline: auto; }
+.shell { width: calc(100% - 2rem); margin-inline: auto; }
+@media (width < 1920px) { .shell:not(.wide) { max-width: 76rem; } }
+@media (min-width: 1920px) { .shell { width: auto; margin-inline: 64px; } }
 .site-header { border-bottom: 1px solid var(--line); background: var(--nav); }
 .site-header nav { min-height: 3.6rem; display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
 .site-header a { text-decoration: none; color: inherit; }
@@ -133,6 +134,9 @@ main > .panel + .detail-panels, main > .panel + .panel { margin-top: 1.1rem; }
 @media (min-width: 48rem) {
   .detail-hero:has(> img), .detail-panels { grid-template-columns: repeat(2, minmax(0,1fr)); align-items: start; }
   .detail-panels > :only-child { grid-column: 1 / -1; }
+}
+@media (min-width: 1920px) {
+  .detail-hero:has(> img) { grid-template-columns: 460px minmax(0, 1fr); }
 }
 .site-bar { display: flex; min-height: 3.6rem; align-items: center; justify-content: space-between; gap: 1rem; }
 .site-header nav { justify-content: flex-end; flex-wrap: wrap; padding-block: .35rem; }

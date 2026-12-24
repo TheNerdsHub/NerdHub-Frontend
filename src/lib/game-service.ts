@@ -10,16 +10,23 @@ export interface PartyFreeVersion {
 
 export interface PlayOptions {
   singleCopy: boolean
-  connection?: 'online' | 'remote' | 'lan' | 'local' | null
+  connection?: 'online' | 'remote' | 'lan' | 'local' | 'wireless' | null
   stores?: string[] | null
   freeVersions?: PartyFreeVersion[] | null
   editionIds?: string[] | null
+}
+
+export interface PartyNativeMode extends PlayOptions {
+  minPlayers: number
+  maxPlayers: number
+  connection: NonNullable<PlayOptions['connection']>
 }
 
 export interface PartyPlay extends PlayOptions {
   minPlayers?: number | null
   maxPlayers?: number | null
   solo?: boolean
+  additionalModes?: PartyNativeMode[] | null
   mod?: Omit<PlayOptions, 'singleCopy'> & {
     singleCopy?: boolean | null
     minPlayers?: number | null
@@ -238,6 +245,8 @@ export interface UserMapping {
   username: string
   nickname?: string
   discordId?: string
+  primarySteamId?: string | null
+  canLinkAsAlt?: boolean
 }
 
 export interface PlayniteImportResult {
@@ -306,6 +315,9 @@ export const gameService = {
 
   addOrUpdateUserMapping: (mapping: UserMapping) =>
     api.post<{ message: string }>('/api/Games/add-or-update-user-mapping', mapping),
+
+  setPrimarySteamAccount: (steamId: string, primarySteamId: string | null) =>
+    api.putEmpty(`/api/Games/accounts/${encodeURIComponent(steamId)}/primary`, { primarySteamId }),
 
   createManualGame: (form: FormData) => api.post<GameDetails>('/api/Games/manual', form),
 

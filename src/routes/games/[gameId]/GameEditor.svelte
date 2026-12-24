@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from 'svelte'
+  import { onMount, untrack } from 'svelte'
   import { invalidate } from '$app/navigation'
   import { HttpError } from '#lib/api'
   import { catalogChanged } from '#lib/catalog'
@@ -11,19 +11,28 @@
   const fields = ['name', 'platformName', 'shortDescription', 'notes'] as const
   let saving = $state(false)
   let error = $state('')
+  let rawOwners = $state<UserMapping[]>()
+  let accountError = $state('')
   const revision = untrack(() => game.editRevision)
   const named = untrack(() => game.editableManualOwners ?? game.manualOwners ?? [])
   let removed = $state<string[]>([])
   let conflict = $state(false)
   let nextKey = 0
   let links = $state(untrack(() => (game.ownerLinks ?? []).map(link => ({ ...link, key: nextKey++ }))))
-  const accounts = $derived([...owners].sort((a, b) =>
+  const accounts = $derived([...(rawOwners ?? owners)].sort((a, b) =>
     (a.nickname || a.username).localeCompare(b.nickname || b.username)))
   const platforms = $derived([...new Set([
     'Steam', 'Epic Games Store', 'GOG', 'Xbox', 'PlayStation', 'Nintendo Switch', 'Microsoft Store',
     'itch.io', 'EA app', 'Ubisoft Connect', ...(game.storefronts ?? []).map(store => store.name),
     ...Object.values(game.ownerPlatforms ?? {}).flat(),
   ])])
+
+  async function loadAccounts() {
+    accountError = ''
+    try { rawOwners = await gameService.getUserMappings() }
+    catch { accountError = 'Could not load all Steam accounts.' }
+  }
+  onMount(() => { void loadAccounts() })
 
   async function save(event: SubmitEvent & { currentTarget: HTMLFormElement }) {
     event.preventDefault()
@@ -87,6 +96,11 @@
       <fieldset class="control-stack owner-links">
         <legend>Additional Owners</legend>
         <p class="muted">Add one row per account and platform. Imported copies stay linked.</p>
+        {#if accountError}
+          <p class="error" role="alert">{accountError} <button type="button" onclick={loadAccounts}>Retry</button></p>
+        {:else if !rawOwners}
+          <p class="muted" role="status">Loading Steam accounts…</p>
+        {/if}
         <datalist id="ownership-platforms">
           {#each platforms as platform}<option value={platform}></option>{/each}
         </datalist>
@@ -99,7 +113,9 @@
                   <option value={link.steamId}>{link.steamId}</option>
                 {/if}
                 {#each accounts as account (account.steamId)}
-                  <option value={account.steamId}>{account.nickname || account.username} (…{account.steamId.slice(-6)})</option>
+                  <option value={account.steamId}>
+                    {account.nickname || account.username} (…{account.steamId.slice(-6)}){account.primarySteamId ? ' · Alt' : ''}
+                  </option>
                 {/each}
               </select>
             </label>
@@ -119,7 +135,7 @@
         {#if accounts.length}
           <div><button type="button" disabled={links.length >= 100}
             onclick={() => links.push({ steamId: '', platform: '', key: nextKey++ })}>Add Owner</button></div>
-        {:else}
+        {:else if rawOwners}
           <p class="muted">No linked accounts are available. Check the accounts in Admin.</p>
         {/if}
       </fieldset>

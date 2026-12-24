@@ -2,7 +2,7 @@
   import { goto, afterNavigate, invalidateAll } from '$app/navigation'
   import { navigating, page } from '$app/state'
   import { onDestroy } from 'svelte'
-  import { catalogPage, setCatalogLocation, sortOptions } from '#lib/catalog'
+  import { catalogPage, partyConnectionLabel, partyConnections, partyModes, parsePartyPlayers, setCatalogLocation, sortOptions, type Facets, type UserMapping } from '#lib/catalog'
   import { catalogHref, saveCatalog, type CatalogCriteria } from '#lib/catalog-preferences'
   import { titleLabel } from '#lib/labels'
   import GameCard from '#lib/ui/GameCard.svelte'
@@ -15,15 +15,31 @@
   let { data }: PageProps = $props()
   let search = $state('')
   let pendingCriteria = $state<CatalogCriteria | null>(null)
+  let facets = $state.raw<Facets>()
+  let owners = $state.raw<UserMapping[]>()
   let timer: ReturnType<typeof setTimeout> | undefined
   const criteria = $derived(pendingCriteria ?? data.criteria)
+  const unverified = $derived(criteria.partyMode === 'unverified')
+  const emptyPartyRequirements = {
+    partyPlayers: null, partyConnection: '', partySingleCopy: false, partyCrossplay: false,
+  } as const
   const active = $derived([criteria.genres.length, criteria.owners.length, criteria.categories.length,
-    criteria.hideNoPrice, criteria.onlyOnSale, criteria.multiOwner].filter(Boolean).length)
+    criteria.hideNoPrice, criteria.onlyOnSale, criteria.multiOwner, criteria.partyPlayers, criteria.partyConnection,
+    criteria.partyMode, criteria.partySingleCopy, criteria.partyCrossplay].filter(Boolean).length)
   const toggles = [
     ['onlyOnSale', 'On Sale'], ['multiOwner', '2+ Owners'], ['hideNoPrice', 'Hiding Unpriced Steam Games'],
+    ['partySingleCopy', 'Single Copy'], ['partyCrossplay', 'Crossplay'],
   ] as const
   const total = $derived(data.result?.total)
   const pastEnd = $derived(!data.result?.items.length && data.criteria.page > 1)
+
+  // Keep open menus mounted while a filter change reloads the grid.
+  $effect(() => {
+    let current = true
+    void data.facets.then(values => { if (current) facets = values })
+    void data.owners.then(values => { if (current) owners = values })
+    return () => { current = false }
+  })
 
   afterNavigate(({ type, from }) => {
     if (type === 'enter' || type === 'popstate' || from?.route.id !== '/games') {
@@ -58,7 +74,10 @@
 
   function clearFilters() {
     search = ''
-    apply({ genres: [], categories: [], owners: [], onlyOnSale: false, multiOwner: false, hideNoPrice: false })
+    apply({
+      genres: [], categories: [], owners: [], onlyOnSale: false, multiOwner: false, hideNoPrice: false,
+      ...emptyPartyRequirements, partyMode: '',
+    })
   }
 </script>
 
@@ -85,18 +104,49 @@
   </button>
   <button aria-pressed={criteria.onlyOnSale} onclick={() => apply({ onlyOnSale: !criteria.onlyOnSale })}>On Sale</button>
   <button aria-pressed={criteria.multiOwner} onclick={() => apply({ multiOwner: !criteria.multiOwner })}>2+ Owners</button>
-  {#await data.facets then facets}
+  <fieldset class="control-stack">
+    <legend>Party Play</legend>
+    <label>Number of Players
+      <input type="number" min="2" max="2147483647" step="1" placeholder="Any" disabled={unverified} value={criteria.partyPlayers ?? ''}
+        onchange={event => {
+          const input = event.currentTarget
+          if (input.reportValidity()) apply({ partyPlayers: parsePartyPlayers(input.value) })
+        }}>
+    </label>
+    <label>Connection Type
+      <select value={criteria.partyConnection} disabled={unverified} onchange={event =>
+        apply({ partyConnection: event.currentTarget.value as CatalogCriteria['partyConnection'] })}>
+        <option value="">Any Connection</option>
+        {#each partyConnections as [key, label]}<option value={key}>{label}</option>{/each}
+      </select>
+    </label>
+    <label>Play Mode
+      <select value={criteria.partyMode} onchange={event => {
+        const partyMode = event.currentTarget.value as CatalogCriteria['partyMode']
+        apply(partyMode === 'unverified' ? { ...emptyPartyRequirements, partyMode } : { partyMode })
+      }}>
+        <option value="">Any Mode</option>
+        {#each partyModes as [key, label]}<option value={key}>{label}</option>{/each}
+      </select>
+    </label>
+    <label><input type="checkbox" checked={criteria.partySingleCopy} disabled={unverified}
+      onchange={event => apply({ partySingleCopy: event.currentTarget.checked })}> Single Copy</label>
+    <label><input type="checkbox" checked={criteria.partyCrossplay} disabled={unverified}
+      onchange={event => apply({ partyCrossplay: event.currentTarget.checked })}> Crossplay</label>
+    {#if unverified}<small>Shows games that still need a Party Play review.</small>{/if}
+  </fieldset>
+  {#if facets}
     <Facet label="All Tags" selected={criteria.genres} options={facets.genres.map(value => ({ value, label: titleLabel(value) }))}
       change={genres => apply({ genres })} />
-    {#await data.owners then owners}
+    {#if owners}
       <Facet label="All Owners" selected={criteria.owners} options={facets.owners.map(value => {
-        const user = owners.find(entry => entry.steamId === value)
+        const user = owners?.find(entry => entry.steamId === value)
         return { value, label: user?.nickname || user?.username || value }
       }).sort((a, b) => a.label.localeCompare(b.label))} change={selected => apply({ owners: selected })} />
-    {/await}
+    {/if}
     <Facet label="All Categories" selected={criteria.categories}
       options={facets.categories.map(value => ({ value, label: titleLabel(value) }))} change={categories => apply({ categories })} />
-  {/await}
+  {/if}
   <button onclick={clearFilters} disabled={!active && !search}>Clear Filters</button>
 {/snippet}
 
@@ -114,18 +164,31 @@
             onclick={() => apply({ [key]: false })}>{label} ×</button>
         {/if}
       {/each}
+      {#if criteria.partyPlayers}
+        <button onclick={() => apply({ partyPlayers: null })}>{criteria.partyPlayers} Players ×</button>
+      {/if}
+      {#if criteria.partyConnection}
+        <button onclick={() => apply({ partyConnection: '' })}>
+          {partyConnectionLabel(criteria.partyConnection)} ×
+        </button>
+      {/if}
+      {#if criteria.partyMode}
+        <button onclick={() => apply({ partyMode: '' })}>
+          {partyModes.find(([value]) => value === criteria.partyMode)?.[1]} ×
+        </button>
+      {/if}
       {#each ['genres', 'categories'] as name}
         {@const key = name as 'genres' | 'categories'}
         {#each criteria[key] as value}
           <button onclick={() => apply({ [key]: criteria[key].filter(item => item !== value) })}>{titleLabel(value)} ×</button>
         {/each}
       {/each}
-      {#await data.owners then owners}
+      {#if owners}
         {#each criteria.owners as value}
           {@const owner = owners.find(entry => entry.steamId === value)}
           <button onclick={() => apply({ owners: criteria.owners.filter(item => item !== value) })}>{owner?.nickname || owner?.username || value} ×</button>
         {/each}
-      {/await}
+      {/if}
     </div>
   {/if}
   {#if data.failed}

@@ -102,14 +102,36 @@ export function gameHref(game: Pick<GameDetails, 'id' | 'appid' | 'matchedAppId'
 
 export const sortOptions = [
   ['owners', 'Owners'], ['name', 'Name'], ['price', 'Price'], ['discount', 'Discount'],
-  ['lastModified', 'Last Updated'], ['appid', 'App ID'],
+  ['playtime', 'Total Playtime'], ['lastModified', 'Last Updated'], ['appid', 'App ID'],
 ] as const
+
+export const partyConnections = [
+  ['online', 'Online'], ['remote', 'Remote Play'], ['local', 'Same System / Split-Screen'],
+  ['lan', 'LAN'],
+] as const
+
+export function normalizePartyConnection<T extends string | null>(connection: T) {
+  return connection === 'wireless' ? 'lan' : connection
+}
+
+export function partyConnectionLabel(connection: string) {
+  return partyConnections.find(([value]) => value === normalizePartyConnection(connection))?.[1] ?? connection
+}
+
+export const partyModes = [['native', 'Native'], ['modded', 'Modded'], ['unverified', 'Unverified']] as const
+
+export function parsePartyPlayers(value: string | null) {
+  const players = Number(value)
+  return Number.isInteger(players) && players >= 2 && players <= 2147483647 ? players : null
+}
 
 type CatalogUrl = { pathname: string; search: string; searchParams: Pick<URLSearchParams, 'get' | 'getAll'> }
 
 export function catalogCriteria(url: CatalogUrl) {
   const p = url.searchParams
   const page = Number(p.get('page'))
+  const partyMode = partyModes.find(([key]) => key === p.get('partyMode'))?.[0] ?? ''
+  const unverified = partyMode === 'unverified'
   return {
     page: Number.isSafeInteger(page) ? Math.max(1, Math.min(page, 2147483647)) : 1,
     search: p.get('q') ?? '',
@@ -118,10 +140,23 @@ export function catalogCriteria(url: CatalogUrl) {
     hideNoPrice: p.get('hideNoPrice') !== 'false',
     onlyOnSale: p.get('onlyOnSale') === 'true',
     multiOwner: p.get('multiOwner') === 'true',
+    partyPlayers: unverified ? null : parsePartyPlayers(p.get('partyPlayers')),
+    partyConnection: unverified ? '' : partyConnections.find(([key]) => key === normalizePartyConnection(p.get('partyConnection')))?.[0] ?? '',
+    partyMode,
+    partySingleCopy: !unverified && p.get('partySingleCopy') === 'true',
+    partyCrossplay: !unverified && p.get('partyCrossplay') === 'true',
     genres: p.getAll('genres').sort(),
     categories: p.getAll('categories').sort(),
     owners: [...new Set([...p.getAll('owners'), ...p.getAll('owner')])].sort(),
   }
+}
+
+export function writePartyFilters(params: URLSearchParams, criteria: ReturnType<typeof catalogCriteria>) {
+  if (criteria.partyPlayers !== null) params.set('partyPlayers', String(criteria.partyPlayers))
+  if (criteria.partyConnection) params.set('partyConnection', criteria.partyConnection)
+  if (criteria.partyMode) params.set('partyMode', criteria.partyMode)
+  if (criteria.partySingleCopy) params.set('partySingleCopy', 'true')
+  if (criteria.partyCrossplay) params.set('partyCrossplay', 'true')
 }
 
 export async function catalogPage(fetcher: typeof fetch, criteria: ReturnType<typeof catalogCriteria>) {
@@ -134,6 +169,7 @@ export async function catalogPage(fetcher: typeof fetch, criteria: ReturnType<ty
   for (const [key, values] of [['genres', genres], ['categories', categories], ['owners', owners]] as const) {
     for (const value of values) p.append(key, value)
   }
+  writePartyFilters(p, criteria)
   const key = p.toString()
   const cached = totals.get(key)
   const known = cached && cached.expires > Date.now() ? cached : undefined

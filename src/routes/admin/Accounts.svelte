@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte'
+  import { onMount, tick } from 'svelte'
   import { SvelteSet } from 'svelte/reactivity'
   import { catalogChanged } from '#lib/catalog'
   import { libraryAppIds } from '#lib/jobs'
@@ -18,13 +18,20 @@
   let mappingFormElement: HTMLFormElement
   let mappings = $state<UserMapping[]>([])
   let selected = new SvelteSet<string>()
-  let sortBy = $state<keyof UserMapping>('nickname')
+  type SortColumn = typeof columns[number][0]
+  let sortBy = $state<SortColumn>('nickname')
   let descending = $state(false)
   let mappingsLoading = $state(true)
   let loadError = $state('')
   let submitting = $state(false)
   let notice = $state('')
   let submitError = $state('')
+  let linkDialog: HTMLDialogElement
+  let alt = $state<UserMapping>()
+  let primarySteamId = $state('')
+  let updatingLink = $state(false)
+  let linkError = $state('')
+  let linkNotice = $state('')
   let steamIds = $state('')
   let appIds = $state('')
   const sorted = $derived([...mappings].sort((a, b) => {
@@ -32,6 +39,8 @@
     const comparison = key(a).localeCompare(key(b))
     return descending ? -comparison : comparison
   }))
+  const primaries = $derived(sorted.filter(item => item.discordId?.trim() && !item.primarySteamId))
+  const names = $derived(new Map(mappings.map(item => [item.steamId, item.nickname || item.username])))
 
   async function reload() {
     mappingsLoading = true
@@ -48,7 +57,8 @@
     submitError = ''
     notice = ''
     try {
-      await gameService.addOrUpdateUserMapping(mappingForm)
+      const { steamId, username, nickname, discordId, primarySteamId } = mappingForm
+      await gameService.addOrUpdateUserMapping({ steamId, username, nickname, discordId: primarySteamId ? '' : discordId })
       mappingForm = empty()
       editing = false
       catalogChanged()
@@ -66,7 +76,7 @@
     if (mappings.every(item => selected.has(item.steamId))) selected.clear()
     else for (const item of mappings) selected.add(item.steamId)
   }
-  function sort(key: keyof UserMapping) {
+  function sort(key: SortColumn) {
     descending = sortBy === key ? !descending : false
     sortBy = key
   }
@@ -80,7 +90,64 @@
     mappingFormElement.scrollIntoView({ block: 'start' })
     mappingFormElement.querySelector('input')?.focus({ preventScroll: true })
   }
+  async function reviewLink(item: UserMapping) {
+    alt = item
+    primarySteamId = ''
+    linkError = linkNotice = ''
+    await tick()
+    if (linkDialog?.isConnected && !linkDialog.open) linkDialog.showModal()
+  }
+  async function updateLink(event: SubmitEvent) {
+    event.preventDefault()
+    if (!alt || updatingLink) return
+    const account = alt
+    const primary = account.primarySteamId ? null : primarySteamId
+    if (primary === '') return
+    updatingLink = true
+    linkError = ''
+    try {
+      await gameService.setPrimarySteamAccount(account.steamId, primary)
+      if (mappingForm.steamId === account.steamId) mappingForm.primarySteamId = primary
+      catalogChanged()
+      const name = account.nickname || account.username
+      linkNotice = primary ? `Linked ${name} as an alt of ${names.get(primary) ?? primary}.` : `Unlinked ${name}.`
+      linkDialog.close()
+      await reload()
+    } catch (error) {
+      linkError = error instanceof Error ? error.message : 'Could not update the alt account link.'
+    } finally { updatingLink = false }
+  }
 </script>
+
+<dialog bind:this={linkDialog} aria-labelledby="alt-account-heading"
+  oncancel={event => { if (updatingLink) event.preventDefault() }}>
+  {#if alt}
+    <h2 id="alt-account-heading">{alt.primarySteamId ? 'Unlink Steam Alt' : 'Link Steam Alt'}</h2>
+    <p><strong>{alt.nickname || alt.username}</strong> · Steam {alt.steamId}</p>
+    <form class="control-stack" onsubmit={updateLink}>
+      {#if alt.primarySteamId}
+        <p>This account will appear separately from {names.get(alt.primarySteamId) ?? alt.primarySteamId} in ownership and playtime.</p>
+      {:else}
+        <p>The primary account’s name will appear on games owned by either account. Playtime from both Steam accounts will be added together.</p>
+        <label>Primary Account
+          <select required bind:value={primarySteamId} disabled={updatingLink}>
+            <option value="">Choose a Primary Account</option>
+            {#each primaries as item (item.steamId)}
+              <option value={item.steamId}>{item.nickname || item.username} (…{item.steamId.slice(-6)})</option>
+            {/each}
+          </select>
+        </label>
+      {/if}
+      {#if linkError}<p class="error" role="alert">{linkError}</p>{/if}
+      <div class="actions">
+        <button type="button" disabled={updatingLink} onclick={() => linkDialog.close()}>Cancel</button>
+        <button type="submit" class="primary" disabled={updatingLink || (!alt.primarySteamId && !primarySteamId)}>
+          {alt.primarySteamId ? 'Unlink Alt' : 'Link as Alt'}
+        </button>
+      </div>
+    </form>
+  {/if}
+</dialog>
 
 <div class="accounts">
   <section class="panel users">
@@ -94,6 +161,7 @@
         </button>
       {/if}
     </div>
+    {#if linkNotice}<p role="status">{linkNotice}</p>{/if}
     {#if loadError}<p class="error" role="alert">{loadError}</p><button onclick={() => void reload()}>Reload Accounts</button>{/if}
     <div class="table-wrap responsive-table"><table>
       <thead><tr>
@@ -121,8 +189,18 @@
               <td>
                 <div class="actions">
                   <button type="button" aria-label={`Edit ${item.nickname || item.username}`} onclick={() => edit(item)}>Edit</button>
+                  {#if item.primarySteamId}
+                    <button type="button" aria-label={`Unlink ${item.nickname || item.username}`}
+                      onclick={() => reviewLink(item)}>Unlink Alt</button>
+                  {:else if (item.canLinkAsAlt ?? !item.discordId?.trim()) && primaries.length}
+                    <button type="button" aria-label={`Link ${item.nickname || item.username} as Alt`}
+                      onclick={() => reviewLink(item)}>Link as Alt</button>
+                  {/if}
                   <OwnerActions steamId={item.steamId} name={item.nickname || item.username} user={item} />
                 </div>
+                {#if item.primarySteamId}
+                  <small class="muted">Alt of {names.get(item.primarySteamId) ?? item.primarySteamId}</small>
+                {/if}
                 <details>
                   <summary>Account IDs</summary>
                   <small>Steam · {item.steamId}</small>
@@ -137,12 +215,18 @@
   </section>
   <section class="panel">
     <h2>{editing ? 'Edit Linked Account' : 'Add Linked Account'}</h2>
-    <p class="muted">Enter a Steam ID to add an account or update its details.</p>
+    {#if mappingForm.primarySteamId}
+      <p class="muted">Discord is linked through {names.get(mappingForm.primarySteamId) ?? mappingForm.primarySteamId}.</p>
+    {:else if !editing}
+      <p class="muted">For a Steam alt, leave the Discord ID blank and choose <strong>Link as Alt</strong> after saving.</p>
+    {/if}
     <form class="control-stack" bind:this={mappingFormElement} onsubmit={save}>
       <label>Steam ID <input required readonly={editing} bind:value={mappingForm.steamId}></label>
       <label>Username <input required bind:value={mappingForm.username}></label>
       <label>Nickname (Optional) <input bind:value={mappingForm.nickname}></label>
-      <label>Discord ID (Optional) <input bind:value={mappingForm.discordId}></label>
+      {#if !mappingForm.primarySteamId}
+        <label>Discord ID (Optional) <input bind:value={mappingForm.discordId}></label>
+      {/if}
       {#if editing}<button type="button" disabled={submitting} onclick={() => { mappingForm = empty(); editing = false; submitError = '' }}>Cancel</button>{/if}
       <button type="submit" class="primary" disabled={submitting}>{submitting ? 'Saving…' : 'Save Account'}</button>
     </form>
@@ -168,6 +252,7 @@
 
 </div>
 <style>
+  dialog { width: min(34rem, 94vw); overflow-wrap: anywhere; }
   .accounts { display: grid; gap: 1rem; align-items: start; }
   .users { grid-row: span 2; }
   .users > .section-heading { margin-bottom: .8rem; }

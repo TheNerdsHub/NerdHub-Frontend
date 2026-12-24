@@ -38,7 +38,9 @@ OIDC provider. The production image serves the frontend and API from one origin.
 
 Games and Quotes load 48 cards at a time. Scrolling near the end of either grid loads the next batch. **Load More** works manually and **Retry** keeps the existing cards in place. Back restores the grid depth and scroll position. Table and Kanban use page controls. The quote library groups the full matching set before paging, so a speaker's group stays together. A conversation can appear under several speakers while the library count includes it once.
 
-Both grids scale to the viewport with 1rem outer margins. The grids and placeholders use one column below 600 CSS pixels, two from 600, four from 1024 and six from 1440. Portrait layouts from 1024 through 1100 keep two columns. The sidebar can collapse without changing the grid count. Reading widths and other card grids are independent.
+At viewport widths of 1920 CSS pixels and above, the header and content on every page have 64px side margins and no maximum width. Below 1920px, Games and Quotes have 1rem side margins and other pages retain their narrower reading widths.
+
+The Games and Quotes grids and placeholders use one column below 600 CSS pixels, two from 600, four from 1024 and six from 1440. Portrait layouts from 1024 through 1100 keep two columns. The sidebar can collapse without changing the grid count. Other card grids are independent.
 
 Use title case for headings, filter choices and actions. Keep entered names and quote content as written. `titleLabel` formats descriptive metadata for display while preserving the exact value sent to filters.
 

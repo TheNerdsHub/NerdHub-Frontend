@@ -101,7 +101,7 @@ test('sign-out posts with a token and accepts an empty successful response', asy
 test('game and quote adapters preserve string IDs, update scopes, and repeated filters', async t => {
   const result = () => Response.json({ items: [], total: null, hasMore: false })
   const empty = () => new Response(null, { status: 204 })
-  const { requests, headers } = mockRequests(t, session('csrf'), ...Array(6).fill(result), ...Array.from({ length: 6 }, empty))
+  const { requests, headers } = mockRequests(t, session('csrf'), ...Array(6).fill(result), ...Array.from({ length: 8 }, empty))
   const { gameService } = await import('../src/lib/game-service.ts')
   const { quoteService } = await import('../src/lib/quote-service.ts')
   await gameService.startUpdate(' 76561198000000001 , , 76561198000000002 ', true, [42])
@@ -121,6 +121,9 @@ test('game and quote adapters preserve string IDs, update scopes, and repeated f
   await gameService.editDetails(id, { ownerLinks }, 2)
   await gameService.editDetails(id, { notes: 'Play with friends.' }, 3)
   await gameService.editDetails(id, { ownerLinks: [] }, 4)
+  const alt = '76561198000000002'
+  await gameService.setPrimarySteamAccount(alt, '76561198000000001')
+  await gameService.setPrimarySteamAccount(alt, null)
   assert.equal(new URL(requests()[7][0]).pathname, '/api/Games/42')
   assert.equal(requests()[7][1].method, 'DELETE')
   assert.deepEqual(requests().slice(1, 5).map(([, options]) => JSON.parse(options.body)), [
@@ -140,12 +143,18 @@ test('game and quote adapters preserve string IDs, update scopes, and repeated f
   }
   assert.deepEqual(JSON.parse(requests()[8][1].body), { partyPlay, expectedRevision: 0 })
   assert.deepEqual(JSON.parse(requests()[9][1].body), { partyPlay: null, expectedRevision: 1 })
-  assert.deepEqual(requests().slice(10).map(([url, options]) => {
+  assert.deepEqual(requests().slice(10, 13).map(([url, options]) => {
     assert.equal(new URL(url).pathname, `/api/Games/by-id/${id}/details`)
     assert.equal(options.method, 'POST')
     assert.equal(new Headers(options.headers).get('X-CSRF-TOKEN'), 'csrf')
     return JSON.parse(options.body)
   }), [{ ownerLinks, expectedRevision: 2 }, { notes: 'Play with friends.', expectedRevision: 3 }, { ownerLinks: [], expectedRevision: 4 }])
+  assert.deepEqual(requests().slice(13).map(([url, options]) => {
+    assert.equal(new URL(url).pathname, `/api/Games/accounts/${alt}/primary`)
+    assert.equal(options.method, 'PUT')
+    assert.equal(new Headers(options.headers).get('X-CSRF-TOKEN'), 'csrf')
+    return JSON.parse(options.body)
+  }), [{ primarySteamId: '76561198000000001' }, { primarySteamId: null }])
 })
 
 test('admin catalog searches include unpriced games and exclude partial ID matches', async t => {

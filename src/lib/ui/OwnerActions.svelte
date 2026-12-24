@@ -51,7 +51,7 @@
         <button type="button" role="menuitem" onkeydown={close}
           onclick={() => { if (label && value) void copy(label, value) }}>Copy {label}</button>
       {/each}
-      <a role="menuitem" href={`/games?owner=${encodeURIComponent(steamId)}`}
+      <a role="menuitem" href={`/games?owner=${encodeURIComponent(user?.primarySteamId || steamId)}`}
         data-sveltekit-preload-data="tap" onkeydown={close} onclick={() => { open = false }}>Open Games Search</a>
     </div>
   {/if}

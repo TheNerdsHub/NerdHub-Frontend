@@ -1,4 +1,4 @@
-import { catalogCriteria } from '#lib/catalog'
+import { catalogCriteria, writePartyFilters } from '#lib/catalog'
 import { getPreference, savePreference } from '#lib/preferences'
 
 export type CatalogCriteria = ReturnType<typeof catalogCriteria>
@@ -8,7 +8,7 @@ const preferenceKey = 'nerdhub-catalog'
 export function restoreCatalog(url: URL) {
   if (url.search) return catalogCriteria(url)
 
-  const prefs = getPreference<Omit<CatalogCriteria, 'page'>>(preferenceKey, {
+  const prefs = getPreference<Partial<Omit<CatalogCriteria, 'page'>>>(preferenceKey, {
     search: getPreference('gamesPage_q', ''),
     sort: getPreference('gamesPage_sortBy', 'owners'),
     descending: getPreference('gamesPage_sortDesc', true),
@@ -24,7 +24,7 @@ export function restoreCatalog(url: URL) {
     const field = key === 'search' ? 'q' : key
     if (Array.isArray(value)) {
       for (const item of value) if (typeof item === 'string') url.searchParams.append(field, item)
-    } else if (['string', 'boolean'].includes(typeof value)) url.searchParams.set(field, String(value))
+    } else if (['string', 'boolean', 'number'].includes(typeof value)) url.searchParams.set(field, String(value))
   }
   return catalogCriteria(url)
 }
@@ -43,6 +43,7 @@ export function catalogHref(criteria: CatalogCriteria) {
   if (!criteria.hideNoPrice) params.set('hideNoPrice', 'false')
   if (criteria.onlyOnSale) params.set('onlyOnSale', 'true')
   if (criteria.multiOwner) params.set('multiOwner', 'true')
+  writePartyFilters(params, criteria)
   for (const key of ['genres', 'categories', 'owners'] as const) {
     for (const value of [...criteria[key]].sort()) params.append(key, value)
   }

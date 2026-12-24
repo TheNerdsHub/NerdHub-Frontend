@@ -2,8 +2,8 @@
   import { invalidate } from '$app/navigation'
   import { api, gameService, type GameDetails } from '#lib/services'
   import { HttpError } from '#lib/api'
-  import { catalogChanged } from '#lib/catalog'
-  import { editionLabel, type PartyPlay, type PartyFreeVersion } from '#lib/game-service'
+  import { catalogChanged, partyConnectionLabel } from '#lib/catalog'
+  import { editionLabel, type PartyPlay, type PartyFreeVersion, type PlayOptions } from '#lib/game-service'
 
   let { game, member, admin, editing = $bindable(false) }: {
     game: GameDetails; member: boolean; admin: boolean; editing?: boolean
@@ -79,21 +79,28 @@
   {/if}
 {/snippet}
 
+{#snippet nativeMode(low: number, high: number, mode: PlayOptions)}
+  <p>Without Mods · {range(low, high)} players · {partyConnectionLabel(mode.connection ?? 'online')}
+    · {mode.singleCopy ? 'one copy' : 'each player needs a copy'}
+    {@render stores(mode.stores)}</p>
+  {@render freeVersions(mode.freeVersions)}
+{/snippet}
+
 {#snippet rules(party: PartyPlay | null | undefined)}
   {#if party?.solo}
     <p>Reviewed for solo play.</p>
   {:else if party}
     {#if party.minPlayers && party.maxPlayers}
-      <p>Without Mods · {range(party.minPlayers, party.maxPlayers)} players · {party.connection ?? 'online'}
-        · {party.singleCopy ? 'one host copy' : 'each player needs a copy'}
-        {@render stores(party.stores)}</p>
-      {@render freeVersions(party.freeVersions)}
+      {@render nativeMode(party.minPlayers, party.maxPlayers, party)}
     {/if}
+    {#each party.additionalModes ?? [] as mode}
+      {@render nativeMode(mode.minPlayers, mode.maxPlayers, mode)}
+    {/each}
     {#if party.mod}
       {@const mod = party.mod}
       <p><strong>{mod.name || 'Mod Required'}</strong> {mod.version ?? ''} ·
         {range(mod.minPlayers ?? (party.maxPlayers ?? 1) + 1, mod.maxPlayers)} players ·
-        {mod.connection ?? party.connection ?? 'online'} · {mod.allPlayers ? 'everyone installs' : 'host installs'}
+        {partyConnectionLabel(mod.connection ?? party.connection ?? 'online')} · {mod.allPlayers ? 'everyone installs' : 'host installs'}
         · {(mod.singleCopy ?? party.singleCopy) ? 'one host copy' : 'each player needs a copy'}
         {@render stores(mod.stores ?? party.stores)}
         {#if mod.setupUrl?.startsWith('https://')} · <a href={mod.setupUrl} target="_blank" rel="noreferrer">Setup Guide</a>{/if}

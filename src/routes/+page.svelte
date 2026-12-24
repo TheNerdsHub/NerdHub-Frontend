@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { PageProps } from './$types'
   import { useSession } from '#lib/session.svelte'
-  import { HttpError, quoteService } from '#lib/services'
+  import { formatDateTime, HttpError, quoteService } from '#lib/services'
   import QuoteText from '#lib/ui/QuoteText.svelte'
   import GameCard from '#lib/ui/GameCard.svelte'
   const session = useSession()
@@ -36,7 +36,10 @@
       {:then quote}
         {#if quote}
           <blockquote><QuoteText value={quote.quoteText} /></blockquote>
-          <p>— {quote.quotedPersons.join(', ')}</p><p class="muted">Submitted by {quote.submitter}</p>
+          <p>— {quote.quotedPersons.join(', ')}</p><p class="muted">Logged By: {quote.submitter}</p>
+          <p class="muted">
+            <time datetime={quote.timestamp}>{formatDateTime(quote.timestamp)}</time>{#if quote.channelName} · #{quote.channelName}{/if}
+          </p>
           {#if quote.id}<a class="meta" href={`/quotes?quote=${quote.id}`}>View Quote</a>{/if}
         {:else if quote === null}<p>No quotes have been added yet.</p>
         {:else}<p role="alert">Today’s quote could not be loaded.</p>{/if}

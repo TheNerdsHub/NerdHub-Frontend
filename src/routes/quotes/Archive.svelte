@@ -39,6 +39,7 @@
   let saving = $state(false)
   let selecting = $state<AbortController | null>(null)
   const selected = new SvelteSet<string>()
+  const collapsedPeople = new SvelteSet<string>()
   let counted = ''
   const canEdit = $derived(editing && session.canAdmin)
   const busy = $derived(!!deleting || saving || !!selecting)
@@ -51,6 +52,14 @@
   let preferredGroup = $state<GroupBy>('quotedPersons')
   const groupBy = $derived(filters.sort === 'quoteCount' ? 'quotedPersons' : preferredGroup)
   snapshot({ id: 'quote-group', capture: () => preferredGroup, restore: value => { preferredGroup = value } })
+  snapshot({
+    id: 'quote-collapsed-people',
+    capture: () => [...collapsedPeople],
+    restore: people => {
+      collapsedPeople.clear()
+      for (const person of people) collapsedPeople.add(person)
+    },
+  })
   let data = $state.raw<PageResult<Quote> | null>(null)
   let total = $state<number | null>(null)
   let groupedTotal = $state<number | null>(null)
@@ -60,15 +69,38 @@
   let notice = $state('')
   let confirmation = $state('')
   let revision = $state(0)
+  let facetRefresh = $state(0)
   let timer: ReturnType<typeof setTimeout> | undefined
 
   const activeTab = $derived(tabs.find(([value]) => value === page.url.searchParams.get('view'))?.[0] ?? 'cards')
   const currentPage = $derived(Math.max(1, Math.min(2147483647, Number.parseInt(page.url.searchParams.get('page') ?? '1', 10) || 1)))
   const query = $derived(quoteRequest(filters, currentPage, single ? undefined : groupBy))
   const countKey = $derived(JSON.stringify([filters, single, groupBy, revision]))
-  const facets = $derived.by(() => {
+  let facets = $state.raw<Awaited<ReturnType<typeof quoteService.getFilters>> | null>()
+  let previousPeople: Set<string> | undefined
+  $effect(() => {
     void revision
-    return quoteService.getFilters(archived).catch(() => null)
+    void facetRefresh
+    let current = true
+    void quoteService.getFilters(archived).then(values => {
+      if (!current) return
+      facets = values
+      if (archived) return
+      const people = new Set(values.persons.map(person => person.toLowerCase()))
+      // Remove an active filter once its last quote disappears. Preserve direct
+      // links using historical aliases, which the server can still resolve.
+      const persons = filters.persons.filter(person => {
+        const name = person.toLowerCase()
+        return people.has(name) || !previousPeople?.has(name)
+      })
+      previousPeople = people
+      if (persons.length !== filters.persons.length) {
+        filters = { ...filters, persons }
+        savePreference(filtersKey, filters)
+        navigate(params => params.delete('page'))
+      }
+    }).catch(() => { if (current) facets = null })
+    return () => { current = false }
   })
   afterNavigate(({ type }) => {
     if (type === 'popstate' || page.url.searchParams.has('quote')) {
@@ -221,7 +253,7 @@
   }
 </script>
 
-<svelte:window onkeydown={event => {
+<svelte:window onfocus={() => { facetRefresh++ }} onkeydown={event => {
   if (event.key === 'Escape' && !event.defaultPrevented && !document.querySelector('dialog[open]')) stopEditing()
 }} />
 
@@ -263,16 +295,14 @@
     {#each sorts as [value, label]}<button type="button" aria-pressed={filters.sort === value}
       onclick={() => sort(value)}>{label}{#if filters.sort === value}<span aria-hidden="true">&nbsp;{filters.descending ? '↓' : '↑'}</span>{/if}</button>{/each}
   </div>
-  {#await facets then values}
-    {#if values}
+  {#if facets}
     {#each quoteFacets as [field, label]}
-      <Facet {label} selected={filters[field]} options={values[field].map(value => ({ value, label: value }))}
+      <Facet {label} selected={filters[field]} options={facets[field].map(value => ({ value, label: value }))}
         change={selected => update({ [field]: selected })} />
     {/each}
-    {:else}
-      <p role="alert">Filters couldn’t load. <button onclick={() => { revision++ }}>Retry</button></p>
-    {/if}
-  {/await}
+  {:else if facets === null}
+    <p role="alert">Filters couldn’t load. <button onclick={() => { facetRefresh++ }}>Retry</button></p>
+  {/if}
   <div class="date-range">
     <label>From Date<input type="date" min="2020-01-01" value={filters.from} onchange={event => update({ from: event.currentTarget.value })}></label>
     <label>Through Date<input type="date" min="2020-01-01" value={filters.through} onchange={event => update({ through: event.currentTarget.value })}></label>
@@ -307,39 +337,58 @@
 {#snippet results(items: Quote[])}
   {#each groupQuotes(items, groupBy, !!single) as [label, quotes] (label)}
     {@const count = quotes[0].group?.total ?? quotes.length}
+    {@const canCollapse = groupBy === 'quotedPersons' && !single}
+    {@const collapsed = canCollapse && collapsedPeople.has(label)}
+    {@const groupId = uid + '-group-' + encodeURIComponent(label)}
     <section class="quote-group">
       <div class="section-heading">
-        <div class="actions"><h2>{label}</h2><span class="muted">{count} {count === 1 ? 'Quote' : 'Quotes'}</span></div>
+        <div class="actions">
+          <h2>
+            {#if canCollapse}
+              <button class="quote-group-toggle" type="button" aria-expanded={!collapsed} aria-controls={groupId}
+                onclick={() => collapsed ? collapsedPeople.delete(label) : collapsedPeople.add(label)}>
+                <span aria-hidden="true">{collapsed ? '▸' : '▾'}</span> {label}
+              </button>
+            {:else}
+              {label}
+            {/if}
+          </h2>
+          <span class="muted">{count} {count === 1 ? 'Quote' : 'Quotes'}</span>
+        </div>
         {#if canEdit && groupBy === 'quotedPersons' && quotes.some(quote => quote.quotedPersons.includes(label))}
           <button disabled={busy} onclick={() => selectPerson(label)}>
             Select All By {label}
           </button>
         {/if}
       </div>
-      {#if activeTab === 'table'}
-        <div class="table-wrap panel responsive-table"><table>
-          <thead><tr><th>Quote</th><th>Quotee</th><th>Channel</th><th>Submitter</th><th>Timestamp</th>{#if canEdit}<th>Actions</th>{/if}</tr></thead>
-          <tbody>{#each quotes as quote (quote.id)}
-            <tr class:chosen={quote.id && selected.has(quote.id)}><td data-label="Quote"><QuoteText value={quote.quoteText} />{@render links(quote)}</td>
-              <td data-label="Quotee">{quote.quotedPersons.join(', ')}</td>
-              <td data-label="Channel">{quote.channelName || '—'}</td><td data-label="Submitter">{quote.submitter}</td>
-              <td data-label="Timestamp">{formatDateTime(quote.timestamp)}</td>
-              {#if canEdit}<td data-label="Actions">{@render quoteActions(quote)}</td>{/if}</tr>
-          {/each}</tbody>
-        </table></div>
-      {:else}
-        <div class={activeTab === 'kanban' ? 'kanban-cards' : 'quote-grid'}>
-          {#each quotes as quote (quote.id)}
-            <article class="panel" class:chosen={quote.id && selected.has(quote.id)}>
-              <blockquote><QuoteText value={quote.quoteText} /></blockquote>
-              <p>{quote.quotedPersons.join(', ') || 'Unknown'}</p>
-              <p class="muted">Logged By: {quote.submitter}{quote.channelName ? ` · #${quote.channelName}` : ''}</p>
-              <p class="muted">{formatDateTime(quote.timestamp)}</p>
-              <footer class="section-heading">{@render links(quote)}{@render quoteActions(quote)}</footer>
-            </article>
-          {/each}
-        </div>
-      {/if}
+      <div id={groupId} hidden={collapsed}>
+        {#if !collapsed}
+          {#if activeTab === 'table'}
+            <div class="table-wrap panel responsive-table"><table>
+              <thead><tr><th>Quote</th><th>Quotee</th><th>Channel</th><th>Submitter</th><th>Timestamp</th>{#if canEdit}<th>Actions</th>{/if}</tr></thead>
+              <tbody>{#each quotes as quote (quote.id)}
+                <tr class:chosen={quote.id && selected.has(quote.id)}><td data-label="Quote"><QuoteText value={quote.quoteText} />{@render links(quote)}</td>
+                  <td data-label="Quotee">{quote.quotedPersons.join(', ')}</td>
+                  <td data-label="Channel">{quote.channelName || '—'}</td><td data-label="Submitter">{quote.submitter}</td>
+                  <td data-label="Timestamp">{formatDateTime(quote.timestamp)}</td>
+                  {#if canEdit}<td data-label="Actions">{@render quoteActions(quote)}</td>{/if}</tr>
+              {/each}</tbody>
+            </table></div>
+          {:else}
+            <div class={activeTab === 'kanban' ? 'kanban-cards' : 'quote-grid'}>
+              {#each quotes as quote (quote.id)}
+                <article class="panel" class:chosen={quote.id && selected.has(quote.id)}>
+                  <blockquote><QuoteText value={quote.quoteText} /></blockquote>
+                  <p>{quote.quotedPersons.join(', ') || 'Unknown'}</p>
+                  <p class="muted">Logged By: {quote.submitter}{quote.channelName ? ` · #${quote.channelName}` : ''}</p>
+                  <p class="muted">{formatDateTime(quote.timestamp)}</p>
+                  <footer class="section-heading">{@render links(quote)}{@render quoteActions(quote)}</footer>
+                </article>
+              {/each}
+            </div>
+          {/if}
+        {/if}
+      </div>
     </section>
   {/each}
 {/snippet}
@@ -363,18 +412,16 @@
   {#if canEdit}
     <div class="quote-toolbar panel" role="group" aria-label="Edit selected quotes">
       <div class="actions picker">
-        {#await facets then values}
-          {#if values}
+        {#if facets}
             <select aria-label="Select All Quotes by Person" disabled={busy} onchange={event => {
               const name = event.currentTarget.value
               event.currentTarget.value = ''
               void selectPerson(name)
             }}>
               <option value="">Select by Person...</option>
-              {#each values.persons as name}<option value={name}>{name}</option>{/each}
+              {#each facets.persons as name}<option value={name}>{name}</option>{/each}
             </select>
-          {/if}
-        {/await}
+        {/if}
         <MergeSpeakers disabled={busy} onChange={merged} />
       </div>
       {#if active || search || single}<small>Selecting by person includes quotes outside these filters.</small>{/if}
@@ -421,6 +468,15 @@
 </Library>
 
 <style>
+  .quote-group-toggle {
+    background: none;
+    border: 0;
+    padding: .25rem .35rem;
+    font: inherit;
+    overflow-wrap: anywhere;
+    text-align: start;
+  }
+  .quote-group-toggle span { color: var(--accent); }
   .quote-toolbar {
     position: sticky; top: .5rem; z-index: 2;
     display: flex; align-items: center; justify-content: space-between;

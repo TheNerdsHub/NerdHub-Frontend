@@ -93,8 +93,8 @@
     {#if failed}
       <span role="alert" class="error">Couldn’t load more {label}.</span>
       <button type="button" onclick={append}>Retry</button>
-    {:else if hasMore}
-      <button type="button" onclick={append} disabled={loading}>Load More</button>
+    {:else if hasMore && !loading}
+      <button type="button" onclick={append}>Load More</button>
     {/if}
   </div>
 {/if}

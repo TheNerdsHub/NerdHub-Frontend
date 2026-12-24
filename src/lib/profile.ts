@@ -5,11 +5,12 @@ export const platforms = {
 } as const
 
 type Platform = keyof typeof platforms
+type SteamAccount = { steamId: string; username: string }
 export const platformKeys = Object.keys(platforms) as Platform[]
 export type Profile = {
   displayName: string
   revision: number
-  accounts?: { steamId: string; username: string; discordId?: string | null }
+  accounts?: SteamAccount & { discordId?: string | null; steamAccounts?: SteamAccount[] | null }
   platforms: Partial<Record<Platform, { username?: string | null; url?: string | null }>>
 }
 
