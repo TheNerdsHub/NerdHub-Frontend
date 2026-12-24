@@ -47,10 +47,10 @@
   notice = ''
   dialog.showModal()
   void reload()
-}}>Merge speakers</button>
+}}>Merge Speakers</button>
 <dialog bind:this={dialog} aria-labelledby={heading} oncancel={event => { if (busy) event.preventDefault() }}>
   <div class="section-heading">
-    <h2 id={heading}>Merge speakers</h2>
+    <h2 id={heading}>Merge Speakers</h2>
     <button type="button" disabled={busy} onclick={() => dialog.close()}>Close</button>
   </div>
   <p>Use one name for the same person across all channels, including archived and future quotes. The original messages stay intact.</p>
@@ -58,17 +58,17 @@
   {#if notice}<p role="status">{notice}</p>{/if}
   {#if list}
     <div class="names">
-      <label>Alias to merge
+      <label>Alias to Merge
         <select bind:value={source} disabled={busy}>
-          <option value="">Choose a speaker</option>
+          <option value="">Choose a Speaker</option>
           {#each list.speakers as entry}
             <option value={entry.name} disabled={entry.name === target}>{entry.name} ({entry.count})</option>
           {/each}
         </select>
       </label>
-      <label>Name to keep
+      <label>Name to Keep
         <select bind:value={target} disabled={busy}>
-          <option value="">Choose a speaker</option>
+          <option value="">Choose a Speaker</option>
           {#each list.speakers as entry}
             <option value={entry.name} disabled={entry.name === source}>{entry.name} ({entry.count})</option>
           {/each}
@@ -76,19 +76,19 @@
       </label>
     </div>
     <button class="primary" type="button" disabled={busy || !source || !target || source === target}
-      onclick={() => change(source, target)}>Merge names</button>
+      onclick={() => change(source, target)}>Merge Names</button>
     {#if list.rules.length}
-      <h3>Previous merges</h3>
+      <h3>Previous Merges</h3>
       {#each list.rules as rule (rule.source)}
         <div class="section-heading rule">
           <span>{rule.source} → {rule.target}</span>
-          <button type="button" aria-label={'Undo merge for ' + rule.source} disabled={busy}
+          <button type="button" aria-label={'Undo Merge for ' + rule.source} disabled={busy}
             onclick={() => change(rule.source, null)}>Undo</button>
         </div>
       {/each}
     {/if}
   {:else if busy}
-    <p role="status">Loading speakers…</p>
+    <p role="status">Loading Speakers…</p>
   {/if}
 </dialog>
 

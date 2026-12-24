@@ -1,7 +1,7 @@
 import type { Quote } from '#lib/services'
 
 export type GroupBy = 'quotedPersons' | 'submitter' | 'channel'
-export type SortBy = 'timestamp' | 'submitter' | 'quotedPersons'
+export type SortBy = 'timestamp' | 'submitter' | 'quotedPersons' | 'quoteCount'
 export type QuoteFilters = {
   sort: SortBy; descending: boolean; search: string; persons: string[]; submitters: string[];
   channels: string[]; from: string; through: string;
@@ -61,7 +61,7 @@ export function readQuoteFilters(params: Pick<URLSearchParams, 'size' | 'get' | 
   const list = (key: string) => [...new Set(params.getAll(key).filter(Boolean))]
   const date = (key: string) => /^\d{4}-\d\d-\d\d$/.test(params.get(key) ?? '') ? params.get(key)! : ''
   return {
-    sort: sort === 'submitter' || sort === 'quotedPersons' ? sort : 'timestamp',
+    sort: sort === 'submitter' || sort === 'quotedPersons' || sort === 'quoteCount' ? sort : 'timestamp',
     descending: params.get('descending') !== 'false',
     search: params.get('q') ?? '', persons: list('persons'), submitters: list('submitters'),
     channels: list('channels'), from: date('from'), through: date('through'),

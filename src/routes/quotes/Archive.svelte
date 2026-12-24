@@ -18,7 +18,7 @@
   const session = useSession()
   const tabs = [['cards', 'Grid'], ['table', 'Table'], ['kanban', 'Kanban']] as const
   const groups = [['quotedPersons', 'Person'], ['submitter', 'Submitter'], ['channel', 'Channel']] as const
-  const sorts = [['timestamp', 'Time'], ['submitter', 'Submitter'], ['quotedPersons', 'Person']] as const
+  const sorts = [['timestamp', 'Time'], ['submitter', 'Submitter'], ['quotedPersons', 'Person'], ['quoteCount', 'Number of Quotes']] as const
   const filtersKey = 'nerdhub-quotes'
   const uid = $props.id()
   const savedFilters = getPreference<QuoteFilters>(filtersKey, {
@@ -48,8 +48,9 @@
   const single = $derived(page.url.searchParams.get('quote') ?? '')
   const active = $derived([filters.persons.length, filters.submitters.length, filters.channels.length,
     filters.from || filters.through].filter(Boolean).length)
-  let groupBy = $state<GroupBy>('quotedPersons')
-  snapshot({ id: 'quote-group', capture: () => groupBy, restore: value => { groupBy = value } })
+  let preferredGroup = $state<GroupBy>('quotedPersons')
+  const groupBy = $derived(filters.sort === 'quoteCount' ? 'quotedPersons' : preferredGroup)
+  snapshot({ id: 'quote-group', capture: () => preferredGroup, restore: value => { preferredGroup = value } })
   let data = $state.raw<PageResult<Quote> | null>(null)
   let total = $state<number | null>(null)
   let groupedTotal = $state<number | null>(null)
@@ -137,8 +138,9 @@
   }
   function group(value: GroupBy) {
     if (groupBy === value) return
-    groupBy = value
-    if (currentPage > 1) setPage(1, true)
+    preferredGroup = value
+    if (filters.sort === 'quoteCount') update({ sort: 'timestamp', descending: true })
+    else if (currentPage > 1) setPage(1, true)
   }
   function tabKeys(event: KeyboardEvent, index: number) {
     const offset = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
@@ -259,7 +261,7 @@
   <strong class="meta">Sort By</strong>
   <div class="pill-bar" role="group" aria-label="Sort Quotes">
     {#each sorts as [value, label]}<button type="button" aria-pressed={filters.sort === value}
-      onclick={() => sort(value)}>{label}{#if filters.sort === value}<span aria-hidden="true"> {filters.descending ? '↓' : '↑'}</span>{/if}</button>{/each}
+      onclick={() => sort(value)}>{label}{#if filters.sort === value}<span aria-hidden="true">&nbsp;{filters.descending ? '↓' : '↑'}</span>{/if}</button>{/each}
   </div>
   {#await facets then values}
     {#if values}
@@ -309,8 +311,8 @@
       <div class="section-heading">
         <div class="actions"><h2>{label}</h2><span class="muted">{count} {count === 1 ? 'Quote' : 'Quotes'}</span></div>
         {#if canEdit && groupBy === 'quotedPersons' && quotes.some(quote => quote.quotedPersons.includes(label))}
-          <button disabled={busy} aria-label={'Select all by ' + label} onclick={() => selectPerson(label)}>
-            Select all<span class="wide-label"> by {label}</span>
+          <button disabled={busy} onclick={() => selectPerson(label)}>
+            Select All By {label}
           </button>
         {/if}
       </div>
@@ -363,12 +365,12 @@
       <div class="actions picker">
         {#await facets then values}
           {#if values}
-            <select aria-label="Select all quotes by person" disabled={busy} onchange={event => {
+            <select aria-label="Select All Quotes by Person" disabled={busy} onchange={event => {
               const name = event.currentTarget.value
               event.currentTarget.value = ''
               void selectPerson(name)
             }}>
-              <option value="">Select by person…</option>
+              <option value="">Select by Person...</option>
               {#each values.persons as name}<option value={name}>{name}</option>{/each}
             </select>
           {/if}
@@ -380,8 +382,14 @@
         <strong role="status">{selecting ? 'Selecting…' : selected.size + ' selected'}</strong>
         <button disabled={saving || (!selected.size && !selecting)} onclick={clearSelection}>Clear</button>
         <button class="primary" disabled={!selected.size || busy} onclick={changeArchive}
-          aria-label={archived ? 'Restore selected' : 'Archive selected'}>
-          {#if saving}Saving…{:else}{archived ? 'Restore' : 'Archive'}<span class="wide-label"> selected</span>{/if}
+          aria-label={archived ? 'Restore Selected' : 'Archive Selected'}>
+          {#if saving}
+            Saving…
+          {:else if archived}
+            Restore Selected
+          {:else}
+            Archive Selected
+          {/if}
         </button>
       </div>
     </div>
@@ -438,6 +446,5 @@
     .selection button { padding-inline: .55rem; }
     .quote-toolbar :global(button), .quote-toolbar select, .quote-toolbar strong { font-size: var(--text-small); }
   }
-  @media (max-width: 479px) { .wide-label { display: none; } }
   @media (max-height: 420px) { .quote-toolbar, .selection { position: static; } }
 </style>
