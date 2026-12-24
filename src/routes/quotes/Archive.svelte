@@ -76,6 +76,11 @@
   const currentPage = $derived(Math.max(1, Math.min(2147483647, Number.parseInt(page.url.searchParams.get('page') ?? '1', 10) || 1)))
   const query = $derived(quoteRequest(filters, currentPage, single ? undefined : groupBy))
   const countKey = $derived(JSON.stringify([filters, single, groupBy, revision]))
+  const resultsReady = $derived(!loading && !!data?.items.length && search === filters.search)
+  const selectionHelp = $derived([
+    resultsReady && (data?.hasMore || currentPage > 1) ? `Select All Visible covers all ${total} matches across pages.` : '',
+    active || search || single ? 'Selecting by person includes quotes outside these filters.' : '',
+  ].filter(Boolean).join(' '))
   let facets = $state.raw<Awaited<ReturnType<typeof quoteService.getFilters>> | null>()
   let previousPeople: Set<string> | undefined
   $effect(() => {
@@ -95,6 +100,7 @@
       })
       previousPeople = people
       if (persons.length !== filters.persons.length) {
+        clearSelection()
         filters = { ...filters, persons }
         savePreference(filtersKey, filters)
         navigate(params => params.delete('page'))
@@ -112,10 +118,15 @@
   })
   onDestroy(() => { clearTimeout(timer); selecting?.abort() })
 
-  $effect(() => {
+  function currentRequest() {
     const request = new URLSearchParams(query)
-    const key = countKey
     if (single) request.set('quote', single)
+    return request
+  }
+
+  $effect(() => {
+    const request = currentRequest()
+    const key = countKey
     if (key !== counted) {
       request.set('includeTotal', 'true')
       // Keep the count paired with the displayed results until the next page arrives.
@@ -156,7 +167,7 @@
   function update(patch: Partial<QuoteFilters>) {
     clearTimeout(timer)
     clearSelection()
-    confirmation = ''
+    notice = confirmation = ''
     filters = { ...filters, search, ...patch }
     if (!archived) savePreference(filtersKey, filters)
     navigate(params => { params.delete('page'); params.delete('quote') })
@@ -197,18 +208,30 @@
     clearSelection()
     editing = false
   }
-  async function selectPerson(person: string) {
-    if (!canEdit || busy || !person) return
+  async function selectQuotes(scope: 'visible' | { person: string }) {
+    if (!canEdit || busy) return
+    if (scope === 'visible') {
+      if (!resultsReady) return
+      // A previous speaker selection can include quotes outside the current filters.
+      selected.clear()
+    } else if (!scope.person) return
     const request = new AbortController()
     selecting = request
     notice = confirmation = ''
     try {
-      const ids = await quoteService.selectPerson(person, archived, request.signal)
+      const ids = scope === 'visible'
+        ? await quoteService.selectVisible(currentRequest(), archived, request.signal)
+        : await quoteService.selectPerson(scope.person, archived, request.signal)
       if (request.signal.aborted) return
+      if (scope === 'visible' && ids.length !== total) {
+        notice = 'The matching quotes changed. Review the refreshed results and select again.'
+        revision++
+        return
+      }
       for (const id of ids) selected.add(id)
       if (!ids.length) notice = 'No quotes found for this person.'
     } catch {
-      if (!request.signal.aborted) notice = 'Could not select quotes for this person. Please try again.'
+      if (!request.signal.aborted) notice = 'Could not select quotes. Please try again.'
     } finally {
       if (selecting === request) selecting = null
     }
@@ -271,6 +294,7 @@
 {#snippet searchBox()}
   <label class="catalog-controls"><span class="visually-hidden">Search Quotes</span><input type="search" placeholder="Search Quotes..." bind:value={search} oninput={() => {
     clearTimeout(timer)
+    clearSelection()
     timer = setTimeout(() => update({ search }), 200)
   }}></label>
 {/snippet}
@@ -356,7 +380,7 @@
           <span class="muted">{count} {count === 1 ? 'Quote' : 'Quotes'}</span>
         </div>
         {#if canEdit && groupBy === 'quotedPersons' && quotes.some(quote => quote.quotedPersons.includes(label))}
-          <button disabled={busy} onclick={() => selectPerson(label)}>
+          <button disabled={busy} onclick={() => selectQuotes({ person: label })}>
             Select All By {label}
           </button>
         {/if}
@@ -412,19 +436,22 @@
   {#if canEdit}
     <div class="quote-toolbar panel" role="group" aria-label="Edit selected quotes">
       <div class="actions picker">
+        <button type="button" class="select-visible" disabled={busy || !resultsReady}
+          aria-describedby={selectionHelp ? uid + '-selection-help' : undefined}
+          onclick={() => selectQuotes('visible')}>Select All Visible</button>
         {#if facets}
-            <select aria-label="Select All Quotes by Person" disabled={busy} onchange={event => {
-              const name = event.currentTarget.value
-              event.currentTarget.value = ''
-              void selectPerson(name)
-            }}>
-              <option value="">Select by Person...</option>
-              {#each facets.persons as name}<option value={name}>{name}</option>{/each}
-            </select>
+          <select aria-label="Select All Quotes by Person" disabled={busy} onchange={event => {
+            const name = event.currentTarget.value
+            event.currentTarget.value = ''
+            void selectQuotes({ person: name })
+          }}>
+            <option value="">Select by Person...</option>
+            {#each facets.persons as name}<option value={name}>{name}</option>{/each}
+          </select>
         {/if}
         <MergeSpeakers disabled={busy} onChange={merged} />
       </div>
-      {#if active || search || single}<small>Selecting by person includes quotes outside these filters.</small>{/if}
+      {#if selectionHelp}<small id={uid + '-selection-help'}>{selectionHelp}</small>{/if}
       <div class="actions selection">
         <strong role="status">{selecting ? 'Selecting…' : selected.size + ' selected'}</strong>
         <button disabled={saving || (!selected.size && !selecting)} onclick={clearSelection}>Clear</button>
@@ -491,6 +518,7 @@
   @media (max-width: 767px) {
     .quote-toolbar { display: contents; }
     .picker { margin-bottom: .5rem; }
+    .select-visible { flex-basis: 100%; }
     .picker select { width: 0; flex: 1; }
     .quote-toolbar small { display: block; margin-bottom: .5rem; }
     .selection {

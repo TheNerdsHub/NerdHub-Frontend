@@ -30,6 +30,9 @@ export const quoteService = {
   selectPerson: (person: string, archived: boolean, signal: AbortSignal) =>
     api.get<string[]>(`/api/Quotes/selection?${new URLSearchParams({ person, archived: String(archived) })}`, signal),
 
+  selectVisible: (params: URLSearchParams, archived: boolean, signal: AbortSignal) =>
+    api.get<string[]>(`/api/Quotes/selection/visible?archived=${archived}&${params}`, signal),
+
   setArchived: (ids: string[], archived: boolean) =>
     api.put<{ changed: number }>('/api/Quotes/archive', { ids, archived }),
 
