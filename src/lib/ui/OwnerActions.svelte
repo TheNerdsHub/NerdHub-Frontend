@@ -1,9 +1,10 @@
 <script lang="ts">
   import { tick } from 'svelte'
   import { isMenuNavigation, moveMenuFocus } from '#lib/menu-navigation'
-  import { copyToClipboard, type UserMapping } from '#lib/services'
+  import { copyToClipboard } from '#lib/services'
+  import type { AccountMapping } from '#lib/game-service'
   let { steamId, user, name, edit }: {
-    steamId: string; user?: UserMapping; name: string; edit?: () => void
+    steamId: string | null; user?: AccountMapping; name: string; edit?: () => void
   } = $props()
   let open = $state(false)
   let trigger: HTMLButtonElement
@@ -51,8 +52,10 @@
         <button type="button" role="menuitem" onkeydown={close}
           onclick={() => { if (label && value) void copy(label, value) }}>Copy {label}</button>
       {/each}
-      <a role="menuitem" href={`/games?owner=${encodeURIComponent(user?.primarySteamId || steamId)}`}
-        data-sveltekit-preload-data="tap" onkeydown={close} onclick={() => { open = false }}>Open Games Search</a>
+      {#if steamId}
+        <a role="menuitem" href={`/games?owner=${encodeURIComponent(user?.primarySteamId || steamId)}`}
+          data-sveltekit-preload-data="tap" onkeydown={close} onclick={() => { open = false }}>Open Games Search</a>
+      {/if}
     </div>
   {/if}
   {#if message}<small role="status">{message}</small>{/if}

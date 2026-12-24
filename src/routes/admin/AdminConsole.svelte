@@ -43,7 +43,7 @@
     accountsError = false
     if (!needsAccounts) return
     let current = true
-    gameService.getUserMappings().then(data => { if (current) mappings = data })
+    gameService.getSteamMappings().then(data => { if (current) mappings = data })
       .catch(() => { if (current) accountsError = true })
     return () => { current = false }
   })

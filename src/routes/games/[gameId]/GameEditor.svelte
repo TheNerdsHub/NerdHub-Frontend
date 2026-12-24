@@ -29,7 +29,7 @@
 
   async function loadAccounts() {
     accountError = ''
-    try { rawOwners = await gameService.getUserMappings() }
+    try { rawOwners = await gameService.getSteamMappings() }
     catch { accountError = 'Could not load all Steam accounts.' }
   }
   onMount(() => { void loadAccounts() })

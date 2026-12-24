@@ -3,20 +3,20 @@
   import { SvelteSet } from 'svelte/reactivity'
   import { catalogChanged } from '#lib/catalog'
   import { libraryAppIds } from '#lib/jobs'
-  import { gameService, type UserMapping } from '#lib/services'
+  import { gameService, hasSteamId, type AccountMapping, type UserMapping } from '#lib/game-service'
   import JobRunner from '#lib/ui/JobRunner.svelte'
   import SyncFailures from './SyncFailures.svelte'
   import OwnerActions from '#lib/ui/OwnerActions.svelte'
 
   let { enabled }: { enabled: boolean } = $props()
-  let editing = $state(false)
+  let editing = $state<AccountMapping>()
   const columns = [
     ['nickname', 'Nickname'], ['username', 'Username'],
-  ] as const satisfies readonly [keyof UserMapping, string][]
-  const empty = (): UserMapping => ({ steamId: '', username: '', nickname: '', discordId: '' })
+  ] as const satisfies readonly [keyof AccountMapping, string][]
+  const empty = (): AccountMapping => ({ steamId: '', username: '', nickname: '', discordId: '' })
   let mappingForm = $state(empty())
   let mappingFormElement: HTMLFormElement
-  let mappings = $state<UserMapping[]>([])
+  let mappings = $state<AccountMapping[]>([])
   let selected = new SvelteSet<string>()
   type SortColumn = typeof columns[number][0]
   let sortBy = $state<SortColumn>('nickname')
@@ -35,12 +35,13 @@
   let steamIds = $state('')
   let appIds = $state('')
   const sorted = $derived([...mappings].sort((a, b) => {
-    const key = (row: UserMapping) => sortBy === 'nickname' ? row.nickname || row.username : row[sortBy] ?? ''
+    const key = (row: AccountMapping) => sortBy === 'nickname' ? row.nickname || row.username : row[sortBy] ?? ''
     const comparison = key(a).localeCompare(key(b))
     return descending ? -comparison : comparison
   }))
-  const primaries = $derived(sorted.filter(item => item.discordId?.trim() && !item.primarySteamId))
-  const names = $derived(new Map(mappings.map(item => [item.steamId, item.nickname || item.username])))
+  const steamAccounts = $derived(sorted.filter(hasSteamId))
+  const primaries = $derived(steamAccounts.filter(item => item.discordId?.trim() && !item.primarySteamId))
+  const names = $derived(new Map(steamAccounts.map(item => [item.steamId, item.nickname || item.username])))
 
   async function reload() {
     mappingsLoading = true
@@ -58,9 +59,12 @@
     notice = ''
     try {
       const { steamId, username, nickname, discordId, primarySteamId } = mappingForm
-      await gameService.addOrUpdateUserMapping({ steamId, username, nickname, discordId: primarySteamId ? '' : discordId })
+      await gameService.addOrUpdateUserMapping({
+        steamId: steamId?.trim() || null, username: username.trim(), nickname: nickname?.trim(),
+        discordId: primarySteamId ? null : discordId?.trim() || null,
+      })
       mappingForm = empty()
-      editing = false
+      editing = undefined
       catalogChanged()
       notice = 'Account saved.'
       await reload()
@@ -73,8 +77,8 @@
     else selected.delete(steamId)
   }
   function selectAll() {
-    if (mappings.every(item => selected.has(item.steamId))) selected.clear()
-    else for (const item of mappings) selected.add(item.steamId)
+    if (steamAccounts.every(item => selected.has(item.steamId))) selected.clear()
+    else for (const item of steamAccounts) selected.add(item.steamId)
   }
   function sort(key: SortColumn) {
     descending = sortBy === key ? !descending : false
@@ -84,8 +88,9 @@
     if (!steamIds.trim()) throw new Error('Enter at least one Steam ID.')
     return gameService.startUpdate(steamIds, false, libraryAppIds(appIds))
   }
-  function edit(item: UserMapping) {
-    editing = true
+  function edit(item: AccountMapping) {
+    editing = item
+    notice = submitError = ''
     mappingForm = { ...item }
     mappingFormElement.scrollIntoView({ block: 'start' })
     mappingFormElement.querySelector('input')?.focus({ preventScroll: true })
@@ -153,7 +158,7 @@
   <section class="panel users">
     <div class="section-heading"><h2>Linked Accounts ({mappings.length})</h2></div>
     <div class="actions">
-      <button onclick={selectAll}>Select All</button>
+      <button disabled={!steamAccounts.length} onclick={selectAll}>Select All</button>
       {#if selected.size > 0}
         <button onclick={() => selected.clear()}>Clear All</button>
         <button onclick={() => { steamIds = [...selected].join(', '); document.getElementById('steam-sync-ids')?.focus() }}>
@@ -179,32 +184,42 @@
         {:else if !sorted.length}
           <tr><td colspan="4">No linked accounts.</td></tr>
         {:else}
-          {#each sorted as item (item.steamId)}
+          {#each sorted as item (item.steamId ?? `discord:${item.discordId}`)}
+            {@const steamId = item.steamId}
             <tr>
-              <td data-label="Select"><input type="checkbox" aria-label={`Select ${item.nickname || item.username}`}
-                checked={selected.has(item.steamId)} onchange={event => select(item.steamId, event.currentTarget.checked)}></td>
+              <td data-label="Select">
+                {#if steamId}
+                  <input type="checkbox" aria-label={`Select ${item.nickname || item.username}`}
+                    checked={selected.has(steamId)} onchange={event => select(steamId, event.currentTarget.checked)}>
+                {/if}
+              </td>
               {#each columns as [key, label]}
                 <td data-label={label} class:no-nickname={key === 'nickname' && !item.nickname}>{item[key] || '—'}</td>
               {/each}
               <td>
                 <div class="actions">
                   <button type="button" aria-label={`Edit ${item.nickname || item.username}`} onclick={() => edit(item)}>Edit</button>
-                  {#if item.primarySteamId}
-                    <button type="button" aria-label={`Unlink ${item.nickname || item.username}`}
-                      onclick={() => reviewLink(item)}>Unlink Alt</button>
-                  {:else if (item.canLinkAsAlt ?? !item.discordId?.trim()) && primaries.length}
-                    <button type="button" aria-label={`Link ${item.nickname || item.username} as Alt`}
-                      onclick={() => reviewLink(item)}>Link as Alt</button>
+                  {#if hasSteamId(item)}
+                    {#if item.primarySteamId}
+                      <button type="button" aria-label={`Unlink ${item.nickname || item.username}`}
+                        onclick={() => reviewLink(item)}>Unlink Alt</button>
+                    {:else if (item.canLinkAsAlt ?? !item.discordId?.trim()) && primaries.length}
+                      <button type="button" aria-label={`Link ${item.nickname || item.username} as Alt`}
+                        onclick={() => reviewLink(item)}>Link as Alt</button>
+                    {/if}
                   {/if}
                   <OwnerActions steamId={item.steamId} name={item.nickname || item.username} user={item} />
                 </div>
-                {#if item.primarySteamId}
+                {#if !steamId}
+                  <small class="muted">Discord only</small>
+                {:else if item.primarySteamId}
                   <small class="muted">Alt of {names.get(item.primarySteamId) ?? item.primarySteamId}</small>
                 {/if}
                 <details>
                   <summary>Account IDs</summary>
-                  <small>Steam · {item.steamId}</small>
-                  {#if item.discordId}<br><small>Discord · {item.discordId}</small>{/if}
+                  {#if steamId}<small>Steam · {steamId}</small>{/if}
+                  {#if steamId && item.discordId}<br>{/if}
+                  {#if item.discordId}<small>Discord · {item.discordId}</small>{/if}
                 </details>
               </td>
             </tr>
@@ -217,17 +232,23 @@
     <h2>{editing ? 'Edit Linked Account' : 'Add Linked Account'}</h2>
     {#if mappingForm.primarySteamId}
       <p class="muted">Discord is linked through {names.get(mappingForm.primarySteamId) ?? mappingForm.primarySteamId}.</p>
+    {:else if editing && !editing.steamId}
+      <p class="muted">Add a Steam ID to include this member in game and library tools.</p>
     {:else if !editing}
-      <p class="muted">For a Steam alt, leave the Discord ID blank and choose <strong>Link as Alt</strong> after saving.</p>
+      <p class="muted">For quotes only, enter a Discord ID and leave Steam ID blank.
+        For a Steam alt, leave Discord ID blank and choose <strong>Link as Alt</strong> after saving.</p>
     {/if}
     <form class="control-stack" bind:this={mappingFormElement} onsubmit={save}>
-      <label>Steam ID <input required readonly={editing} bind:value={mappingForm.steamId}></label>
-      <label>Username <input required bind:value={mappingForm.username}></label>
+      <label>Steam ID <input inputmode="numeric" readonly={!!editing?.steamId} bind:value={mappingForm.steamId}></label>
+      <label>Username <input required maxlength="80" bind:value={mappingForm.username}></label>
       <label>Nickname (Optional) <input bind:value={mappingForm.nickname}></label>
       {#if !mappingForm.primarySteamId}
-        <label>Discord ID (Optional) <input bind:value={mappingForm.discordId}></label>
+        <label>Discord ID{mappingForm.steamId?.trim() && (!editing || editing.steamId) ? ' (Optional)' : ''}
+          <input inputmode="numeric" required={!mappingForm.steamId?.trim()} readonly={!!editing && !editing.steamId}
+            bind:value={mappingForm.discordId}>
+        </label>
       {/if}
-      {#if editing}<button type="button" disabled={submitting} onclick={() => { mappingForm = empty(); editing = false; submitError = '' }}>Cancel</button>{/if}
+      {#if editing}<button type="button" disabled={submitting} onclick={() => { mappingForm = empty(); editing = undefined; submitError = '' }}>Cancel</button>{/if}
       <button type="submit" class="primary" disabled={submitting}>{submitting ? 'Saving…' : 'Save Account'}</button>
     </form>
     {#if notice}<p role="status">{notice}</p>{/if}
@@ -271,6 +292,9 @@
   summary { color: var(--muted); font-size: var(--text-small); }
   .accounts td { vertical-align: middle; }
   .accounts th:first-child { width: 5.25rem; white-space: nowrap; }
+  /* Keep Edit in place when the copy menu closes on focus change. */
+  .accounts td .actions :global(.owner-actions) { display: contents; }
+  .accounts td .actions :global(.action-menu) { flex: 1 0 100%; text-align: start; }
   @container (width > 46rem) {
     .accounts th:last-child, .accounts td:last-child:not([colspan]) { text-align: end; }
     .accounts td:last-child .actions { justify-content: end; }

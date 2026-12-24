@@ -240,14 +240,22 @@ export type CatalogCard = Pick<GameDetails,
 
 export type GameDetailsEdit = { removeNamedOwners?: string[] } & Partial<Pick<GameDetails, 'name' | 'platformName' | 'shortDescription' | 'notes' | 'ownerLinks'>>
 
-export interface UserMapping {
-  steamId: string
+export interface AccountMapping {
+  steamId: string | null
   username: string
-  nickname?: string
-  discordId?: string
+  nickname?: string | null
+  discordId?: string | null
   primarySteamId?: string | null
   canLinkAsAlt?: boolean
 }
+
+export type UserMapping = AccountMapping & { steamId: string }
+
+export function hasSteamId(account: AccountMapping): account is UserMapping {
+  return Boolean(account.steamId)
+}
+
+const getUserMappings = () => api.get<AccountMapping[]>('/api/Games/get-all-usernames')
 
 export interface PlayniteImportResult {
   imported: number
@@ -311,9 +319,10 @@ export const gameService = {
   getAchievementProgress: (appId: number, signal?: AbortSignal) =>
     api.get<SteamAchievementProgress[]>(`/api/steam/games/${appId}/achievement-progress`, signal),
 
-  getUserMappings: () => api.get<UserMapping[]>('/api/Games/get-all-usernames'),
+  getUserMappings,
+  getSteamMappings: async () => (await getUserMappings()).filter(hasSteamId),
 
-  addOrUpdateUserMapping: (mapping: UserMapping) =>
+  addOrUpdateUserMapping: (mapping: AccountMapping) =>
     api.post<{ message: string }>('/api/Games/add-or-update-user-mapping', mapping),
 
   setPrimarySteamAccount: (steamId: string, primarySteamId: string | null) =>
