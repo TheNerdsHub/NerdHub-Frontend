@@ -11,13 +11,32 @@ export interface Quote {
   channelName?: string
   messageId?: string
   timestamp: string
+  group?: { label: string; total: number }
+}
+
+export interface SpeakerList {
+  revision: number
+  speakers: { name: string; count: number }[]
+  rules: { source: string; target: string }[]
 }
 
 export const quoteService = {
-  getPage: (params: URLSearchParams, signal?: AbortSignal) =>
-    api.get<PageResult<Quote>>(`/api/Quotes/page?${params}`, signal),
+  getPage: (params: URLSearchParams, signal?: AbortSignal, archived = false) =>
+    api.get<PageResult<Quote> & { groupedTotal?: number | null }>(`/api/Quotes/${archived ? 'archived/' : ''}page?${params}`, signal),
 
-  getFilters: () => api.get<{ persons: string[]; submitters: string[]; channels: string[] }>('/api/Quotes/filters'),
+  getFilters: (archived = false) => api.get<{ persons: string[]; submitters: string[]; channels: string[] }>(
+    archived ? '/api/Quotes/archived/filters' : '/api/Quotes/filters'),
+
+  selectPerson: (person: string, archived: boolean, signal: AbortSignal) =>
+    api.get<string[]>(`/api/Quotes/selection?${new URLSearchParams({ person, archived: String(archived) })}`, signal),
+
+  setArchived: (ids: string[], archived: boolean) =>
+    api.put<{ changed: number }>('/api/Quotes/archive', { ids, archived }),
+
+  speakers: () => api.get<SpeakerList>('/api/Quotes/speakers'),
+
+  changeSpeaker: (source: string, target: string | null, revision: number) =>
+    api.put<{ revision: number }>('/api/Quotes/speakers', { source, target, revision }),
 
   getQuoteOfTheDay: () => api.get<Quote>('/api/Quotes/daily'),
 

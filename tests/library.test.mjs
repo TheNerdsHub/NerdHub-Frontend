@@ -10,8 +10,9 @@ test('quote listing preserves independent repeated facets and local date boundar
     sort: 'submitter', descending: false, search: 'A & 雪',
     persons: ['Bob', 'Alice'], submitters: ['Carol'], channels: ['lounge'],
     from: '2024-03-10', through: '2024-03-10',
-  }, 2))
+  }, 2, 'quotedPersons'))
   assert.equal(params.get('page'), '2')
+  assert.equal(params.get('groupBy'), 'quotedPersons')
   assert.equal(params.get('includeTotal'), 'false')
   assert.equal(params.get('descending'), 'false')
   assert.equal(params.get('search'), 'A & 雪')
@@ -28,6 +29,15 @@ test('quote groups deduplicate names and provide fallback groups for incomplete 
   ])
   assert.deepEqual(groupQuotes([first, second], 'channel'), [['Lounge', [first]], ['Unknown Channel', [second]]])
   assert.deepEqual(groupQuotes([first, second], 'submitter'), [['Charlie', [first, second]]])
+  assert.deepEqual(groupQuotes([first], 'quotedPersons', true), [['Alice, Bob', [first]]])
+})
+
+test('a conversation is rendered once for each group assigned by the server across batches', () => {
+  const a = { id: 'a', quotedPersons: ['Alice', 'Bob'], group: { label: 'Bob', total: 2 } }
+  const b = { id: 'b', quotedPersons: ['Bob'], group: { label: 'Bob', total: 2 } }
+  const c = { ...a, group: { label: 'Alice', total: 1 } }
+  assert.deepEqual(groupQuotes([a, b], 'quotedPersons'), [['Bob', [a, b]]])
+  assert.deepEqual(groupQuotes([a, b, c], 'quotedPersons'), [['Bob', [a, b]], ['Alice', [c]]])
 })
 
 test('a scoped library job accepts only positive integral App IDs', () => {

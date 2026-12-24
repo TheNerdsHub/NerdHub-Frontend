@@ -2,12 +2,13 @@
   import { goto, afterNavigate, invalidateAll } from '$app/navigation'
   import { navigating, page } from '$app/state'
   import { onDestroy } from 'svelte'
-  import { setCatalogLocation, sortOptions } from '#lib/catalog'
+  import { catalogPage, setCatalogLocation, sortOptions } from '#lib/catalog'
   import { catalogHref, saveCatalog, type CatalogCriteria } from '#lib/catalog-preferences'
   import { titleLabel } from '#lib/labels'
   import GameCard from '#lib/ui/GameCard.svelte'
   import Library from '#lib/ui/Library.svelte'
   import Facet from '#lib/ui/Facet.svelte'
+  import InfiniteGrid from '#lib/ui/InfiniteGrid.svelte'
   import Pager from '#lib/ui/Pager.svelte'
   import type { PageProps } from './$types'
 
@@ -135,18 +136,29 @@
     <div class="grid games-grid" aria-hidden="true">{#each Array(12) as _}<div class="placeholder"></div>{/each}</div>
   {:else}
     {@const result = data.result}
-    <div class="grid games-grid" aria-label="Game Results" aria-busy={navigating.to?.route.id === '/games'}>
-      {#each result.items as game, position (game.id ?? game.appid ?? game.name)}
-        <GameCard {game} owners={data.owners} priority={position === 0} />
-      {/each}
-    </div>
-    {#if !result.items.length}
+    {#if result.items.length}
+      {#key result}
+        <div role="region" aria-label="Game Results" aria-busy={navigating.to?.route.id === '/games'}>
+          <InfiniteGrid first={result} start={data.criteria.page} label="games" goFirst={() => changePage(1)}
+            identify={game => game.id ?? game.appid ?? game.name}
+            load={next => catalogPage(fetch, { ...data.criteria, page: next })}>
+            {#snippet children(items)}
+              <div class="grid games-grid">
+                {#each items as game, position (game.id ?? game.appid ?? game.name)}
+                  <GameCard {game} owners={data.owners} priority={position === 0} />
+                {/each}
+              </div>
+            {/snippet}
+          </InfiniteGrid>
+        </div>
+      {/key}
+    {:else}
       <div class="panel centered">
         <p>{pastEnd ? 'This page is outside the available results.' : data.criteria.search
           ? `No games match “${data.criteria.search}”.` : 'No games match these filters.'}</p>
         {#if active || search}<button onclick={clearFilters}>Reset Filters</button>{/if}
       </div>
+      {#if pastEnd}<Pager page={data.criteria.page} total={result.total} hasMore={result.hasMore} change={changePage} />{/if}
     {/if}
-    <Pager page={data.criteria.page} total={result.total} hasMore={result.hasMore} change={changePage} />
   {/if}
 </Library>

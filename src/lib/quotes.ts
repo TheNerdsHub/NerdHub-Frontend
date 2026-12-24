@@ -7,12 +7,17 @@ export type QuoteFilters = {
   channels: string[]; from: string; through: string;
 }
 
-export function groupQuotes(quotes: Quote[], group: GroupBy) {
+export function groupQuotes(quotes: Quote[], group: GroupBy, permalink = false) {
   const groups = new Map<string, Quote[]>()
   for (const quote of quotes) {
-    const labels = group === 'quotedPersons'
-      ? (quote.quotedPersons.length ? [...new Set(quote.quotedPersons)] : ['Unknown'])
-      : [group === 'channel' ? quote.channelName || 'Unknown Channel' : quote.submitter || 'Unknown']
+    let labels: string[]
+    if (quote.group) labels = [quote.group.label]
+    else if (group === 'channel') labels = [quote.channelName || 'Unknown Channel']
+    else if (group === 'submitter') labels = [quote.submitter || 'Unknown']
+    else {
+      const people = quote.quotedPersons.length ? [...new Set(quote.quotedPersons)] : ['Unknown']
+      labels = permalink ? [people.join(', ')] : people
+    }
     for (const label of labels) {
       const entries = groups.get(label)
       if (entries) entries.push(quote)
@@ -22,11 +27,12 @@ export function groupQuotes(quotes: Quote[], group: GroupBy) {
   return [...groups]
 }
 
-export function quoteRequest(filters: QuoteFilters, page: number) {
+export function quoteRequest(filters: QuoteFilters, page: number, group?: GroupBy) {
   const params = new URLSearchParams({
     page: String(page), includeTotal: String(page === 1), search: filters.search,
     sort: filters.sort, descending: String(filters.descending),
   })
+  if (group) params.set('groupBy', group)
   for (const key of ['persons', 'submitters', 'channels'] as const) {
     for (const value of [...filters[key]].sort()) params.append(key, value)
   }

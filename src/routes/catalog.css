@@ -289,7 +289,7 @@ pre { max-height: 15rem; overflow: auto; padding: .65rem; background: var(--surf
   .filter-sheet .desktop-search { display: none; }
 }
 
-/* Fixed page density keeps the same 48 cards aligned across sidebar states. */
+/* Each additional batch of 48 starts on a complete row at every breakpoint. */
 :is(.games-grid, .quote-grid) { grid-template-columns: repeat(var(--columns, 1), minmax(0, 1fr)); }
 @media (min-width: 600px) { :is(.games-grid, .quote-grid) { --columns: 2; } }
 @media (min-width: 1024px) { :is(.games-grid, .quote-grid) { --columns: 4; } }
