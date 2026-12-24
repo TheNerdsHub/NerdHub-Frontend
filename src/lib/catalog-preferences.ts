@@ -12,7 +12,7 @@ export function restoreCatalog(url: URL) {
     search: getPreference('gamesPage_q', ''),
     sort: getPreference('gamesPage_sortBy', 'owners'),
     descending: getPreference('gamesPage_sortDesc', true),
-    hideNoPrice: getPreference('gamesPage_hideNoPrice', false),
+    hideNoPrice: getPreference('gamesPage_hideNoPrice', true),
     onlyOnSale: getPreference('gamesPage_onlyOnSale', false),
     multiOwner: getPreference('gamesPage_multiOwner', false),
     genres: getPreference('gamesPage_tags', []),
@@ -40,7 +40,7 @@ export function catalogHref(criteria: CatalogCriteria) {
   if (criteria.search) params.set('q', criteria.search)
   if (criteria.sort !== 'owners') params.set('sort', criteria.sort)
   if (!criteria.descending) params.set('descending', 'false')
-  if (criteria.hideNoPrice) params.set('hideNoPrice', 'true')
+  if (!criteria.hideNoPrice) params.set('hideNoPrice', 'false')
   if (criteria.onlyOnSale) params.set('onlyOnSale', 'true')
   if (criteria.multiOwner) params.set('multiOwner', 'true')
   for (const key of ['genres', 'categories', 'owners'] as const) {

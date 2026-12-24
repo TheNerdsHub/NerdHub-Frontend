@@ -10,25 +10,36 @@
 
   function status({ deployedVersion, latestVersion }: Release) {
     if (!deployedVersion || !latestVersion) return null
-    if (deployedVersion === latestVersion) return 'Up to date'
+    if (deployedVersion === latestVersion) return 'Up to Date'
     if (deployedVersion.startsWith('v') && latestVersion.startsWith('v') &&
-      deployedVersion.localeCompare(latestVersion, 'en', { numeric: true }) < 0) return 'Update available'
-    return 'Differs from latest'
+      deployedVersion.localeCompare(latestVersion, 'en', { numeric: true }) < 0) return 'Update Available'
+    return 'Differs from Latest'
   }
 </script>
-<svelte:head><title>System Info · NerdHub</title></svelte:head>
-<h1>System Info</h1>
+<h2>System Info</h2>
 
 {#snippet component(name: string, image: string, release: Release, waiting = false)}
-  <section class="panel">
-    <h2>{name}</h2>
+  {@const state = status(release)}
+  <section class="panel" aria-label={name}>
+    <div class="section-heading">
+      <h3>{name}</h3>
+      {#if state}
+        <span class="release-status" class:current={state === 'Up to Date'} class:update={state === 'Update Available'}>
+          {#if state !== 'Differs from Latest'}
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+              <path d={state === 'Up to Date' ? 'M2.5 8.5 6 12 13.5 4' : 'M3 3 13 13 M3 13 13 3'} />
+            </svg>
+          {/if}
+          {state}
+        </span>
+      {/if}
+    </div>
     <dl>
       <dt>Deployed Version</dt>
       <dd>{release.deployedVersion || (waiting ? 'Checking…' : 'Unavailable')}</dd>
       <dt><a href={packages + image}>Latest on GitHub</a></dt>
       <dd>{release.latestVersion || (waiting ? 'Checking…' : 'Unavailable')}</dd>
     </dl>
-    {#if release.deployedVersion && release.latestVersion}<p>{status(release)}</p>{/if}
   </section>
 {/snippet}
 
@@ -53,6 +64,16 @@
 
 <style>
   .deployment-releases { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 1rem; }
+  h3 { margin: 0; }
+  .release-status {
+    display: inline-flex; align-items: center; gap: .35rem; border-radius: 2rem;
+    color: var(--muted); border: 1px solid currentColor; padding: .25rem .65rem;
+    font-size: var(--text-small); font-weight: 700;
+  }
+  .current { background: #133f32; color: #86efb4; }
+  .update { background: #531f30; color: #ffadb6; }
+  :global(.light) .current { background: #d6f8df; color: #106234; }
+  :global(.light) .update { background: #ffe4e6; color: #a51d38; }
   dl { display: grid; gap: .25rem; }
   dt { color: var(--muted); }
   dd { margin: 0 0 .6rem; overflow-wrap: anywhere; font-family: monospace; }

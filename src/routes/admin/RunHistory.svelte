@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { titleLabel } from '#lib/labels'
   import JobResult from '#lib/ui/JobResult.svelte'
   import { onMount } from 'svelte'
   import { gameService, formatDateTime } from '#lib/services'
@@ -100,7 +101,7 @@
     <article>
       <div class="section-heading">
         <div>
-          <h3>{run.kind.replace(/([a-z])([A-Z])/g, '$1 $2')} · {run.progress.phase}</h3>
+          <h3>{titleLabel(run.kind.replace(/([a-z])([A-Z])/g, '$1 $2'))} · {titleLabel(run.progress.phase)}</h3>
           <small class="muted">{formatDateTime(run.queuedAt)} · {run.attempt ? 'Attempt ' + run.attempt : 'Queued'}{run.retryOf ? ' · Retry' : ''}</small>
         </div>
         <div class="actions">

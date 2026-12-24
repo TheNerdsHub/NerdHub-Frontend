@@ -7,6 +7,8 @@
   const names = $derived(game.manualOwnerNames ?? [])
   const ownerCount = $derived(ids.length + names.length)
   const href = $derived(gameHref(game))
+  const nativeFree = $derived(game.partyPlay?.freeVersions?.[0])
+  const freeVersion = $derived(nativeFree ?? game.partyPlay?.mod?.freeVersions?.[0])
   const sale = $derived(game.priceObservation?.status === 'priced' ? game.priceOverview?.discountPercent ?? 0 : 0)
   const platformAndSource = $derived([game.platformName, game.librarySource].filter(Boolean).join(' · '))
   let ownerListOpen = $state(false)
@@ -31,6 +33,9 @@
       {#if game.priceStore}<small>{game.priceStore}</small>{:else if game.priceObservation?.status === 'priced'}<small>Steam</small>{/if}
       {#if game.priceExpiry}<small>Ends {formatDateTime(game.priceExpiry)}</small>{/if}
     </div>{/if}
+    {#if freeVersion}
+      <small class="free-version">{freeVersion.withAds ? 'Free with ads' : 'Free'} on {freeVersion.store}{nativeFree ? '' : ' · Mod required'}</small>
+    {/if}
   </div>
 {/snippet}
 
@@ -54,3 +59,8 @@
     {:else}<span>0 Owners</span>{/if}
   </div>
 </article>
+
+<style>
+  .free-version { color: var(--accent); margin-top: .3rem; }
+  .card-body:not(:has(.pricing)) .free-version { margin-top: auto; }
+</style>

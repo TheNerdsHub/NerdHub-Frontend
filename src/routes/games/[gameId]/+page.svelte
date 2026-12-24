@@ -16,12 +16,13 @@
   let sort = $state<'playtime' | 'name'>('playtime')
   let expanded = $state<string[]>([])
   let editing = $state(false)
+  let editingParty = $state(false)
   let owners = $state<Awaited<PageProps['data']['owners']>>([])
   afterNavigate(({ from, type, to }) => {
     if (to?.route.id === '/games/[gameId]') {
       fromCatalog = from?.route.id === '/games' && type === 'link'
       expanded = []
-      editing = false
+      editing = editingParty = false
     }
   })
   $effect(() => {
@@ -144,7 +145,7 @@
     <div class="tag-list">{#each game.genres ?? [] as genre}<span>{genre.description}</span>{/each}</div>
     <div class="section-heading">
       <h1>{game.name}</h1>
-      {#if session.canAdmin && game.id}<button type="button" aria-expanded={editing} onclick={() => { editing = !editing }}>Edit Game</button>{/if}
+      {#if session.canAdmin && game.id}<button type="button" disabled={editingParty} aria-expanded={editing} onclick={() => { editing = !editing }}>Edit Game</button>{/if}
     </div>
     {#if platformAndSource}<p>{platformAndSource}</p>{/if}
     {#if game.matchedAppId}
@@ -183,7 +184,9 @@
 {/if}
 <Storefronts {game} />
 {#if game.id && (session.canViewQuotes || game.partyPlay || game.editions?.some(edition => edition.partyPlay))}
-  {#key game.id}<PartyInfo {game} member={session.canViewQuotes} />{/key}
+  {#key game.id}
+    <PartyInfo {game} member={session.canViewQuotes} admin={session.canAdmin && !editing} bind:editing={editingParty} />
+  {/key}
 {/if}
 {#if game.notes?.trim()}
   <section class="panel game-notes">

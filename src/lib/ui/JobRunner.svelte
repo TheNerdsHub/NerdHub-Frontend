@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { titleLabel } from '#lib/labels'
   import JobResult from './JobResult.svelte'
   import type { Snippet } from 'svelte'
   import { invalidateAll } from '$app/navigation'
@@ -100,7 +101,7 @@
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if running || progress?.progress === 100}
     <div aria-live="polite" class="job-progress">
-      <div class="section-heading"><span>{progress?.phase ?? 'Starting'}</span><span>{progress?.progress ?? 0}%</span></div>
+      <div class="section-heading"><span>{titleLabel(progress?.phase ?? 'Starting')}</span><span>{progress?.progress ?? 0}%</span></div>
       <progress aria-label={`${label ?? title} progress`} value={progress?.progress ?? 0} max="100"></progress>
       {#if paused}
         <p role="alert">Status updates paused. The job may still be running.</p>
@@ -120,7 +121,7 @@
           {@render resultActions(id, result)}
         {/if}
         {#if ['Failed', 'Cancelled', 'Partial'].includes(progress.phase)}
-          <a href="/admin?section=maintenance&tool=runs">Review or retry in Run History</a>
+          <a href="/admin?section=maintenance&tool=runs">Review or Retry in Run History</a>
         {/if}
       </JobResult>
     {/key}

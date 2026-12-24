@@ -56,5 +56,5 @@
     </div>
   {/if}
   {#if message}<small role="status">{message}</small>{/if}
-  {#if fallback}<input aria-label="Copy manually" readonly value={fallback} onfocus={event => event.currentTarget.select()}>{/if}
+  {#if fallback}<input aria-label="Copy Manually" readonly value={fallback} onfocus={event => event.currentTarget.select()}>{/if}
 </div>

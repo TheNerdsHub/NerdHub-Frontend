@@ -24,7 +24,7 @@
     <div class="actions">
       <a class="button primary" href="/games">Browse Games</a>
       <a class="button" href="/quotes">Browse Quotes</a>
-      <a class="button" href="/about">About NerdHub</a>
+      {#if session.canViewQuotes}<a class="button" href="/game-night">Schedule Game Night</a>{/if}
     </div>
   </div>
 </section>
@@ -37,7 +37,7 @@
         {#if quote}
           <blockquote><QuoteText value={quote.quoteText} /></blockquote>
           <p>— {quote.quotedPersons.join(', ')}</p><p class="muted">Submitted by {quote.submitter}</p>
-          {#if quote.id}<a class="meta" href={`/quotes?quote=${quote.id}`}>View quote</a>{/if}
+          {#if quote.id}<a class="meta" href={`/quotes?quote=${quote.id}`}>View Quote</a>{/if}
         {:else if quote === null}<p>No quotes have been added yet.</p>
         {:else}<p role="alert">Today’s quote could not be loaded.</p>{/if}
       {/await}

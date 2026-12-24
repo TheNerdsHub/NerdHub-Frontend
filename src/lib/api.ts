@@ -15,6 +15,7 @@ export class HttpError extends Error {
 export interface PageResult<T> {
   items: T[]
   total: number | null
+  unfilteredTotal?: number | null
   hasMore: boolean
 }
 

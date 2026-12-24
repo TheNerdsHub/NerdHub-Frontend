@@ -1,10 +1,18 @@
 import type { Run, JobProgress } from './jobs.ts'
 import { api, type PageResult } from './api.ts'
 
+export interface PartyFreeVersion {
+  store: string
+  withAds: boolean
+  adFreePrice?: string | null
+  systems?: string[] | null
+}
+
 export interface PlayOptions {
   singleCopy: boolean
   connection?: 'online' | 'remote' | 'lan' | 'local' | null
   stores?: string[] | null
+  freeVersions?: PartyFreeVersion[] | null
   editionIds?: string[] | null
 }
 

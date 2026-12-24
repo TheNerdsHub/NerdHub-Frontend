@@ -187,7 +187,7 @@
           {/if}
         {/if}
         {#if kind === 'libraries' || kind === 'metadata'}
-          <label>{kind === 'metadata' ? 'App ID (optional)' : 'App IDs (optional)'}
+          <label>{kind === 'metadata' ? 'App ID (Optional)' : 'App IDs (Optional)'}
             <input bind:value={appIds} placeholder={kind === 'metadata' ? 'Leave empty for the full catalog' : 'Leave empty for full libraries'}>
           </label>
         {/if}

@@ -11,7 +11,7 @@
 
   const sections = [
     ['games', 'Games'], ['accounts', 'Accounts'], ['imports', 'Imports'],
-    ['maintenance', 'Maintenance'], ['schedules', 'Schedules'],
+    ['maintenance', 'Maintenance'], ['schedules', 'Schedules'], ['about', 'About'],
   ] as const
   const tools = [
     ['manage', 'Manage Games'], ['party', 'Party Play'], ['add', 'Add Game'], ['matches', 'Metadata Review'],
@@ -51,9 +51,9 @@
 
 <div class="section-heading">
   <h1>Admin Dashboard</h1>
-  <a href="/games">View library →</a>
+  <a href="/games">View Library →</a>
 </div>
-<nav class="sections" aria-label="Admin sections">
+<nav class="sections" aria-label="Admin Sections">
   {#each sections as [key, label]}
     <a href={`/admin?section=${key}`} aria-current={section === key ? 'page' : undefined}>{label}</a>
   {/each}
@@ -68,7 +68,7 @@
 
 {#if section === 'games'}
   <div class="workspace">
-    <nav aria-label="Game tools" class="tools">
+    <nav aria-label="Game Tools" class="tools">
       {#each tools as [key, label]}
         <a href={`/admin?section=games&tool=${key}`} aria-current={tool === key ? 'page' : undefined}>{label}</a>
       {/each}
@@ -102,7 +102,7 @@
 {:else if section === 'accounts'}
   <Accounts enabled={providers?.steamLibraries ?? false} />
 {:else if section === 'imports'}
-  <nav class="sections" aria-label="Library tools">
+  <nav class="sections" aria-label="Library Tools">
     <a href="/admin?section=imports" aria-current={!reviewing ? 'page' : undefined}>Playnite Import</a>
     <a href="/admin?section=imports&tool=changes" aria-current={reviewing ? 'page' : undefined}>Library Changes</a>
   </nav>
@@ -113,7 +113,7 @@
   {/if}
 {:else if section === 'maintenance'}
   {@const history = page.url.searchParams.get('tool') === 'runs'}
-  <nav class="sections" aria-label="Maintenance tools">
+  <nav class="sections" aria-label="Maintenance Tools">
     <a href="/admin?section=maintenance" aria-current={!history ? 'page' : undefined}>Catalog Updates</a>
     <a href="/admin?section=maintenance&tool=runs" aria-current={history ? 'page' : undefined}>Run History</a>
   </nav>
@@ -122,6 +122,8 @@
   {:else}
     <Maintenance {providers} />
   {/if}
+{:else if section === 'about'}
+  {#await import('./About.svelte') then component}<component.default />{/await}
 {:else}
   {#await import('./ScheduledTasks.svelte')}
     <p role="status">Loading schedules…</p>

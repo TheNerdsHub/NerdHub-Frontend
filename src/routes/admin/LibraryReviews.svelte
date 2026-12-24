@@ -82,7 +82,7 @@
         <ul>
           {#each page.items as game (game.id)}
             <li>
-              <a href={`/games/${game.id}`}>{game.name || 'Untitled game'} · {game.appid ? `Steam #${game.appid}` : game.librarySource || review.source}</a>
+              <a href={`/games/${game.id}`}>{game.name || 'Untitled Game'} · {game.appid ? `Steam #${game.appid}` : game.librarySource || review.source}</a>
               {#if !additions}<button disabled={busy} onclick={() => keep(game.id)}>Keep Copy</button>{/if}
             </li>
           {/each}

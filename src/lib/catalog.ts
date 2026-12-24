@@ -9,7 +9,7 @@ export type Facets = { genres: string[]; categories: string[]; owners: string[] 
 
 const staticCache = new Map<string, { expires: number; value: Promise<unknown> }>()
 const lifetime = 60_000
-const totals = new Map<string, { value: number; expires: number }>()
+const totals = new Map<string, { total: number; unfilteredTotal: number; expires: number }>()
 let generation = 0
 let revision: string | undefined
 let channel: BroadcastChannel | undefined
@@ -115,7 +115,7 @@ export function catalogCriteria(url: CatalogUrl) {
     search: p.get('q') ?? '',
     sort: sortOptions.find(([key]) => key === p.get('sort'))?.[0] ?? 'owners',
     descending: p.get('descending') !== 'false',
-    hideNoPrice: p.get('hideNoPrice') === 'true',
+    hideNoPrice: p.get('hideNoPrice') !== 'false',
     onlyOnSale: p.get('onlyOnSale') === 'true',
     multiOwner: p.get('multiOwner') === 'true',
     genres: p.getAll('genres').sort(),
@@ -127,28 +127,32 @@ export function catalogCriteria(url: CatalogUrl) {
 export async function catalogPage(fetcher: typeof fetch, criteria: ReturnType<typeof catalogCriteria>) {
   const { page, genres, categories, owners, ...filters } = criteria
   const p = new URLSearchParams({
-    page: String(page), includeTotal: String(page === 1), search: filters.search,
+    search: filters.search,
     sort: filters.sort, descending: String(filters.descending), hideNoPrice: String(filters.hideNoPrice),
     onlyOnSale: String(filters.onlyOnSale), multiOwner: String(filters.multiOwner),
   })
   for (const [key, values] of [['genres', genres], ['categories', categories], ['owners', owners]] as const) {
     for (const value of values) p.append(key, value)
   }
+  const key = p.toString()
+  const cached = totals.get(key)
+  const known = cached && cached.expires > Date.now() ? cached : undefined
+  p.set('page', String(page))
+  p.set('includeTotal', String(page === 1 || !known))
   const started = generation
   const result = await readJson<CatalogResult>(fetcher, `/api/catalog?${p}`)
-  p.set('page', '1')
-  p.set('includeTotal', 'true')
-  const key = p.toString()
   if (result.total !== null && started === generation) {
     totals.delete(key)
-    totals.set(key, { value: result.total, expires: Date.now() + lifetime })
+    totals.set(key, { total: result.total, unfilteredTotal: result.unfilteredTotal ?? result.total, expires: Date.now() + lifetime })
     if (totals.size > 100) {
       const oldest = totals.keys().next().value
       if (oldest) totals.delete(oldest)
     }
   }
-  const known = totals.get(key)
-  return { ...result, total: result.total ?? (known && known.expires > Date.now() ? known.value : null) }
+  return {
+    ...result, total: result.total ?? known?.total ?? null,
+    unfilteredTotal: result.unfilteredTotal ?? result.total ?? known?.unfilteredTotal ?? null,
+  }
 }
 
 export function ownerLabels(fetcher: typeof fetch) {

@@ -3,14 +3,17 @@
   import { editionLabel, type GameDetails, type PartyPlay } from '#lib/game-service'
   import PartySettings from './PartySettings.svelte'
 
-  let { game, busy, save, cancel }: {
+  let { game: current, busy, save, cancel }: {
     game: GameDetails
     busy: boolean
     save: (profile: PartyPlay | null, id: string, revision: number) => Promise<void>
     cancel: () => void
   } = $props()
 
-  let selected = $state(untrack(() => game.id))
+  // Keep the edition revisions paired with this draft during background catalog refreshes.
+  const game = untrack(() => current)
+  const matched = game.matchedAppId && game.editions?.find(item => item.appid === game.matchedAppId)
+  let selected = $state(matched ? matched.id : game.id)
   const edition = $derived(game.editions?.find(item => item.id === selected))
   const target = $derived(edition ? {
     ...game, id: edition.id, name: editionLabel(edition),
@@ -19,7 +22,7 @@
 </script>
 
 {#if game.editions?.length}
-  <label>Edition to review
+  <label>Edition to Review
     <select disabled={busy} bind:value={selected}>
       {#each game.editions as item}
         <option value={item.id}>{editionLabel(item)}</option>

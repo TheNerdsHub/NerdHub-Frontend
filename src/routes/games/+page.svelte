@@ -4,6 +4,7 @@
   import { onDestroy } from 'svelte'
   import { setCatalogLocation, sortOptions } from '#lib/catalog'
   import { catalogHref, saveCatalog, type CatalogCriteria } from '#lib/catalog-preferences'
+  import { titleLabel } from '#lib/labels'
   import GameCard from '#lib/ui/GameCard.svelte'
   import Library from '#lib/ui/Library.svelte'
   import Facet from '#lib/ui/Facet.svelte'
@@ -18,7 +19,7 @@
   const active = $derived([criteria.genres.length, criteria.owners.length, criteria.categories.length,
     criteria.hideNoPrice, criteria.onlyOnSale, criteria.multiOwner].filter(Boolean).length)
   const toggles = [
-    ['onlyOnSale', 'On Sale'], ['multiOwner', '2+ Owners'], ['hideNoPrice', 'Hide Unpriced Steam Games'],
+    ['onlyOnSale', 'On Sale'], ['multiOwner', '2+ Owners'], ['hideNoPrice', 'Hiding Unpriced Steam Games'],
   ] as const
   const total = $derived(data.result?.total)
   const pastEnd = $derived(!data.result?.items.length && data.criteria.page > 1)
@@ -64,7 +65,7 @@
 
 {#snippet searchBox()}
   <form class="catalog-controls" onsubmit={event => { event.preventDefault(); apply() }}>
-    <label><span class="visually-hidden">Search Games</span><input type="search" placeholder="Search games..." bind:value={search} oninput={changeSearch}></label>
+    <label><span class="visually-hidden">Search Games</span><input type="search" placeholder="Search Games..." bind:value={search} oninput={changeSearch}></label>
   </form>
 {/snippet}
 
@@ -84,7 +85,7 @@
   <button aria-pressed={criteria.onlyOnSale} onclick={() => apply({ onlyOnSale: !criteria.onlyOnSale })}>On Sale</button>
   <button aria-pressed={criteria.multiOwner} onclick={() => apply({ multiOwner: !criteria.multiOwner })}>2+ Owners</button>
   {#await data.facets then facets}
-    <Facet label="All Tags" selected={criteria.genres} options={facets.genres.map(value => ({ value, label: value }))}
+    <Facet label="All Tags" selected={criteria.genres} options={facets.genres.map(value => ({ value, label: titleLabel(value) }))}
       change={genres => apply({ genres })} />
     {#await data.owners then owners}
       <Facet label="All Owners" selected={criteria.owners} options={facets.owners.map(value => {
@@ -93,26 +94,29 @@
       }).sort((a, b) => a.label.localeCompare(b.label))} change={selected => apply({ owners: selected })} />
     {/await}
     <Facet label="All Categories" selected={criteria.categories}
-      options={facets.categories.map(value => ({ value, label: value }))} change={categories => apply({ categories })} />
+      options={facets.categories.map(value => ({ value, label: titleLabel(value) }))} change={categories => apply({ categories })} />
   {/await}
   <button onclick={clearFilters} disabled={!active && !search}>Clear Filters</button>
 {/snippet}
 
-<Library title="Game Library" subtitle={total == null ? '' : `${total.toLocaleString()} ${total === 1 ? 'Game' : 'Games'}`}
+<Library title="Game Library" subtitle={total == null ? '' : `${total}/${data.result?.unfilteredTotal ?? total} Games`}
   storageKey="games" {active} {controls} mobileSearch={searchBox}>
   {#await data.degraded then degraded}
     {#if degraded}<p role="alert">Some filters or owner names could not load. <button onclick={() => invalidateAll()}>Retry</button></p>{/if}
   {/await}
   {#if active || criteria.search}
-    <div class="filter-list" aria-label="Active filters">
+    <div class="filter-list" aria-label="Active Filters">
       {#if criteria.search}<button onclick={() => { search = ''; apply() }}>Search “{criteria.search}” ×</button>{/if}
       {#each toggles as [key, label]}
-        {#if criteria[key]}<button onclick={() => apply({ [key]: false })}>Remove {label} ×</button>{/if}
+        {#if criteria[key]}
+          <button aria-label={key === 'hideNoPrice' ? 'Show Unpriced Steam Games' : 'Remove ' + label}
+            onclick={() => apply({ [key]: false })}>{label} ×</button>
+        {/if}
       {/each}
       {#each ['genres', 'categories'] as name}
         {@const key = name as 'genres' | 'categories'}
         {#each criteria[key] as value}
-          <button onclick={() => apply({ [key]: criteria[key].filter(item => item !== value) })}>{value} ×</button>
+          <button onclick={() => apply({ [key]: criteria[key].filter(item => item !== value) })}>{titleLabel(value)} ×</button>
         {/each}
       {/each}
       {#await data.owners then owners}

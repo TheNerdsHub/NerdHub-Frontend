@@ -1,9 +1,48 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { catalogChanged, catalogCriteria, catalogPage, gameHref, ownerLabels, readJson, ApiError } from '../src/lib/catalog.ts'
+import { catalogHref, restoreCatalog } from '../src/lib/catalog-preferences.ts'
+import { titleLabel } from '../src/lib/labels.ts'
 
 const criteria = page => catalogCriteria(new URL('https://test.invalid/games?page=' + page))
 const response = total => Response.json({ items: [], hasMore: true, total })
+
+test('library defaults to owners descending with unpriced Steam games hidden and honors explicit choices', () => {
+  const defaults = restoreCatalog(new URL('https://test.invalid/games'))
+  assert.equal(defaults.sort, 'owners')
+  assert.equal(defaults.descending, true)
+  assert.equal(defaults.hideNoPrice, true)
+  assert.equal(criteria(2).hideNoPrice, true)
+  const all = { ...defaults, hideNoPrice: false, sort: 'price', descending: false }
+  assert.equal(catalogHref(all), '/games?sort=price&descending=false&hideNoPrice=false')
+  assert.deepEqual(restoreCatalog(new URL(catalogHref(all), 'https://test.invalid')), all)
+})
+
+test('a deep link counts matches and all games once, then reuses both totals until invalidation', async () => {
+  catalogChanged()
+  const calls = []
+  const request = async path => {
+    const p = new URL(path, 'https://test.invalid').searchParams
+    const count = p.get('includeTotal') === 'true'
+    calls.push(count)
+    return Response.json({ items: [], hasMore: true, total: count ? 120 : null, unfilteredTotal: count ? 170 : null })
+  }
+  for (const page of [2, 3]) {
+    const result = await catalogPage(request, criteria(page))
+    assert.equal(result.total, 120)
+    assert.equal(result.unfilteredTotal, 170)
+  }
+  catalogChanged()
+  await catalogPage(request, criteria(3))
+  assert.deepEqual(calls, [true, false, true])
+})
+
+test('descriptive labels keep acronyms, small words and mixed-case platform names', () => {
+  assert.equal(titleLabel('Browse the library'), 'Browse the Library')
+  assert.equal(titleLabel('multi-player with PvP and VR'), 'Multi-Player with PvP and VR')
+  assert.equal(titleLabel('Remote play on iOS'), 'Remote Play on iOS')
+  assert.equal(titleLabel('Sort by'), 'Sort By')
+})
 
 test('card links preserve the chosen edition while sharing canonical and manual fallbacks', () => {
   assert.equal(gameHref({ id: 'a', appid: 30, matchedAppId: 40 }), '/games/40')

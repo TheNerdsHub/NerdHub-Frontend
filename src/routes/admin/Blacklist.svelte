@@ -3,6 +3,7 @@
   import { gameService, type ManualBlacklistEntry } from '#lib/game-service'
   import AppLinks from './AppLinks.svelte'
 
+  let nonSteam = $state(false)
   let ids = $state<number[]>([])
   let query = $state('')
   let loading = $state(true)
@@ -94,72 +95,79 @@
   }
 </script>
 
-
-
 <section class="panel blacklist">
-  <div class="section-heading">
-    <h2>Game Blacklist{loading || error ? '' : ` (${ids.length})`}</h2>
-    <button disabled={loading || saving} onclick={() => reload()}>Refresh Blacklist</button>
+  <div class="pill-bar" role="group" aria-label="Blacklist Type">
+    <button type="button" aria-pressed={!nonSteam} onclick={() => nonSteam = false}>Steam Blacklist</button>
+    <button type="button" aria-pressed={nonSteam} onclick={() => nonSteam = true}>Non-Steam Blacklist</button>
   </div>
-  <p class="muted">Library syncs, game detail refreshes and price updates skip these App IDs. Blacklisting keeps existing games in the catalog. Use Find in Catalog to review or delete one.</p>
-  {#if notice}<p role="status">{notice}</p>{/if}
-  {#if loading}
-    <p>Loading blacklist…</p>
-  {:else if error}
-    <p role="alert" class="error">{error}</p>
-  {:else}
-    <label>Search Blacklist by App ID
-      <input type="search" inputmode="numeric" placeholder="Enter a Steam App ID" disabled={saving} bind:value={query}>
-    </label>
-    {#if saveError}<p role="alert" class="error">{saveError}</p>{/if}
-    {#if input && !candidate}
-      <p>Enter a whole App ID from 1 to 2147483647 without leading zeros.</p>
-    {:else if candidate && !ids.includes(candidate)}
-      {@const id = candidate}
-      <div class="actions candidate">
-        <span>App ID {id} isn’t blacklisted.</span>
-        <AppLinks {id} />
-        <button class="primary" disabled={saving} onclick={() => change(id, true)}>Add App ID {id} to Blacklist</button>
-      </div>
-    {:else if !ids.length}
-      <p>No games are blacklisted.</p>
-    {/if}
-    <ul>
-      {#each matches as id (id)}
-        <li>
-          <strong>App ID {id}</strong>
+  {#if !nonSteam}
+    <div class="section-heading">
+      <h2>Steam Blacklist{loading || error ? '' : ` (${ids.length})`}</h2>
+      <button disabled={loading || saving} onclick={() => reload()}>Refresh Blacklist</button>
+    </div>
+    <p class="muted">Library syncs, game detail refreshes and price updates skip these App IDs. Blacklisting keeps existing games in the catalog. Use Find in Catalog to review or delete one.</p>
+    {#if notice}<p role="status">{notice}</p>{/if}
+    {#if loading}
+      <p>Loading blacklist…</p>
+    {:else if error}
+      <p role="alert" class="error">{error}</p>
+    {:else}
+      <label>Search Blacklist by App ID
+        <input type="search" inputmode="numeric" placeholder="Enter a Steam App ID" disabled={saving} bind:value={query}>
+      </label>
+      {#if saveError}<p role="alert" class="error">{saveError}</p>{/if}
+      {#if input && !candidate}
+        <p>Enter a whole App ID from 1 to 2147483647 without leading zeros.</p>
+      {:else if candidate && !ids.includes(candidate)}
+        {@const id = candidate}
+        <div class="actions candidate">
+          <span>App ID {id} isn’t blacklisted.</span>
           <AppLinks {id} />
-          <a class="find" href={`/admin?section=games&tool=manage&appid=${id}`}>Find in Catalog</a>
-          <button aria-label={`Remove App ID ${id} from Blacklist`} disabled={saving} onclick={() => change(id, false)}>Remove from Blacklist</button>
-        </li>
-      {/each}
-    </ul>
-  {/if}
-  <div class="section-heading">
-    <h3>Non-Steam Blacklist{manualLoading ? '' : ` (${manual.length})`}</h3>
-    <button type="button" disabled={manualLoading || manualSaving} onclick={reloadManual}>Refresh Non-Steam Blacklist</button>
-  </div>
-  {#if manualLoading}<p role="status">Loading non-Steam blacklist…</p>{/if}
-  {#if manualError}<p class="error" role="alert">{manualError}</p>{/if}
-  {#if manual.length}
-    <ul>
-      {#each manual as entry (entry.id)}
-        <li>
-          <strong>{entry.name ?? 'Untitled Game'}</strong>
-          <span>{[entry.source ?? 'Manual', entry.platform].filter(Boolean).join(' · ')}</span>
-          <button class="find" type="button" disabled={manualLoading || manualSaving}
-            aria-label={`Remove ${entry.name ?? 'Untitled Game'} from Non-Steam Blacklist`}
-            onclick={() => unblock(entry)}>Remove from Blacklist</button>
-        </li>
-      {/each}
-    </ul>
-  {:else if !manualLoading && !manualError}
-    <p>No non-Steam games are blacklisted.</p>
+          <button class="primary" disabled={saving} onclick={() => change(id, true)}>Add App ID {id} to Blacklist</button>
+        </div>
+      {:else if !ids.length}
+        <p>No games are blacklisted.</p>
+      {/if}
+      <ul>
+        {#each matches as id (id)}
+          <li>
+            <strong>App ID {id}</strong>
+            <AppLinks {id} />
+            <a class="find" href={`/admin?section=games&tool=manage&appid=${id}`}>Find in Catalog</a>
+            <button aria-label={`Remove App ID ${id} from Blacklist`} disabled={saving} onclick={() => change(id, false)}>Remove from Blacklist</button>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+  {:else}
+    <div class="section-heading">
+      <h2>Non-Steam Blacklist{manualLoading ? '' : ` (${manual.length})`}</h2>
+      <button type="button" disabled={manualLoading || manualSaving} onclick={reloadManual}>Refresh Non-Steam Blacklist</button>
+    </div>
+    {#if manualLoading}<p role="status">Loading non-Steam blacklist…</p>{/if}
+    {#if manualError}<p class="error" role="alert">{manualError}</p>{/if}
+    {#if manual.length}
+      <ul>
+        {#each manual as entry (entry.id)}
+          <li>
+            <strong>{entry.name ?? 'Untitled Game'}</strong>
+            <span>{[entry.source ?? 'Manual', entry.platform].filter(Boolean).join(' · ')}</span>
+            <button class="find" type="button" disabled={manualLoading || manualSaving}
+              aria-label={`Remove ${entry.name ?? 'Untitled Game'} from Non-Steam Blacklist`}
+              onclick={() => unblock(entry)}>Remove from Blacklist</button>
+          </li>
+        {/each}
+      </ul>
+    {:else if !manualLoading && !manualError}
+      <p>No non-Steam games are blacklisted.</p>
+    {/if}
   {/if}
 </section>
 
 <style>
   .blacklist { grid-column: 1 / -1; }
+  .pill-bar { margin-bottom: 1.25rem; }
+  .pill-bar button { border-radius: 2rem; }
   label { display: grid; gap: .35rem; max-width: 22rem; }
   .candidate { margin-top: .75rem; }
   ul:empty { display: none; }

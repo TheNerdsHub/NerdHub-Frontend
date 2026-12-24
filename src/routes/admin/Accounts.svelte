@@ -141,8 +141,8 @@
     <form class="control-stack" bind:this={mappingFormElement} onsubmit={save}>
       <label>Steam ID <input required readonly={editing} bind:value={mappingForm.steamId}></label>
       <label>Username <input required bind:value={mappingForm.username}></label>
-      <label>Nickname (optional) <input bind:value={mappingForm.nickname}></label>
-      <label>Discord ID (optional) <input bind:value={mappingForm.discordId}></label>
+      <label>Nickname (Optional) <input bind:value={mappingForm.nickname}></label>
+      <label>Discord ID (Optional) <input bind:value={mappingForm.discordId}></label>
       {#if editing}<button type="button" disabled={submitting} onclick={() => { mappingForm = empty(); editing = false; submitError = '' }}>Cancel</button>{/if}
       <button type="submit" class="primary" disabled={submitting}>{submitting ? 'Saving…' : 'Save Account'}</button>
     </form>
@@ -151,10 +151,10 @@
   </section>
   <section class="panel control-stack">
     <h2>Update Owned Games</h2>
-    <label>Steam IDs (comma separated)
+    <label>Steam IDs (Comma Separated)
       <textarea id="steam-sync-ids" rows="3" bind:value={steamIds}></textarea>
     </label>
-    <label>App IDs (optional, comma separated)
+    <label>App IDs (Optional, Comma Separated)
       <input placeholder="Leave blank to update full libraries" bind:value={appIds}>
     </label>
     {#if !enabled}<small>A Steam Web API key is required to sync libraries.</small>{/if}
@@ -163,7 +163,7 @@
         <SyncFailures {operationId} {result} />
       {/snippet}
     </JobRunner>
-    <a href="/admin?section=imports&tool=changes">Review library changes</a>
+    <a href="/admin?section=imports&tool=changes">Review Library Changes</a>
   </section>
 
 </div>
@@ -185,7 +185,11 @@
   details { margin-top: .5rem; }
   summary { color: var(--muted); font-size: var(--text-small); }
   .accounts td { vertical-align: middle; }
-  .accounts th:first-child { width: 4rem; }
+  .accounts th:first-child { width: 5.25rem; white-space: nowrap; }
+  @container (width > 46rem) {
+    .accounts th:last-child, .accounts td:last-child:not([colspan]) { text-align: end; }
+    .accounts td:last-child .actions { justify-content: end; }
+  }
   @media (min-width: 66rem) {
     .accounts { grid-template-columns: minmax(0, 1fr) minmax(20rem, 30%); }
     .users > .table-wrap { max-height: 65vh; }

@@ -222,10 +222,10 @@
       onclick={() => switchQueue('ignored')}>Steam Ignore List</button>
   </div>
 
-  <div hidden={!steamReview && !steamIgnored}>
-    {#if steamReview || steamIgnored}
-      <p class="muted">A scan ignores games that return zero Steam results. Restored games stay available for manual review.</p>
-    {/if}
+  {#if steamReview || steamIgnored}
+    <p class="muted">A scan ignores games that return zero Steam results. Restored games stay available for manual review.</p>
+  {/if}
+  <div hidden={!steamReview}>
     <JobRunner title="Steam match scan" label="Scan for Steam Matches" start={gameService.scanSteamMatches}
       onComplete={onChanged} />
   </div>
@@ -267,7 +267,7 @@
             <input bind:this={searchInput} bind:value={title} required={steamReview || !igdbId.trim()} maxlength="200" disabled={saving}>
           </label>
           {#if !steamReview}
-            <label>IGDB ID (optional)
+            <label>IGDB ID (Optional)
               <input type="text" inputmode="numeric" pattern="[0-9]+" maxlength="19" bind:value={igdbId} disabled={saving}>
             </label>
           {/if}
@@ -329,7 +329,7 @@
   <div class="control-stack" hidden={queue !== 'all'}>
     <div class="actions">
       <button type="button" disabled={selecting || saving} onclick={selectAllSteam}>
-        {selecting ? 'Selecting pending apps…' : 'Select All Steam Pending'}
+        {selecting ? 'Selecting Pending Apps…' : 'Select All Steam Pending'}
       </button>
       {#if steamIds.size}
         <span role="status">{steamIds.size} selected</span>

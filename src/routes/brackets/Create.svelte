@@ -75,11 +75,11 @@
         </div>
       </details>
       {#if !template}
-        <label>Pick Deadline (optional)
+        <label>Pick Deadline (Optional)
           <input type="datetime-local" bind:value={deadline} />
         </label>
         <p class="muted">Use your local time. A deadline locks picks before results can be entered and enables standings. Leave blank for a casual bracket.</p>
-        <label><input type="checkbox" bind:checked={discordEnabled}> Enable Discord commands</label>
+        <label><input type="checkbox" bind:checked={discordEnabled}> Enable Discord Commands</label>
         <p class="muted">Members can check status and server managers can record winners with /bracket.</p>
       {/if}
     </div>

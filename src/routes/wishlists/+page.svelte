@@ -38,7 +38,7 @@
 <svelte:head><title>Steam Wishlists · NerdHub</title></svelte:head>
 <Access>
   <h1>Steam Wishlists</h1>
-  <div class="pill-bar title-row" role="group" aria-label="Wishlist views">
+  <div class="pill-bar title-row" role="group" aria-label="Wishlist Views">
     <button aria-pressed={view === 'account'} onclick={() => view = 'account'}>By Account</button>
     <button aria-pressed={view === 'deals'} onclick={() => view = 'deals'}>Deals &amp; Overlap</button>
     {#if session.user}

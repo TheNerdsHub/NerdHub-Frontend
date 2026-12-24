@@ -32,6 +32,20 @@
   --gold: #915500;
   --error: #b72334;
 }
+@media (forced-colors: none) {
+  :root { --scroll-thumb: color-mix(in srgb, var(--muted) 72%, var(--panel)); }
+  @supports not selector(::-webkit-scrollbar) {
+    :root { scrollbar-color: var(--scroll-thumb) var(--surface); }
+  }
+  ::-webkit-scrollbar { width: .85rem; height: .85rem; }
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: var(--surface); }
+  ::-webkit-scrollbar-thumb {
+    border: .2rem solid var(--surface);
+    border-radius: 1rem;
+    background: var(--scroll-thumb);
+  }
+  ::-webkit-scrollbar-thumb:hover { background: var(--accent); }
+}
 * { box-sizing: border-box; }
 body { margin: 0; font-size: var(--text-body); }
 h1, h2, h3, legend { font-weight: 700; letter-spacing: -.025em; line-height: 1.25; }
@@ -46,7 +60,7 @@ button.primary:hover, .button.primary:hover { filter: brightness(1.08); }
 button:focus-visible, .card-link:focus-visible { outline-offset: -3px; }
 dialog { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: .9rem; }
 dialog::backdrop { background: #050a17b8; }
-.shell.wide { width: min(100% - 2rem, 100rem); }
+.shell.wide { width: calc(100% - 2rem); }
 
 h1, h2, h3, p { margin-block: 0 0.65rem; }
 h1 { font-size: var(--text-title); }
@@ -232,7 +246,7 @@ button:disabled { opacity: .65; cursor: default; }
 .playtime-player { margin-top: .65rem; border-top: 1px solid var(--line); padding-top: .65rem; }
 .quote-group { margin-bottom: 1.35rem; }
 .quote-group .section-heading { margin-bottom: .55rem; }
-.quote-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); gap: .85rem; }
+.quote-grid { display: grid; gap: .85rem; }
 blockquote { margin: 0 0 .75rem; font-style: italic; overflow-wrap: anywhere; }
 .kanban { display: flex; align-items: start; gap: .8rem; overflow: auto; }
 .kanban .quote-group { flex: 0 0 min(19rem, 86%); }
@@ -276,11 +290,11 @@ pre { max-height: 15rem; overflow: auto; padding: .65rem; background: var(--surf
 }
 
 /* Fixed page density keeps the same 48 cards aligned across sidebar states. */
-.games-grid { grid-template-columns: repeat(var(--columns, 1), minmax(0, 1fr)); }
-@media (min-width: 600px) { .games-grid { --columns: 2; } }
-@media (min-width: 1024px) { .games-grid { --columns: 4; } }
-@media (min-width: 1024px) and (max-width: 1100px) and (orientation: portrait) { .games-grid { --columns: 2; } }
-@media (min-width: 1440px) { .games-grid { --columns: 6; } }
+:is(.games-grid, .quote-grid) { grid-template-columns: repeat(var(--columns, 1), minmax(0, 1fr)); }
+@media (min-width: 600px) { :is(.games-grid, .quote-grid) { --columns: 2; } }
+@media (min-width: 1024px) { :is(.games-grid, .quote-grid) { --columns: 4; } }
+@media (min-width: 1024px) and (max-width: 1100px) and (orientation: portrait) { :is(.games-grid, .quote-grid) { --columns: 2; } }
+@media (min-width: 1440px) { :is(.games-grid, .quote-grid) { --columns: 6; } }
 .game-card { min-width: 0; }
 .game-card .pricing { margin-top: auto; font-size: var(--text-small); font-variant-numeric: tabular-nums; }
 .game-card .pricing strong { font-size: var(--text-body); }

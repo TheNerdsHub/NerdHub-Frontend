@@ -100,7 +100,7 @@
 {/if}
 {#if regionChanged && watch}
   <section class="panel control-stack">
-    <h2>Store region changed</h2>
+    <h2>Store Region Changed</h2>
     <p>Your alerts for {watch.settings.country.toUpperCase()} / {watch.settings.currency} are paused.
       The current store uses {watch.currentCountry.toUpperCase()} / {watch.currentCurrency}.
       {watch.currentCurrency === watch.settings.currency
@@ -124,15 +124,15 @@
       {#if data}<span class="badge">{data.total} {data.total === 1 ? 'game' : 'games'} · {data.country.toUpperCase()} / {data.currency}</span>{/if}
     </div>
     <div class="actions">
-      <label>Game <input type="search" placeholder="Search wishlists" maxlength="120" bind:value={search} oninput={() => page = 1}></label>
+      <label>Game <input type="search" placeholder="Search Wishlists" maxlength="120" bind:value={search} oninput={() => page = 1}></label>
       <label>Store
         <select bind:value={store} onchange={() => page = 1}>
-          <option value="">All stores</option>
+          <option value="">All Stores</option>
           {#each data?.stores ?? [] as option}<option value={option}>{option}</option>{/each}
         </select>
       </label>
-      <label><input type="checkbox" bind:checked={shared} onchange={() => page = 1}> Two or more people</label>
-      <label><input type="checkbox" bind:checked={sales} onchange={() => page = 1}> On sale or free</label>
+      <label><input type="checkbox" bind:checked={shared} onchange={() => page = 1}> Two or More People</label>
+      <label><input type="checkbox" bind:checked={sales} onchange={() => page = 1}> On Sale or Free</label>
     </div>
     <small>Includes synced lists only. Sales and alerts use prices observed within 48 hours. Other stores need confirmed Steam compatibility for alerts.</small>
   </section>
@@ -173,7 +173,7 @@
           {#if watch && !regionChanged && item.inCatalog}
             {#if editing === item.appId}
               <form class="control-stack" onsubmit={event => saveTarget(event, item)}>
-                <label>Target price ({data.currency})
+                <label>Target Price ({data.currency})
                   <input type="number" inputmode="decimal" required min="0" max="1000000" step="0.01" bind:value={target}>
                 </label>
                 <div class="actions">

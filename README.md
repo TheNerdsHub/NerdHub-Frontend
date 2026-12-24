@@ -21,17 +21,21 @@ OIDC provider. The production image serves the frontend and API from one origin.
 
 ## Finding the main workflows
 
-- **Games** shows the full library, including unpriced entries. Hide Unpriced is opt-in and a saved choice survives a return visit. Clear Filters brings back all titles. Selected facets keep their names and counts. A linked edition with a nonempty achievement list gets a jump link and panel. Owner progress loads when the section approaches the viewport.
-- **Game Night** uses the same party rules as Discord. Unverified multiplayer and cross-play are separate opt-ins. Save up to five games to the group shortlist, which persists until replaced. Preview it with `/shortlist` before explicitly choosing channel visibility.
+- **Games** opens the catalog sorted by owner count descending and hides unpriced Steam entries by default. Saved preferences and explicit URL settings, including `hideNoPrice=false`, take precedence. Clear Filters brings back all titles. Selected facets keep their names and counts. A linked edition with a nonempty achievement list gets a jump link and panel. Owner progress loads when the section approaches the viewport.
+- **Games → Schedule Game Night** uses the same party rules as Discord. Unverified multiplayer and cross-play are separate opt-ins. Save up to five games to the group shortlist, which persists until replaced. Preview it with `/shortlist` before explicitly choosing channel visibility.
 - **My Profile** stores a display name and optional handles or links for six platforms. Linked accounts from **Admin → Accounts** appear automatically when the session supplies a matching Steam or Discord ID. Editing profile handles leaves those mappings unchanged. Personal profiles and **Wishlists → Price Alerts** require an individual session. The inbox is opt-in.
 - **Quotes** lets members search, filter and link to individual quotes. Admins choose **Edit Quotes** to reveal Delete in Grid, Table and Kanban. **Done Editing**, Escape or leaving the archive hides the controls. A deletion still requires confirmation.
-- **Admin** opens Manage Games first. Deep links include `/admin?section=games&tool=party` for reports, `/admin?section=games&tool=history` for undo, `/admin?section=imports&tool=changes` for library reconciliation and `/admin?section=maintenance&tool=runs` for job recovery. Review tools fetch their own data when opened.
+- **Profile → Admin** opens Manage Games first. When OIDC is disabled, Admin is a direct link. **About** displays the app and Discord bot versions under `/admin?section=about`. Deep links include `/admin?section=games&tool=party` for reports, `/admin?section=games&tool=history` for undo, `/admin?section=imports&tool=changes` for library reconciliation and `/admin?section=maintenance&tool=runs` for job recovery. Review tools fetch their own data when opened.
+
+- **Edit Party Play** on game details and **Admin → Games → Party Play → Reviewed Games** edit the same per-edition settings. Leave **Compatible Stores** empty for same-store matches. Enter two or more distinct stores to confirm crossplay, then select any compatible merged editions. **Add Free Version** supports optional ads and an ad-free price per store and mode. Keep mobile-only versions unchecked under **Supported Desktop Systems**.
 
 ## UI conventions
 
 `src/routes/catalog.css` defines shared text sizes for both themes. Use `--text-small` for secondary labels, `--text-body` for content and controls, `--text-subtitle` and `--text-section` for headings and `--text-title` for the page title. The default body is 1rem. Keep form controls readable and let user-supplied names wrap.
 
-Games has a 100rem maximum width and 48 cards per page. The grid and placeholders use one column below 600 CSS pixels, two from 600, four from 1024 and six from 1440. Portrait layouts from 1024 through 1100 keep two columns. The sidebar can collapse without changing the grid count. Reading widths and other card grids are independent.
+Games and Quotes show matching and total counts, with 48 entries per page. Both grids scale to the viewport with 1rem outer margins. The grids and placeholders use one column below 600 CSS pixels, two from 600, four from 1024 and six from 1440. Portrait layouts from 1024 through 1100 keep two columns. The sidebar can collapse without changing the grid count. Reading widths and other card grids are independent.
+
+Use title case for headings, filter choices and actions. Keep entered names and quote content as written. `titleLabel` formats descriptive metadata for display while preserving the exact value sent to filters.
 
 Use `src/lib/api.ts` for HTTP transport. Pass the route’s SvelteKit fetch function through catalog loads and keep caching in `src/lib/catalog.ts`. Publish catalog mutations with `catalogChanged()` so other tabs can invalidate grouped detail, facet and count data. Fetch a fresh revision after a conflict before retrying an edit.
 
@@ -47,7 +51,7 @@ npm test
 npm run build
 ```
 
-The static build prerenders home, the catalog shell, and About. The unified ASP.NET
+The static build prerenders home and the catalog shell. About is now part of the admin dashboard. The unified ASP.NET
 image serves these pages, the dynamic route fallback, and the hashed assets. Run
 `./tests/e2e/run.sh` and `./tests/mobile-benchmark/run.sh` from NerdHub-Docker
 for integration and mobile checks.

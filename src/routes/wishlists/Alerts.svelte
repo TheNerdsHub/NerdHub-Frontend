@@ -28,15 +28,15 @@
   <div class="control-stack">
     <form class="panel control-stack" onsubmit={preferences}>
       <h2>Delivery</h2>
-      <label><input type="checkbox" disabled={regionChanged || saving} bind:checked={enabled}> Send alerts to my NerdHub inbox</label>
+      <label><input type="checkbox" disabled={regionChanged || saving} bind:checked={enabled}> Send Alerts to My NerdHub Inbox</label>
       <small>Look for a fresh, compatible price at or below your target every 10 minutes. Alerts stay on this page.</small>
-      <label><input type="checkbox" disabled={regionChanged || saving} bind:checked={quiet}> Set quiet hours</label>
+      <label><input type="checkbox" disabled={regionChanged || saving} bind:checked={quiet}> Set Quiet Hours</label>
       {#if quiet}
         <div class="actions">
           <label>From <input type="time" required bind:value={start}></label>
           <label>Until <input type="time" required bind:value={end}></label>
         </div>
-        <label>Time zone
+        <label>Time Zone
           <select bind:value={timeZone}>
             {#each [...new Set([original.timeZoneId, zone, 'UTC'])] as option}
               <option value={option}>{option}</option>
@@ -54,7 +54,7 @@
           <div>{target.name || `Steam App ${target.appId}`}
             <strong>{money(target.amount, watch.settings.currency)}</strong>
           </div>
-          <button disabled={saving || regionChanged} aria-label={`Remove target for ${target.name || target.appId}`}
+          <button disabled={saving || regionChanged} aria-label={`Remove Target for ${target.name || target.appId}`}
             onclick={() => save({ ...watch.settings, targets: watch.settings.targets.filter(t => t.appId !== target.appId) })}>Remove</button>
         </div>
       {:else}

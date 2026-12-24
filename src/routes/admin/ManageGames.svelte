@@ -45,6 +45,7 @@
     busy = true
     try {
       editing = await gameService.getById(game.id)
+      if (game.matchedAppId) editing.matchedAppId = game.matchedAppId
       await tick()
       document.getElementById('party-settings')?.scrollIntoView({ block: 'start', behavior: 'instant' })
     } catch (failure) {
@@ -89,7 +90,15 @@
     notice = error = ''
     try {
       await gameService.setPartyPlay(id, partyPlay, editRevision, editing.id)
-      games = games.map(game => game.id === id ? { ...game, partyPlay, editRevision: editRevision + 1 } : game)
+      games = games.map(game => {
+        if (game.id !== editing?.id) return game
+        const selected = game.matchedAppId ? game.matchedAppId === edition?.appid : game.id === id
+        return {
+          ...game,
+          ...(selected && { partyPlay }),
+          ...(game.id === id && { editRevision: editRevision + 1 }),
+        }
+      })
       catalogChanged()
       editing = null
       notice = partyPlay ? `Party settings saved for ${name}.` : `Party settings cleared for ${name}.`

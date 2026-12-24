@@ -6,9 +6,9 @@
     game: GameDetails; busy: boolean; save: (profile: PartyPlay | null) => Promise<void>; cancel: () => void
   } = $props()
   const original = untrack(() => game.partyPlay)
-  const modes = ['Native', 'Mod only', 'Native and mod', 'Solo'] as const
+  const modes = ['Native', 'Mod Only', 'Native and Mod', 'Solo'] as const
   let type = $state<typeof modes[number]>(original?.solo ? 'Solo' : original?.mod
-    ? original.minPlayers ? 'Native and mod' : 'Mod only' : 'Native')
+    ? original.minPlayers ? 'Native and Mod' : 'Mod Only' : 'Native')
   let nativeMin = $state(original?.minPlayers ?? 2)
   let nativeMax = $state(original?.maxPlayers ?? 4)
   let modMin = $state(original?.mod?.minPlayers ?? (original?.mod ? (original.maxPlayers ?? 4) + 1 : 2))
@@ -17,19 +17,30 @@
   let version = $state(original?.mod?.version ?? '')
   let setupUrl = $state(original?.mod?.setupUrl ?? '')
   let allPlayers = $state(original?.mod?.allPlayers ?? true)
-  const native = $derived(type === 'Native' || type === 'Native and mod')
-  const modded = $derived(type === 'Mod only' || type === 'Native and mod')
+  const native = $derived(type === 'Native' || type === 'Native and Mod')
+  const modded = $derived(type === 'Mod Only' || type === 'Native and Mod')
+  const freeVersion = () => ({ store: '', withAds: false, adFreePrice: '', systems: [] as string[] })
   const options = (spec?: PartyPlay | PartyPlay['mod']) => ({
     connection: spec?.connection ?? original?.connection ?? 'online',
     singleCopy: spec?.singleCopy ?? original?.singleCopy ?? false,
     stores: (spec?.stores ?? original?.stores ?? []).join(', '),
+    freeVersions: (spec?.freeVersions ?? []).map(item => ({
+      store: item.store, withAds: item.withAds, adFreePrice: item.adFreePrice ?? '', systems: [...(item.systems ?? [])],
+    })),
     editionIds: (spec?.editionIds ?? original?.editionIds ?? [])
       .filter(id => game.editions?.some(item => item.id === id && id !== game.id)),
   })
   const base = $state(options(original ?? undefined))
   const mod = $state(options(original?.mod))
   function fields(value: typeof base): PlayOptions {
-    return { ...value, stores: [...new Set(value.stores.split(',').map(store => store.trim()).filter(Boolean))] }
+    return {
+      ...value,
+      stores: [...new Set(value.stores.split(',').map(store => store.trim()).filter(Boolean))],
+      freeVersions: value.freeVersions.map(item => ({
+        store: item.store.trim(), withAds: item.withAds, systems: item.systems,
+        adFreePrice: item.withAds ? item.adFreePrice.trim() || undefined : undefined,
+      })),
+    }
   }
   function submit(event: SubmitEvent) {
     event.preventDefault()
@@ -45,18 +56,62 @@
 {#snippet rules(values: typeof base)}
   <label>Connection
     <select bind:value={values.connection}>
-      <option value="online">Online</option><option value="remote">Remote play</option>
-      <option value="local">Local only</option><option value="lan">LAN only</option>
+      <option value="online">Online</option><option value="remote">Remote Play</option>
+      <option value="local">Local Only</option><option value="lan">LAN Only</option>
     </select>
   </label>
-  <label><input type="checkbox" bind:checked={values.singleCopy}> One owner can host the group</label>
-  <label>Compatible stores
+  <label><input type="checkbox" bind:checked={values.singleCopy}> One Owner Can Host the Group</label>
+  <label>Compatible Stores
     <input bind:value={values.stores} placeholder="Steam, GOG, Xbox">
   </label>
-  <small>Leave blank to match copies from the same store. Only list stores confirmed to work together.</small>
+  <small><strong>Crossplay</strong> is confirmed by listing two or more different stores, separated by commas.
+    Leave this blank for same-store play. One store restricts this mode to that store.
+    Aliases such as PS and PlayStation count as one store.</small>
+  <fieldset class="control-stack versions">
+    <legend>Free Versions</legend>
+    <small>List stores or platforms that offer this mode for free. Paid store prices stay unchanged.
+      If you listed compatible stores above, include each free store there.</small>
+    {#each values.freeVersions as version, index}
+      <div class="control-stack version">
+        <div class="range">
+          <label>Free Store or Platform
+            <input required maxlength="80" placeholder="Google Play" bind:value={version.store}>
+          </label>
+          <label>Access
+            <select bind:value={version.withAds}>
+              <option value={false}>Free</option>
+              <option value={true}>Free with Ads</option>
+            </select>
+          </label>
+        </div>
+        {#if version.withAds}
+          <label>Ad-Free Price (Optional)
+            <input maxlength="40" placeholder="1.99 USD" bind:value={version.adFreePrice}>
+          </label>
+        {/if}
+        <div>
+          <strong>Supported Desktop Systems</strong>
+          <div class="actions">
+            {#each ['Windows', 'Mac', 'Linux'] as system}
+              <label><input type="checkbox" checked={version.systems.includes(system)}
+                onchange={event => {
+                  version.systems = event.currentTarget.checked
+                    ? [...version.systems, system] : version.systems.filter(name => name !== system)
+                }}> {system}</label>
+            {/each}
+          </div>
+          <small>Leave unchecked for mobile or console versions.</small>
+        </div>
+        <div><button type="button" onclick={() => values.freeVersions.splice(index, 1)}>Remove Free Version</button></div>
+      </div>
+    {/each}
+    <div><button type="button" disabled={values.freeVersions.length >= 32}
+      onclick={() => values.freeVersions.push(freeVersion())}>Add Free Version</button></div>
+  </fieldset>
   {#if game.editions?.length}
     <fieldset class="control-stack">
-      <legend>Compatible editions</legend>
+      <legend>Compatible Editions</legend>
+      <small>Only select editions confirmed to work together. The store rules above apply to their copies too.</small>
       {#each game.editions.filter(edition => edition.id !== game.id) as edition}
         <label><input type="checkbox" checked={values.editionIds.includes(edition.id)}
           onchange={event => {
@@ -74,28 +129,28 @@
   <fieldset class="control-stack" disabled={busy} aria-label={`Party Settings for ${game.name}`}>
     <legend>Party Settings</legend>
     <strong>{game.name}</strong>
-    <label>How can people play?
+    <label>How Can People Play?
       <select bind:value={type}>{#each modes as mode}<option value={mode}>{mode}</option>{/each}</select>
     </label>
     {#if native}
-      <h3>Without mods</h3>
+      <h3>Without Mods</h3>
       <div class="range">
-        <label>Minimum players<input required min="2" max="2147483647" type="number" bind:value={nativeMin}></label>
-        <label>Maximum players<input required min={nativeMin} max="2147483647" type="number" bind:value={nativeMax}></label>
+        <label>Minimum Players<input required min="2" max="2147483647" type="number" bind:value={nativeMin}></label>
+        <label>Maximum Players<input required min={nativeMin} max="2147483647" type="number" bind:value={nativeMax}></label>
       </div>
       {@render rules(base)}
     {/if}
     {#if modded}
-      <h3>With a mod</h3>
+      <h3>With a Mod</h3>
       <div class="range">
-        <label>Mod minimum<input required min="2" max="2147483647" type="number" bind:value={modMin}></label>
-        <label>Mod maximum<input required min={modMin} max="2147483647" type="number" bind:value={modMax}></label>
+        <label>Mod Minimum<input required min="2" max="2147483647" type="number" bind:value={modMin}></label>
+        <label>Mod Maximum<input required min={modMin} max="2147483647" type="number" bind:value={modMax}></label>
       </div>
-      <label>Mod name<input required maxlength="100" bind:value={name}></label>
-      <label>Tested version<input maxlength="80" bind:value={version}></label>
-      <label>Setup guide<input type="url" maxlength="500" placeholder="https://" bind:value={setupUrl}></label>
-      <label>Who installs it?
-        <select bind:value={allPlayers}><option value={true}>All players</option><option value={false}>Host only</option></select>
+      <label>Mod Name<input required maxlength="100" bind:value={name}></label>
+      <label>Tested Version<input maxlength="80" bind:value={version}></label>
+      <label>Setup Guide<input type="url" maxlength="500" placeholder="https://" bind:value={setupUrl}></label>
+      <label>Who Installs It?
+        <select bind:value={allPlayers}><option value={true}>All Players</option><option value={false}>Host Only</option></select>
       </label>
       {@render rules(mod)}
     {/if}
@@ -110,6 +165,10 @@
 
 <style>
   .range { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+  .version { border-block-start: 1px solid var(--line); padding-block: .75rem; }
+  .versions { margin-block: .35rem; }
+  .versions .actions label { display: flex; align-items: center; }
+  .versions .range { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
   fieldset { min-inline-size: 0; max-height: none; }
   input:not([type="checkbox"]), select { width: 100%; }
 </style>

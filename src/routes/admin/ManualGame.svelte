@@ -132,8 +132,8 @@
         {:else if matches}<p role="status">No matching games found.</p>{/if}
       {/if}
       <div class="game-fields">
-        <label>{source === 'manual' ? 'Game Title' : 'Custom Title (optional)'} <input name="Name" required={source === 'manual'} maxlength="200"></label>
-        <label>{source === 'manual' ? 'Platform' : 'Platform (optional)'} <input name="Platform" required={source === 'manual'} maxlength="80" placeholder="e.g. Nintendo 64"></label>
+        <label>{source === 'manual' ? 'Game Title' : 'Custom Title (Optional)'} <input name="Name" required={source === 'manual'} maxlength="200"></label>
+        <label>{source === 'manual' ? 'Platform' : 'Platform (Optional)'} <input name="Platform" required={source === 'manual'} maxlength="80" placeholder="e.g. Nintendo 64"></label>
       </div>
       <label>Description <textarea name="Description" rows="3" maxlength="4000"></textarea></label>
       <label>Cover Image <input name="Cover" type="file" accept="image/jpeg,image/png,image/webp"></label>

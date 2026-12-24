@@ -36,9 +36,9 @@
   const plan = $derived({ players, size: size ?? players.length, systems, mods, store, maxBuyers, allowUnknown, inPerson, includeUnverified: mods === 'include' && includeUnverified })
   const visible = $derived(labels.filter(entry => entry.username.toLowerCase().includes(filter.trim().toLowerCase())))
   const valid = $derived(plan.size >= 2 && plan.size <= players.length && players.length <= 100)
-  const group = (match: Pick) => match.mode.unverified ? 'Unverified games' : match.unknown ? 'Unverified cross-play' : match.buyersNeeded ? 'Needs purchases'
-    : match.host ? 'Needs a host' : 'Playable now'
-  const groups = ['Playable now', 'Needs a host', 'Needs purchases', 'Unverified cross-play', 'Unverified games']
+  const group = (match: Pick) => match.mode.unverified ? 'Unverified Games' : match.unknown ? 'Unverified Crossplay' : match.buyersNeeded ? 'Needs Purchases'
+    : match.host ? 'Needs a Host' : 'Playable Now'
+  const groups = ['Playable Now', 'Needs a Host', 'Needs Purchases', 'Unverified Crossplay', 'Unverified Games']
 
   async function load() {
     loading = true
@@ -100,7 +100,7 @@
       {:else if loadFailed}<p role="alert">Could not load players. <button type="button" onclick={load}>Retry</button></p>
       {:else if !labels.length}<p>No linked accounts yet.</p>
       {:else}
-        {#if labels.length > 6}<input type="search" aria-label="Search players" placeholder="Search players" bind:value={filter}>{/if}
+        {#if labels.length > 6}<input type="search" aria-label="Search Players" placeholder="Search Players" bind:value={filter}>{/if}
         <div class="players">
           {#each visible as account (account.steamId)}
             <label><input type="checkbox" bind:group={players} value={account.steamId} onchange={() => { size = undefined; reset() }}>
@@ -113,40 +113,40 @@
     </fieldset>
     <fieldset class="control-stack" disabled={busy} onchange={reset}>
       <legend>Requirements</legend>
-      <label>Group size
+      <label>Group Size
         <select bind:value={size}>
           <option value={undefined}>Everyone ({players.length})</option>
           {#each Array.from({ length: Math.max(0, players.length - 2) }, (_, i) => i + 2) as count}
-            <option value={count}>{count} players</option>
+            <option value={count}>{count} Players</option>
           {/each}
         </select>
       </label>
       <label>Purchases
         <select bind:value={maxBuyers}>
-          <option value={0}>No purchases</option>
-          <option value={1}>One discounted copy</option>
-          <option value={2}>Up to two discounted copies</option>
+          <option value={0}>No Purchases</option>
+          <option value={1}>One Discounted Copy</option>
+          <option value={2}>Up to Two Discounted Copies</option>
         </select>
       </label>
       <label>Mods
         <select bind:value={mods}>
-          <option value="include">Include confirmed mods</option><option value="off">No mods</option><option value="only">Mods only</option>
+          <option value="include">Include Confirmed Mods</option><option value="off">No Mods</option><option value="only">Mods Only</option>
         </select>
       </label>
-      <label>Store or platform
+      <label>Store or Platform
         <input bind:value={store} oninput={reset} placeholder="Any, e.g. Steam or GOG" maxlength="80">
       </label>
       <div>
-        <p>Required systems</p>
-        <div class="actions">{#each ['Windows', 'Mac', 'Linux'] as system}
+        <p id="required-systems">Required Systems</p>
+        <div class="actions" role="group" aria-labelledby="required-systems">{#each ['Windows', 'Mac', 'Linux'] as system}
           <label><input type="checkbox" value={system} bind:group={systems}>{system}</label>
         {/each}</div>
       </div>
-      <label><input type="checkbox" bind:checked={inPerson}> Include local and LAN games</label>
-      <label><input type="checkbox" bind:checked={allowUnknown}> Include unverified cross-play</label>
+      <label><input type="checkbox" bind:checked={inPerson}> Include Local and LAN Games</label>
+      <label><input type="checkbox" bind:checked={allowUnknown}> Include Unverified Crossplay</label>
       <label><input type="checkbox" disabled={mods !== 'include'} checked={mods === 'include' && includeUnverified}
-        onchange={event => includeUnverified = event.currentTarget.checked}> Include unverified games</label>
-      <small class="muted">{mods === 'include' ? 'Shows shared titles with unknown multiplayer support after confirmed matches.' : 'Select Include confirmed mods to see unreviewed games.'}</small>
+        onchange={event => includeUnverified = event.currentTarget.checked}> Include Unverified Games</label>
+      <small class="muted">{mods === 'include' ? 'Shows shared titles with unknown multiplayer support after confirmed matches.' : 'Select Include Confirmed Mods to see unreviewed games.'}</small>
     </fieldset>
     <button class="primary" disabled={busy || !valid}>{busy ? 'Checking…' : 'Find Games'}</button>
     {#if !valid}<small class="muted">Select 2 to 100 players.</small>{/if}
@@ -171,7 +171,7 @@
       <p role="alert">Couldn’t load the group shortlist. <button onclick={loadShared}>Retry</button></p>
     {:else if shared?.items.length}
       <section class="panel shortlist">
-        <h2>Group shortlist · {shared.players} players</h2>
+        <h2>Group Shortlist · {shared.players} Players</h2>
         {#each shared.items as item}
           <p><a href={'/games/' + item.gameId}>{item.name}</a> · {item.note}</p>
         {/each}
@@ -180,9 +180,9 @@
     {/if}
 
     {#if results}
-      <h2 tabindex="-1" bind:this={heading}>{results.total} {results.total === 1 ? 'match' : 'matches'} for {plan.size} players</h2>
+      <h2 tabindex="-1" bind:this={heading}>{results.total} {results.total === 1 ? 'Match' : 'Matches'} for {plan.size} Players</h2>
       {#if !results.total}
-        <p class="panel">No confirmed modes match. Try fewer players, another store or allowing mods. <a href="/games">Browse every game</a>.</p>
+        <p class="panel">No confirmed modes match. Try fewer players, another store or allowing mods. <a href="/games">Browse Every Game</a>.</p>
       {/if}
       {#each groups as label}
         {@const matches = results.items.filter(match => group(match) === label)}
@@ -207,8 +207,8 @@
                 {#each mode.stores as platform}<span>{platform}</span>{/each}
               </div>
               {#if mode.mod}
-                <p><strong>{mode.mod.name ?? 'Mod required'}</strong> {mode.mod.version ?? ''} · {mode.mod.allPlayers ? 'Everyone installs' : 'Host installs'}
-                  {#if mode.mod.setupUrl?.startsWith('https://')} · <a href={mode.mod.setupUrl} target="_blank" rel="noreferrer">Setup guide</a>{/if}
+                <p><strong>{mode.mod.name ?? 'Mod Required'}</strong> {mode.mod.version ?? ''} · {mode.mod.allPlayers ? 'Everyone installs' : 'Host installs'}
+                  {#if mode.mod.setupUrl?.startsWith('https://')} · <a href={mode.mod.setupUrl} target="_blank" rel="noreferrer">Setup Guide</a>{/if}
                 </p>
               {/if}
               {#if match.owners.length && !match.host}<p class="muted">Owners · {match.owners.join(', ')}</p>{/if}
@@ -230,10 +230,10 @@
       {/if}
     {:else}
       <section class="panel">
-        <h2>Start with games you own</h2>
+        <h2>Start with Games You Own</h2>
         <p>Pick at least two people to find games they can play together. Free games and single-copy hosts count too.</p>
         <p class="muted">Missing a mode? Open the game and suggest it for review under Party Play.</p>
-        <a href="/games">Browse the library</a>
+        <a href="/games">Browse the Library</a>
       </section>
     {/if}
   </div>

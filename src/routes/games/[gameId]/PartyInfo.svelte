@@ -1,8 +1,17 @@
 <script lang="ts">
-  import { api, type GameDetails } from '#lib/services'
+  import { invalidate } from '$app/navigation'
+  import { api, gameService, type GameDetails } from '#lib/services'
+  import { HttpError } from '#lib/api'
+  import { catalogChanged } from '#lib/catalog'
+  import { editionLabel, type PartyPlay, type PartyFreeVersion } from '#lib/game-service'
 
-  import { editionLabel, type PartyPlay } from '#lib/game-service'
-  let { game, member }: { game: GameDetails; member: boolean } = $props()
+  let { game, member, admin, editing = $bindable(false) }: {
+    game: GameDetails; member: boolean; admin: boolean; editing?: boolean
+  } = $props()
+  let publishing = $state(false)
+  let conflict = $state(false)
+  let editError = $state('')
+  let saved = $state('')
   const reviewed = $derived(game.editions?.filter(item => item.partyPlay) ?? [])
   let broken = $state(false)
   let summary = $state('')
@@ -10,6 +19,31 @@
   let notice = $state('')
   let error = $state('')
   const range = (low: number, high: number) => low === high ? String(high) : `${low}–${high}`
+
+  function closeEditor() {
+    editing = conflict = false
+    editError = saved = ''
+  }
+
+  async function reload() {
+    catalogChanged()
+    await invalidate('nerdhub:game-details')
+    closeEditor()
+  }
+
+  async function publish(profile: PartyPlay | null, id: string, revision: number) {
+    if (!admin || publishing || !game.id) return
+    editError = saved = ''
+    publishing = true
+    try {
+      await gameService.setPartyPlay(id, profile, revision, game.id)
+      await reload()
+      saved = profile ? 'Party settings saved.' : 'Marked as unreviewed.'
+    } catch (failure) {
+      conflict = failure instanceof HttpError && failure.status === 409
+      editError = failure instanceof Error ? failure.message : 'Could not save party settings.'
+    } finally { publishing = false }
+  }
 
   async function send(event: SubmitEvent) {
     event.preventDefault()
@@ -24,36 +58,75 @@
   }
 </script>
 
+{#snippet stores(names?: string[] | null)}
+  {#if names?.length}
+    · {names.length > 1 ? 'Crossplay' : 'Store'} · {names.join(' / ')}
+  {:else}
+    · Same store only
+  {/if}
+{/snippet}
+
+{#snippet freeVersions(versions?: PartyFreeVersion[] | null)}
+  {#if versions?.length}
+    <ul>
+      {#each versions as version}
+        <li><strong>{version.store}</strong> · {version.withAds ? 'Free with ads' : 'Free'}
+          {#if version.adFreePrice} · Ad-free option {version.adFreePrice}{/if}
+          {#if version.systems?.length} · {version.systems.join(' / ')}{/if}
+        </li>
+      {/each}
+    </ul>
+  {/if}
+{/snippet}
+
 {#snippet rules(party: PartyPlay | null | undefined)}
   {#if party?.solo}
     <p>Reviewed for solo play.</p>
   {:else if party}
     {#if party.minPlayers && party.maxPlayers}
-      <p>Without mods · {range(party.minPlayers, party.maxPlayers)} players · {party.connection ?? 'online'}
+      <p>Without Mods · {range(party.minPlayers, party.maxPlayers)} players · {party.connection ?? 'online'}
         · {party.singleCopy ? 'one host copy' : 'each player needs a copy'}
-        {#if party.stores?.length} · {party.stores.join(' / ')}{/if}</p>
+        {@render stores(party.stores)}</p>
+      {@render freeVersions(party.freeVersions)}
     {/if}
     {#if party.mod}
       {@const mod = party.mod}
-      <p><strong>{mod.name || 'Mod required'}</strong> {mod.version ?? ''} ·
+      <p><strong>{mod.name || 'Mod Required'}</strong> {mod.version ?? ''} ·
         {range(mod.minPlayers ?? (party.maxPlayers ?? 1) + 1, mod.maxPlayers)} players ·
         {mod.connection ?? party.connection ?? 'online'} · {mod.allPlayers ? 'everyone installs' : 'host installs'}
         · {(mod.singleCopy ?? party.singleCopy) ? 'one host copy' : 'each player needs a copy'}
-        {#if (mod.stores ?? party.stores)?.length} · {(mod.stores ?? party.stores)?.join(' / ')}{/if}
-        {#if mod.setupUrl?.startsWith('https://')} · <a href={mod.setupUrl} target="_blank" rel="noreferrer">Setup guide</a>{/if}
+        {@render stores(mod.stores ?? party.stores)}
+        {#if mod.setupUrl?.startsWith('https://')} · <a href={mod.setupUrl} target="_blank" rel="noreferrer">Setup Guide</a>{/if}
       </p>
+      {@render freeVersions(mod.freeVersions)}
     {/if}
   {:else}
     <p class="muted">Multiplayer support hasn’t been reviewed yet.</p>
   {/if}
 {/snippet}
 
-<section class="panel">
+<section class="panel" aria-label="Party Play">
   <div class="section-heading">
     <h2>Party Play</h2>
-    {#if member}<a href="/game-night">Plan a game night</a>{/if}
+    <div class="actions">
+      {#if member}<a href="/game-night">Plan a Game Night</a>{/if}
+      {#if admin && !editing}
+        <button onclick={() => { saved = ''; editing = true }}>Edit Party Play</button>
+      {/if}
+    </div>
   </div>
-  {#if reviewed.length}
+  {#if saved}<p role="status">{saved}</p>{/if}
+  {#if editing && admin}
+    {#await import('../../admin/PartyEditor.svelte')}
+      <p role="status">Loading editor…</p>
+    {:then { default: PartyEditor }}
+      <PartyEditor {game} busy={publishing} save={publish} cancel={closeEditor} />
+    {:catch}
+      <p role="alert">Could not load the editor. <button onclick={closeEditor}>Close</button></p>
+    {/await}
+    {#if editError}<p class="error" role="alert">{editError}</p>{/if}
+    {#if conflict}<button disabled={publishing} onclick={reload}>Discard Changes and Reload</button>{/if}
+  {:else if reviewed.length}
     {#each reviewed as item}
       <h3>{editionLabel(item)}</h3>
       {@render rules(item.partyPlay)}
@@ -61,12 +134,12 @@
   {:else}
     {@render rules(game.partyPlay)}
   {/if}
-  {#if member}
+  {#if member && !editing}
     <details>
-      <summary>Suggest a mode or report an issue</summary>
+      <summary>Suggest a Mode or Report an Issue</summary>
       <form class="control-stack" onsubmit={send}>
-        <label><input type="checkbox" bind:checked={broken}> Report a broken mode or mod</label>
-        <label>What have you tried?
+        <label><input type="checkbox" bind:checked={broken}> Report a Broken Mode or Mod</label>
+        <label>What Have You Tried?
           <textarea required rows="3" maxlength="1000" bind:value={summary}
             placeholder="Player count, compatible stores, mod version and setup link"></textarea>
         </label>

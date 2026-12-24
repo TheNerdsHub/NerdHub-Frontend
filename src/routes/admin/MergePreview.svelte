@@ -21,7 +21,7 @@
   resolve = undefined
   preview = null
 }}>
-  <h2 id="preview-heading">Review merge</h2>
+  <h2 id="preview-heading">Review Merge</h2>
   <p>Each title below will appear once. Its editions and their playtime stay in the database.</p>
   <div class="previews">
     {#each preview?.titles ?? [] as title}

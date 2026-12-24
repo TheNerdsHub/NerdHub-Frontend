@@ -72,7 +72,7 @@
     <div class="profile">
       <div class="section-heading">
         <h1>My Profile</h1>
-        <button type="button" onclick={session.logout} disabled={saving}>Sign out</button>
+        <button type="button" onclick={session.logout} disabled={saving}>Sign Out</button>
       </div>
       <section class="panel identity">
         {#if session.user.avatar && !avatarFailed}
@@ -88,7 +88,7 @@
       </section>
       {#if current?.accounts}
         <section class="panel">
-          <h2>Linked accounts</h2>
+          <h2>Linked Accounts</h2>
           <p>Steam · <a href={'https://steamcommunity.com/profiles/' + current.accounts.steamId} target="_blank" rel="noopener noreferrer">{current.accounts.username}</a></p>
           {#if current.accounts.discordId}
             <p>Discord · <a href={'https://discord.com/users/' + current.accounts.discordId} target="_blank" rel="noopener noreferrer">{current.accounts.discordId}</a></p>
@@ -103,12 +103,12 @@
         {:else}<p role="status">Loading profile…</p>{/if}
       {:else if editing}
         <form onsubmit={save} novalidate>
-          <label>Display name
+          <label>Display Name
             <input required maxlength="80" autocomplete="nickname" bind:this={nameInput} bind:value={form.displayName}
               disabled={saving} aria-invalid={!form.displayName.trim()} aria-describedby="name-error">
             <small class="error" id="name-error">{!form.displayName.trim() ? 'Enter your NerdHub display name.' : ''}</small>
           </label>
-          <h2>Platform profiles</h2>
+          <h2>Platform Profiles</h2>
           <p class="muted">Each field is optional. Clearing a name or link leaves synced libraries and Discord matching unchanged.</p>
           <div class="platforms">
             {#each form.platforms as item (item.key)}
@@ -139,7 +139,7 @@
           </div>
         </form>
       {:else}
-        <h2>Platform profiles</h2>
+        <h2>Platform Profiles</h2>
         {#if hasLinks}
           <div class="platforms">
             {#each platformKeys as key}
@@ -148,7 +148,7 @@
                 <section class="panel">
                   <h3>{platforms[key]}</h3>
                   {#if link.username}<p>{link.username}</p>{/if}
-                  {#if link.url}<a href={link.url} rel="noopener noreferrer" target="_blank">Open {platforms[key]} profile ↗</a>{/if}
+                  {#if link.url}<a href={link.url} rel="noopener noreferrer" target="_blank">Open {platforms[key]} Profile ↗</a>{/if}
                 </section>
               {/if}
             {/each}

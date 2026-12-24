@@ -40,6 +40,7 @@
   let groupBy = $state<GroupBy>('quotedPersons')
   let data = $state<PageResult<Quote> | null>(null)
   let total = $state<number | null>(null)
+  let unfilteredTotal = $state<number | null>(null)
   let error = $state(false)
   let loading = $state(true)
   let notice = $state('')
@@ -70,7 +71,8 @@
     if (single) request.set('quote', single)
     if (key !== counted) {
       request.set('includeTotal', 'true')
-      total = null
+      // Keep the count paired with the displayed results until the next page arrives.
+      counted = ''
     }
     const controller = new AbortController()
     loading = true
@@ -80,6 +82,7 @@
       data = result
       if (result.total !== null) {
         total = result.total
+        unfilteredTotal = result.unfilteredTotal ?? result.total
         counted = key
       }
     }).catch(() => { if (!controller.signal.aborted) error = true })
@@ -146,7 +149,7 @@
 {/snippet}
 
 {#snippet searchBox()}
-  <label class="catalog-controls"><span class="visually-hidden">Search Quotes</span><input type="search" placeholder="Search quotes..." bind:value={search} oninput={() => {
+  <label class="catalog-controls"><span class="visually-hidden">Search Quotes</span><input type="search" placeholder="Search Quotes..." bind:value={search} oninput={() => {
     clearTimeout(timer)
     timer = setTimeout(() => update({ search }), 200)
   }}></label>
@@ -162,12 +165,12 @@
         onclick={() => navigate(params => value === 'cards' ? params.delete('view') : params.set('view', value))}>{label}</button>
     {/each}
   </div>
-  <strong class="meta">Group by</strong>
+  <strong class="meta">Group By</strong>
   <div class="pill-bar" role="group" aria-label="Group Quotes">
     {#each groups as [value, label]}<button type="button" aria-pressed={groupBy === value}
       onclick={() => { groupBy = value }}>{label}</button>{/each}
   </div>
-  <strong class="meta">Sort by</strong>
+  <strong class="meta">Sort By</strong>
   <div class="pill-bar" role="group" aria-label="Sort Quotes">
     {#each sorts as [value, label]}<button type="button" aria-pressed={filters.sort === value}
       onclick={() => sort(value)}>{label}{#if filters.sort === value}<span aria-hidden="true"> {filters.descending ? '↓' : '↑'}</span>{/if}</button>{/each}
@@ -194,7 +197,7 @@
   {@const source = quoteSource(quote)}
   <div class="actions meta">
     {#if quote.id}<a href={`/quotes?quote=${quote.id}`}>Permalink</a>{/if}
-    {#if source}<a href={source} target="_blank" rel="noreferrer">Discord source</a>{/if}
+    {#if source}<a href={source} target="_blank" rel="noreferrer">Discord Source</a>{/if}
   </div>
 {/snippet}
 
@@ -204,11 +207,11 @@
   {/if}
 {/snippet}
 
-<Library title="Quote Library" subtitle={total === null ? 'Quotes' : `${total} ${total === 1 ? 'Quote' : 'Quotes'}`}
+<Library title="Quote Library" subtitle={total === null ? 'Quotes' : `${total}/${unfilteredTotal} Quotes`}
   storageKey="quotes" {controls} {actions} {active} mobileSearch={searchBox}>
-  {#if single}<p><a href="/quotes" onclick={event => { event.preventDefault(); reset() }}>All quotes</a></p>{/if}
+  {#if single}<p><a href="/quotes" onclick={event => { event.preventDefault(); reset() }}>All Quotes</a></p>{/if}
   {#if active || filters.search}
-    <div class="filter-list" aria-label="Active filters">
+    <div class="filter-list" aria-label="Active Filters">
       {#if filters.search}<button onclick={() => { search = ''; update({}) }}>Search “{filters.search}” ×</button>{/if}
       {#each quoteFacets as [field]}
         {#each filters[field] as item}
