@@ -7,6 +7,7 @@
   import { formatDate, formatDateTime, formatPlaytime, calculateTotalPlaytime, getLastPlayedDate, getProxyImageUrl, gameService } from '#lib/services'
   import { cardLabel, findPlatform, platforms as registry, steamStore } from '#lib/platforms'
   import { useSession } from '#lib/session.svelte'
+  import Availability from '#lib/ui/Availability.svelte'
   import OwnerActions from '#lib/ui/OwnerActions.svelte'
   import PartyInfo from './PartyInfo.svelte'
   import Storefronts from './Storefronts.svelte'
@@ -87,12 +88,18 @@
   }
   const platforms = $derived.by(() => {
     const entries = $registry.entries
-    const platform = findPlatform(entries, game.platformName, 'platform')
     const names = Object.entries(game.platforms ?? {}).filter(([, supported]) => supported)
       .map(([key]) => systemName(key))
-    if (platform) names.push(platform.systemLabel || platform.name)
+    // The root's system flags span all editions. Include the exact platform
+    // labels for the same editions, even when a console has no system flags.
+    const copies = game.editions?.length && !edition ? game.editions : [game]
+    for (const copy of copies) {
+      const platform = findPlatform(entries, copy.platformName, 'platform')
+      if (platform) names.push(platform.systemLabel || platform.name)
+    }
     return [...new Set(names.filter(Boolean))]
   })
+  const systemsLabel = $derived(game.editions?.length && !edition ? 'Systems across editions' : 'Systems')
   const requirements = $derived([
     { name: systemName('windows'), values: game.pcRequirements },
     { name: systemName('mac'), values: game.macRequirements },
@@ -235,9 +242,13 @@
         </small>
       {/if}
     {/each}
-    {#if platformLabel}<p>{platformLabel}</p>{/if}
-    {#if edition}
-      <p class="muted">Showing {edition.name || 'selected edition'}{steamId ? ' · App ' + steamId : ''}. Owners are combined for this title.</p>
+    <Availability {game} />
+    {#if game.editions?.length}
+      <p class="muted">
+        Showing {edition ? edition.name || 'selected edition' : 'the main edition'}{steamId ? ' · App ' + steamId : ''}.
+        Owners are combined for this title.
+        <a href="#merged-entries" data-sveltekit-replacestate>Compare platforms and stores by edition</a>
+      </p>
     {/if}
     {#if steamId || game.bestOffer}
     {#if steamId && game.shortDescription}<p class="manual-description">{game.shortDescription}</p>{/if}
@@ -248,9 +259,8 @@
       {#if offer?.expiry}<small>Ends {formatDateTime(offer.expiry)}</small>{/if}
     </div>
     {/if}
-    {#if steamId || game.itadId || game.listings?.length}
+    {#if steamId || game.itadId}
     <nav aria-label="Game Links" class="detail-links">
-      {#if game.listings?.length}<a href="#storefronts" data-sveltekit-replacestate>Storefronts</a>{/if}
       {#if steamId}
       {#if achievements}<a href="#achievements" data-sveltekit-replacestate>Achievements</a>{/if}
       {#if nativeStore}<a href={nativeStore.url} target="_blank" rel="noreferrer">{nativeStore.name}</a>{/if}
@@ -284,22 +294,25 @@
   </section>
 {/if}
 {#if game.editions?.length}
-  <section class="panel">
-    <h2>Merged Entries</h2>
-    <ul>
+  <section class="panel" id="merged-entries" aria-labelledby="merged-heading" tabindex="-1">
+    <h2 id="merged-heading">Merged Entries</h2>
+    <ul class="editions">
       {#each game.editions as edition (edition.id)}
-        <li>
-          {#if edition.id !== (game.matchedEditionId ?? game.id)}
-            <a href={`/games/${edition.appid || edition.id}`}>{edition.name || game.name}</a>
+        {@const selected = edition.id === (game.matchedEditionId ?? game.id)}
+        {@const label = cardLabel($registry.entries, edition.platformName)}
+        <li aria-current={selected ? 'page' : undefined}>
+          {#if selected}
+            <strong>{edition.name || game.name}</strong> <small class="muted">· Current edition</small>
           {:else}
-            {edition.name || game.name}
+            <a href={`/games/${edition.appid || edition.id}`} aria-describedby={'edition-' + edition.id}>{edition.name || game.name}</a>
           {/if}
-          {#if edition.platformName} · {cardLabel($registry.entries, edition.platformName)}{/if}
+          {#if label && edition.availability && !edition.availability.platforms.includes(label)} · {label}{/if}
           {#if edition.appid}
             {@const store = steamStore($registry.entries, edition.appid)}
             {#if store} · <a href={store.url} target="_blank" rel="noreferrer">{store.name}</a>{/if}
           {/if}
           {#if edition.itadId} · <a href={itadUrl(edition.itadId)} target="_blank" rel="noreferrer">IsThereAnyDeal</a>{/if}
+          <div id={'edition-' + edition.id}><Availability game={edition} variant="edition" /></div>
         </li>
       {/each}
     </ul>
@@ -314,7 +327,7 @@
         {@render extraDetails()}
         {#if hasSpecs}
           <dl class="specs">
-            {#if platforms.length}<dt>Systems</dt><dd>{platforms.join(' / ')}</dd>{/if}
+            {#if platforms.length}<dt>{systemsLabel}</dt><dd>{platforms.join(' / ')}</dd>{/if}
             {#if game.releaseDate?.date || game.releaseDate?.comingSoon}
               <dt>First Release</dt><dd>{game.releaseDate?.date || 'Unknown'}{game.releaseDate?.comingSoon ? ' (Soon)' : ''}</dd>
             {/if}
@@ -359,7 +372,7 @@
         <dt>Acquisition Cost</dt><dd>{priceText(headline)}</dd>
         <dt>Launched</dt><dd>{game.releaseDate?.date || 'Unknown'}{game.releaseDate?.comingSoon ? ' (Soon)' : ''}</dd>
         {#if game.metacritic?.score}<dt>Rating</dt><dd>{game.metacritic.score}</dd>{/if}
-        {#if platforms.length}<dt>Systems</dt><dd>{platforms.join(' / ')}</dd>{/if}
+        {#if platforms.length}<dt>{systemsLabel}</dt><dd>{platforms.join(' / ')}</dd>{/if}
         {@render credits()}
       </dl>
     </section>
@@ -426,6 +439,9 @@
 {/if}
 
 <style>
+  #merged-entries { scroll-margin-top: 1rem; }
+  .editions { list-style: none; margin: 0; padding: 0; }
+  .editions li + li { border-top: 1px solid var(--line); margin-top: .75rem; padding-top: .75rem; }
   .art-credit { display: block; overflow-wrap: anywhere; color: var(--muted); }
   .portrait-cover { display: block; max-width: 100%; object-fit: contain; margin: 0 auto 1rem; }
   .playtime-summary {

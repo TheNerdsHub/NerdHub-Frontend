@@ -76,6 +76,7 @@ export interface MergeHistory {
 }
 
 export interface GameEdition {
+  availability?: GameDetails['availability']
   id: string
   editRevision: number
   partyPlay?: PartyPlay | null
@@ -164,6 +165,8 @@ export interface IgdbMatch {
 export interface Storefront {
   name: string
   group: string
+  source?: 'Manual' | 'IGDB' | 'Steam' | 'IsThereAnyDeal'
+  productId?: string | null
   storeId?: string | null
   priority: number
   url: string | null
@@ -175,6 +178,7 @@ export interface OwnerLink {
 }
 
 export interface GameDetails {
+  availability?: { platforms: string[]; stores: string[] }
   ownerCount: number
   searchAliases?: string[]
   matchedAppId?: number
@@ -255,6 +259,7 @@ export interface GameDetails {
 }
 
 export type CatalogCard = Pick<GameDetails,
+  'availability' |
   'id' | 'ownerCount' | 'editRevision' | 'appid' | 'matchedAppId' | 'priceExpiry' | 'mergedAppIds' | 'editionCount' | 'name' | 'shortDescription' |
   'headerImage' | 'platformName' | 'librarySource' | 'manualOwnerNames' | 'priceStore' | 'priceOverview' |
   'priceObservation' | 'isFree' | 'genres' | 'partyPlay' | 'ownedBy'>
@@ -272,6 +277,7 @@ export type GameDetailsEdit = Partial<Pick<GameDetails,
   genres?: string[]
   categories?: string[]
   storefronts?: { name: string; url: string }[]
+  excludedStoreIds?: string[]
   removeNamedOwners?: string[]
   restoreFields?: string[]
   expectedRootId?: string
@@ -286,6 +292,7 @@ export interface AccountMapping {
   discordId?: string | null
   primarySteamId?: string | null
   canLinkAsAlt?: boolean
+  profileClaimed?: boolean | null
 }
 
 export type UserMapping = AccountMapping & { steamId: string }
@@ -294,7 +301,8 @@ export function hasSteamId(account: AccountMapping): account is UserMapping {
   return Boolean(account.steamId)
 }
 
-const getUserMappings = () => api.get<AccountMapping[]>('/api/Games/get-all-usernames')
+const getUserMappings = (includeProfileClaims = false) => api.get<AccountMapping[]>(
+  '/api/Games/get-all-usernames' + (includeProfileClaims ? '?includeProfileClaims=true' : ''))
 
 function accountSnapshot(account: AccountMapping) {
   return {
@@ -409,6 +417,8 @@ export const gameService = {
     api.delete(`/api/Games/metadata/by-id/${encodeURIComponent(id)}/ignore-steam-match`),
 
   backfillItad: () => api.post<{ operationId: string }>('/api/update-jobs', { kind: 'itad-backfill' }),
+  refreshAvailability: (options: { gameId: string } | { missingOnly?: boolean }) =>
+    api.post<{ operationId: string }>('/api/update-jobs', { kind: 'availability', ...options }),
   scanSteamMatches: () => api.post<{ operationId: string }>('/api/update-jobs', { kind: 'steam-match-review' }),
 
   getManualBlacklist: (signal?: AbortSignal) =>

@@ -14,7 +14,7 @@ interface User {
   isAdmin: boolean
 }
 
-type CommunityLinks = Partial<Record<'calendar' | 'fileShare' | 'knowledgeBase' | 'bracketMaker', string | null>>
+type CommunityLinks = Partial<Record<'calendar' | 'fileShare' | 'knowledgeBase', string | null>>
 interface SessionData {
   csrfToken: string | null
   sessionId?: string

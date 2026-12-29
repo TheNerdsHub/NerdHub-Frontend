@@ -2,9 +2,11 @@
   import { goto, afterNavigate, invalidateAll } from '$app/navigation'
   import { navigating, page } from '$app/state'
   import { onDestroy } from 'svelte'
-  import { catalogPage, ownerIndex, partyConnectionLabel, partyConnections, partyModes, parsePartyPlayers, sortOptions, type Facets } from '#lib/catalog'
+  import { availabilityOptions, catalogPage, ownerIndex, partyConnectionLabel, partyConnections, partyModes, parsePartyPlayers, sortOptions, type Facets } from '#lib/catalog'
   import { catalogHref, guestCatalogHref, saveCatalog, type CatalogCriteria } from '#lib/catalog-preferences'
   import { titleLabel } from '#lib/labels'
+  import { availabilityIcon, platforms } from '#lib/platforms'
+  import PlatformIcon from '#lib/ui/PlatformIcon.svelte'
   import GameCard from '#lib/ui/GameCard.svelte'
   import Library from '#lib/ui/Library.svelte'
   import Facet from '#lib/ui/Facet.svelte'
@@ -23,11 +25,17 @@
     .sort((a, b) => a.label.localeCompare(b.label)))
   let timer: ReturnType<typeof setTimeout> | undefined
   const criteria = $derived(pendingCriteria ?? data.criteria)
+  const availability = [
+    ['availableOn', 'Available on', 'Search Platforms', 'Plays on any selected platform. Check Party Play for crossplay.'],
+    ['availableFrom', 'Available from', 'Search Stores', 'Listed at any selected store, even without a price.'],
+    ['ownedOn', 'Owned on', 'Search Owned Platforms', 'Someone owns a copy on any selected platform. This can be a different person from the owners you select.'],
+  ] as const
   const unverified = $derived(criteria.partyMode === 'unverified')
   const emptyPartyRequirements = {
     partyPlayers: null, partyConnection: '', partySingleCopy: false, partyCrossplay: false,
   } as const
   const active = $derived([criteria.genres.length, criteria.owners.length, criteria.categories.length,
+    criteria.availableOn.length, criteria.availableFrom.length, criteria.ownedOn.length,
     criteria.hideNoPrice, criteria.onlyOnSale, criteria.multiOwner, criteria.partyPlayers, criteria.partyConnection,
     criteria.partyMode, criteria.partySingleCopy, criteria.partyCrossplay].filter(Boolean).length)
   const toggles = [
@@ -87,6 +95,7 @@
     search = ''
     apply({
       genres: [], categories: [], owners: [], onlyOnSale: false, multiOwner: false, hideNoPrice: false,
+      availableOn: [], availableFrom: [], ownedOn: [],
       ...emptyPartyRequirements, partyMode: '',
     })
   }
@@ -98,6 +107,10 @@
   <form class="catalog-controls" onsubmit={event => { event.preventDefault(); apply() }}>
     <label><span class="visually-hidden">Search Games</span><input type="search" placeholder="Search Games..." bind:value={search} oninput={changeSearch}></label>
   </form>
+{/snippet}
+
+{#snippet platformIcon(group: string)}
+  <PlatformIcon icon={availabilityIcon($platforms.entries, group)} />
 {/snippet}
 
 {#snippet controls()}
@@ -115,6 +128,18 @@
   </button>
   <button aria-pressed={criteria.onlyOnSale} onclick={() => apply({ onlyOnSale: !criteria.onlyOnSale })}>On Sale</button>
   <button aria-pressed={criteria.multiOwner} onclick={() => apply({ multiOwner: !criteria.multiOwner })}>2+ Owners</button>
+  {#if facets}
+    <fieldset class="control-stack">
+      <legend>Availability</legend>
+      {#each availability as [key, label, searchLabel, hint]}
+        {#if key !== 'ownedOn' || session.canReadOwners}
+          <Facet {label} {searchLabel} {hint} icon={key === 'availableFrom' ? undefined : platformIcon} selected={criteria[key]}
+            options={availabilityOptions(facets[key] ?? [], criteria[key])}
+            change={values => apply({ [key]: values })} />
+        {/if}
+      {/each}
+    </fieldset>
+  {/if}
   <fieldset class="control-stack">
     <legend>Party Play</legend>
     <label>Number of Players
@@ -188,6 +213,13 @@
           {partyModes.find(([value]) => value === criteria.partyMode)?.[1]} ×
         </button>
       {/if}
+      {#each availability as [key, label]}
+        {#if key !== 'ownedOn' || session.canReadOwners}
+          {#each criteria[key] as value}
+            <button onclick={() => apply({ [key]: criteria[key].filter(item => item !== value) })}>{label} {value} ×</button>
+          {/each}
+        {/if}
+      {/each}
       {#each ['genres', 'categories'] as name}
         {@const key = name as 'genres' | 'categories'}
         {#each criteria[key] as value}

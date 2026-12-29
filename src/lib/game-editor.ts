@@ -1,4 +1,5 @@
 import { api } from './api.ts'
+import { findPlatform, type PlatformEntry } from './platforms.ts'
 import type { GameDetails, GameDetailsEdit, ImageEdit, ImageCredit } from './game-service.ts'
 
 export type Credit = ImageCredit
@@ -10,6 +11,8 @@ export type Editor = {
   manualFields: string[]
   sources: Record<string, string>
   defaults: Partial<GameDetails>
+  excludedStoreIds: string[]
+  storeLinksCleared?: boolean
   headerArt: Credit | null
   portraitArt: Credit | null
   igdbEnabled: boolean
@@ -33,7 +36,7 @@ export const gridPreview = (id: string, image: GridImage) =>
 export type Preview = {
   id: number; name: string; previousId: number | null; currentName: string; previewToken: string
   releaseDate: string | null; summary: string | null; systems: string[] | null; genres: string[] | null
-  developers: string[] | null; publishers: string[] | null; stores: string[]
+  developers: string[] | null; publishers: string[] | null; stores: string[]; ambiguousStores?: string[]
   manualFields: string[]; header: Candidate | null; portrait: Candidate | null
 }
 export const loadEditor = (id: string, signal?: AbortSignal) =>
@@ -51,8 +54,22 @@ export const listFields = [
   ['developers', 'Developers'], ['publishers', 'Publishers'], ['genres', 'Genres'], ['categories', 'Categories'],
 ] as const
 export type Link = { name: string; url: string }
-export function gameLinks(game: GameDetails): Link[] {
-  return (game.storefronts ?? []).flatMap(row => row.url ? [{ name: row.name, url: row.url }] : [])
+export type StoreDraft = { manual: Link[]; excludedStoreIds: string[] }
+export function gameLinks(editor: Editor): StoreDraft {
+  const manual = (editor.edition.storefronts ?? []).flatMap(row =>
+    row.source === 'Manual' && row.url ? [{ name: row.name, url: row.url }] : [])
+  return { manual, excludedStoreIds: [...(editor.excludedStoreIds ?? [])] }
+}
+
+// Overriding a hidden store re-enables it. Keep the original exclusions in the draft
+// while the user types so discarding a new override restores the hidden state.
+export function storePreview(editor: Editor, draft: StoreDraft, entries: PlatformEntry[]) {
+  const automatic = editor.manualFields.includes('storefronts')
+    ? editor.defaults.storefronts ?? [] : editor.edition.storefronts ?? []
+  const overridden = new Set(draft.manual.map(row => findPlatform(entries, row.name, 'store')?.id).filter(Boolean))
+  const excludedStoreIds = draft.excludedStoreIds.filter(id => !overridden.has(id))
+  const visible = automatic.filter(row => !row.storeId || !overridden.has(row.storeId) && !excludedStoreIds.includes(row.storeId))
+  return { manual: draft.manual, excludedStoreIds, automatic, visible }
 }
 export function selectedSystems(game: GameDetails) {
   return Object.keys(game.platforms ?? {}).filter(id => game.platforms?.[id]).sort()
@@ -75,8 +92,9 @@ function text(value: string | null | undefined) {
 
 // Compare only rendered controls, so a partial editor, an old provider format or a
 // hidden system can never turn an unrelated change into a manual override.
-export function metadataEdits(form: FormData, game: GameDetails, restore: string[], systems: string[], stores: Link[],
+export function metadataEdits(form: FormData, editor: Editor, restore: string[], systems: string[], stores: StoreDraft,
   header?: Choice, portrait?: Choice): GameDetailsEdit {
+  const game = editor.edition
   const changes: GameDetailsEdit = {}
   const resetting = new Set(restore)
   const get = (name: string) => text(String(form.get(name) ?? ''))
@@ -102,8 +120,19 @@ export function metadataEdits(form: FormData, game: GameDetails, restore: string
   if (!resetting.has('platforms') && JSON.stringify([...systems].sort()) !== JSON.stringify(selectedSystems(game))) {
     changes.systems = systems
   }
-  const listings = stores.map(({ name, url }) => ({ name: name.trim(), url: url.trim() }))
-  if (!resetting.has('storefronts') && JSON.stringify(listings) !== JSON.stringify(gameLinks(game))) changes.storefronts = listings
+  if (!resetting.has('storefronts')) {
+    const saved = gameLinks(editor)
+    const manual = stores.manual.map(({ name, url }) => ({ name: name.trim(), url: url.trim() }))
+    const excluded = [...stores.excludedStoreIds].sort()
+    if (JSON.stringify(manual) !== JSON.stringify(saved.manual) ||
+      JSON.stringify(excluded) !== JSON.stringify(saved.excludedStoreIds.sort())) {
+      if (!manual.length && !excluded.length && editor.manualFields.includes('storefronts')) resetting.add('storefronts')
+      else {
+        changes.storefronts = manual
+        changes.excludedStoreIds = excluded
+      }
+    }
+  }
   for (const [key, choice] of [['header', header], ['portrait', portrait]] as const) {
     if (choice?.edit === 'restore') resetting.add(key + 'Image')
     else if (choice) changes[key] = choice.edit

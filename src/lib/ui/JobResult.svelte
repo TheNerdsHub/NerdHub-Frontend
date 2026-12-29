@@ -1,8 +1,11 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
+  import { availabilityChanges } from '#lib/jobs'
 
   let { result, children }: { result: Record<string, unknown>; children?: Snippet } = $props()
   let expanded = $state(false)
+  let visible = $state(10)
+  const changes = $derived(availabilityChanges(result))
   const size = (value: unknown) => Array.isArray(value) ? value.length : 0
 </script>
 
@@ -13,6 +16,23 @@
     <p>{result.checked} checked · {result.matched} linked · {result.unmatched} unmatched · {result.skipped} skipped · {result.failed} failed</p>
   {:else if typeof result.matches === 'number'}
     <p>{result.checked} checked · {result.ignored} ignored · {result.matches} with results · {result.failed} failed</p>
+  {:else if typeof result.newStores === 'number' && changes.length}
+    <details>
+      <summary>Store Link Report ({changes.length})</summary>
+      <ul>
+        {#each changes.slice(0, visible) as change}
+          <li>
+            <a href={'/games/' + change.gameId}>{change.name || 'Untitled edition'}</a>
+            {#if change.added.length} · Added {change.added.join(', ')}{/if}
+            {#if change.issue} · {change.issue}{/if}
+          </li>
+        {/each}
+      </ul>
+      {#if visible < changes.length}
+        <button type="button" onclick={() => visible += 10}>Show More Editions</button>
+      {/if}
+      {#if changes.length === 100}<small>This report lists up to 100 editions.</small>{/if}
+    </details>
   {/if}
 {:else if typeof result.synced === 'number'}
   <p>Wishlists · {result.synced} synced · {result.unavailable} unavailable · {result.failed} failed · {result.items} items</p>

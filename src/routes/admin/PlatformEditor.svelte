@@ -1,6 +1,8 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { list, roles, roleLabels, stableId, type Entry } from '#lib/platform-admin'
+  import { availabilityPeers, list, roles, roleLabels, stableId, withEntry, type Entry } from '#lib/platform-admin'
+  import { availabilityIcon, availabilityLabel, platformIcons } from '#lib/platforms'
+  import PlatformIcon from '#lib/ui/PlatformIcon.svelte'
 
   let { original, entries, busy, preview, cancel }: {
     original: Entry; entries: Entry[]; busy: boolean
@@ -15,13 +17,28 @@
   let domains = $state(draft.domains.join('\n'))
   let suffixes = $state(draft.mergeSuffixes.join('\n'))
   let pricePlatforms = $state(draft.pricePlatforms.join('\n'))
-  const blank = (value: string | null) => value?.trim() || null
+  const blank = (value?: string | null) => value?.trim() || null
+  const groupOptions = $derived([...new Set(entries.filter(entry => !entry.retired)
+    .map(availabilityLabel).filter(Boolean))].sort((a, b) => a.localeCompare(b)))
+  const label = $derived(availabilityLabel(draft))
+  const peers = $derived(availabilityPeers(entries, draft))
+  const originalLabel = $derived(availabilityLabel(original))
+  const previousPeers = $derived(availabilityPeers(entries, original))
+  const canMove = $derived(!draft.retired && previousPeers.length && draft.availabilityGroup?.trim() && label !== originalLabel)
+  let moveTo = $state('')
+  const moveGroup = $derived(!!canMove && moveTo === label)
+  // Joining an existing group inherits its icon. Only an explicit selection
+  // in that group should change the icon for its other entries.
+  let choice = $state<{ group: string; icon: string | null }>()
+  const icon = $derived(choice && (!peers.length || choice.group === label.toLowerCase()) ? choice.icon :
+    peers.length ? availabilityIcon(entries, label) : draft.icon ?? availabilityIcon(entries, originalLabel))
 
   function submit(event: SubmitEvent) {
     event.preventDefault()
     if (busy || idInUse) return
     const entry: Entry = {
       ...draft, id: proposedId, name: draft.name.trim(), aliases: list(aliases),
+      availabilityGroup: blank(draft.availabilityGroup), icon: label ? icon : null,
       cardLabel: blank(draft.cardLabel), systemLabel: blank(draft.systemLabel),
       storeLabel: blank(draft.storeLabel), profileLabel: blank(draft.profileLabel),
       hint: blank(draft.hint), group: blank(draft.group), domains: draft.store ? list(domains) : [],
@@ -31,8 +48,13 @@
         role: rule.role, alias: rule.alias.trim(), platformId: ['source', 'store'].includes(rule.role) ? rule.platformId : null,
       })),
     }
-    void preview([...entries.filter(item => item.id !== entry.id), entry],
-      creating ? 'Add ' + entry.name : 'Update ' + entry.name)
+    const changed = peers.filter(peer => (peer.icon ?? null) !== entry.icon).length
+    const title = moveGroup
+      ? 'Move ' + (previousPeers.length + 1) + ' entries from ' + originalLabel + ' to ' + label
+      : (creating ? 'Add ' : 'Update ') + entry.name
+    void preview(withEntry(entries, entry, moveGroup), changed
+      ? title + ' and the ' + label + ' icon on ' + changed + (changed === 1 ? ' other entry' : ' other entries')
+      : title)
   }
 </script>
 
@@ -64,7 +86,9 @@
       <label><input type="checkbox" bind:checked={draft.showOnProfile}> Show on Profile</label>
     </div>
     <div class="fields">
-      <label>Group <input required={draft.store || draft.otherRetailers} maxlength="80" bind:value={draft.group}></label>
+      {#if draft.store || draft.otherRetailers}
+        <label>Storefront Group <input required maxlength="80" bind:value={draft.group}></label>
+      {/if}
       {#if draft.platform}
         <label>Card Label <input maxlength="80" placeholder={draft.name} bind:value={draft.cardLabel}></label>
       {/if}
@@ -79,13 +103,58 @@
         <label>Profile Field Hint <input maxlength="160" bind:value={draft.hint}></label>
       {/if}
     </div>
-    <small>Groups control presentation. Combining store or platform IDs for crossplay still requires a Party Play review.</small>
+    {#if draft.store || draft.otherRetailers}
+      <small>The storefront group is the heading above store links on a game’s page.</small>
+    {/if}
     <div class="actions">
       <label><input type="checkbox" bind:checked={draft.hidden}> Hide from Pickers</label>
       <label><input type="checkbox" bind:checked={draft.retired}> Retire Entry</label>
     </div>
     <small>Retirement removes this entry from pickers and Profile while preserving existing references and handles.</small>
   </fieldset>
+  {#if roles.some(role => draft[role])}
+    <fieldset disabled={busy} class="control-stack">
+      <legend>Platform Availability</legend>
+      <div class="fields">
+        <label>Availability Group
+          <input list="availability-groups" maxlength="80" bind:value={draft.availabilityGroup}
+            placeholder={draft.platform || draft.system ? draft.cardLabel || draft.name : 'No platform assigned'}>
+        </label>
+        <datalist id="availability-groups">
+          {#each groupOptions as group}<option value={group}></option>{/each}
+        </datalist>
+        <label>Platform Icon
+          <select disabled={!label} value={icon ?? ''} onchange={event => {
+            choice = { group: label.toLowerCase(), icon: event.currentTarget.value || null }
+          }}>
+            <option value="">Text only</option>
+            {#each Object.entries(platformIcons) as [key, name]}
+              <option value={key}>{name}</option>
+            {/each}
+          </select>
+        </label>
+        <div>
+          <small>Card preview</small>
+          <div class="preview">
+            {#if label}<PlatformIcon {icon} />{label}{:else}<small>No platform shown</small>{/if}
+          </div>
+        </div>
+      </div>
+      <small>Choose a group or enter a new name. Each group appears once on cards and in the Available on filter.
+        {#if draft.platform || draft.system}Leave blank to use the card label or display name.
+        {:else}Leave blank if a link here doesn’t tell you where the game runs.{/if}
+        Crossplay still requires a Party Play review.</small>
+      {#if canMove}
+        <label><input type="checkbox" checked={moveGroup} onchange={event => moveTo = event.currentTarget.checked ? label : ''}>
+          Move all {previousPeers.length + 1} entries from {originalLabel} to {label}
+        </label>
+      {/if}
+      {#if peers.length}
+        <small>Changing this icon also updates {peers.slice(0, 4).map(peer => peer.name).join(', ')}{peers.length > 4
+          ? ' and ' + (peers.length - 4) + ' more' : ''}.</small>
+      {/if}
+    </fieldset>
+  {/if}
   <fieldset disabled={busy} class="control-stack">
     <legend>Names and Aliases</legend>
     <label>Aliases, one per line <textarea rows="4" bind:value={aliases}></textarea></label>
@@ -147,6 +216,8 @@
 <style>
   fieldset { padding: 1rem; }
   .fields, .rule { display: grid; gap: .7rem; grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr)); }
+  .preview { display: flex; align-items: center; gap: .55rem; min-block-size: 2.75rem; margin-top: .35rem; overflow-wrap: anywhere; }
+  .preview :global(svg) { font-size: 1.35rem; color: var(--accent); }
   .rule { align-items: end; border-top: 1px solid var(--line); padding-top: .8rem; }
   input:not([type="checkbox"]), textarea, select { width: 100%; min-width: 0; }
   details > summary { padding-block: .75rem; font-weight: 650; }

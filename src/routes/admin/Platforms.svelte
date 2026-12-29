@@ -2,10 +2,13 @@
   import { onMount, tick } from 'svelte'
   import { HttpError } from '#lib/api'
   import { catalogChanged } from '#lib/catalog'
-  import { findPlatform, hasRole, platformsChanged, spelling } from '#lib/platforms'
+  import { availabilityIcon, availabilityLabel, findPlatform, hasRole, platformsChanged, spelling } from '#lib/platforms'
   import { directory, emptyEntry, remap, roleLabels, roles, type Directory, type Entry, type ImportedLabel, type Impact } from '#lib/platform-admin'
+  import AvailabilityRefresh from '#lib/ui/AvailabilityRefresh.svelte'
+  import PlatformIcon from '#lib/ui/PlatformIcon.svelte'
   import PlatformEditor from './PlatformEditor.svelte'
 
+  let { igdbEnabled }: { igdbEnabled?: boolean } = $props()
   let data = $state<Directory>()
   let busy = $state(false)
   let error = $state('')
@@ -27,7 +30,7 @@
   const matches = (values: (string | null)[]) => values.some(value => spelling(value ?? '').includes(spelling(query)))
   const filtered = $derived(entries.filter(entry =>
     matches([entry.id, entry.name, entry.group, entry.cardLabel, entry.systemLabel, entry.profileLabel, entry.storeLabel,
-      ...entry.aliases, ...entry.rules.map(rule => rule.alias)])))
+      entry.availabilityGroup ?? null, entry.icon ?? null, ...entry.aliases, ...entry.rules.map(rule => rule.alias)])))
   const matchingLabels = $derived((review ? needsReview : labels).filter(item =>
     matches([item.label, item.platform, ...item.examples]) || filtered.some(entry => entry.id === item.entryId)))
   const context = $derived(findPlatform(entries, mapping?.platform, 'platform'))
@@ -175,6 +178,9 @@
       </div>
     </form>
   {:else if data && !pending}
+    <div class="refresh">
+      <AvailabilityRefresh {igdbEnabled} {busy} onrefreshed={() => void load()} />
+    </div>
     <p class="muted">Review new names from imports, including skipped rows. <a href="/admin?section=imports#scan-labels">Scan labels only</a></p>
     <div class="search">
       <div class="actions">
@@ -194,9 +200,10 @@
       {:else}
         <div class="responsive-table">
           <table aria-label="Configured Entries">
-            <thead><tr><th>Name and aliases</th><th>Roles</th><th>Group</th><th>Order</th><th>Action</th></tr></thead>
+            <thead><tr><th>Name and aliases</th><th>Roles</th><th>Availability</th><th>Storefront Group</th><th>Order</th><th>Action</th></tr></thead>
             <tbody>
               {#each filtered.slice(0, limit) as entry (entry.id)}
+                {@const label = availabilityLabel(entry)}
                 <tr>
                   <td><strong>{entry.name}</strong>
                     {#if entry.retired}<span class="badge">Retired</span>{:else if entry.hidden}<span class="badge">Hidden</span>{/if}
@@ -206,9 +213,14 @@
                     {[...roles.filter(role => entry[role]).map(role => roleLabels[role]),
                       ...(entry.showOnProfile ? ['Profile'] : []), ...(entry.otherRetailers ? ['Unlisted retailers'] : [])].join(' · ') || 'None'}
                   </td>
-                  <td data-label="Group">{entry.group || '—'}</td>
+                  <td data-label="Availability">
+                    {#if label && !entry.retired}
+                      <span class="availability"><PlatformIcon icon={availabilityIcon(entries, label)} />{label}</span>
+                    {:else}—{/if}
+                  </td>
+                  <td data-label="Storefront Group">{entry.store || entry.otherRetailers ? entry.group : '—'}</td>
                   <td data-label="Order">{entry.order}</td>
-                  <td><button aria-label={'Edit ' + entry.name} onclick={() => edit(entry)}>Edit</button></td>
+                  <td><button disabled={busy} aria-label={'Edit ' + entry.name} onclick={() => edit(entry)}>Edit</button></td>
                 </tr>
               {/each}
             </tbody>
@@ -230,8 +242,8 @@
                 <td data-label="Current mapping">{mappedName(item.entryId)}{item.ambiguous ? ' · Check platform' : ''}</td>
                 <td data-label="Games">{item.games}<div class="muted">{item.examples.join(' · ')}</div></td>
                 <td><div class="actions">
-                  <button onclick={() => map(item)}>{item.entryId ? 'Change Mapping' : 'Map'}</button>
-                  {#if !item.entryId}<button onclick={() => edit(emptyEntry(item))}>Create Entry</button>{/if}
+                  <button disabled={busy} onclick={() => map(item)}>{item.entryId ? 'Change Mapping' : 'Map'}</button>
+                  {#if !item.entryId}<button disabled={busy} onclick={() => edit(emptyEntry(item))}>Create Entry</button>{/if}
                 </div></td>
               </tr>
             {/each}
@@ -251,12 +263,14 @@
   section, [role="alert"] { scroll-margin-top: 6rem; overflow-wrap: anywhere; }
   .section-heading, .actions { flex-wrap: wrap; }
   .section-heading { gap: .8rem; }
+  .refresh { margin-block: 1rem; padding-block: 1rem; border-block: 1px solid var(--line); }
   .search { display: flex; flex-wrap: wrap; gap: 1rem; align-items: end; margin-block: 1rem; }
   .search label { display: grid; gap: .4rem; min-width: 0; flex: 1 1 16rem; max-width: 34rem; }
   .search input, select { width: 100%; min-width: 0; }
   .search button[aria-pressed="true"] { background: var(--hover); color: var(--accent); border-color: var(--accent); }
   h3 { margin-top: 1.25rem; }
   .badge { margin-inline-start: .6rem; }
+  .availability { display: inline-flex; align-items: center; gap: .45rem; }
   td { vertical-align: top; }
   td:first-child { max-width: 28rem; }
   tr .muted { margin-top: .2rem; }

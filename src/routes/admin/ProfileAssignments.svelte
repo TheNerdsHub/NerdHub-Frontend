@@ -9,6 +9,7 @@
     type SignInProfile,
   } from '#lib/profile-assignments'
 
+  let { onchanged }: { onchanged: () => Promise<void> } = $props()
   const session = useSession()
   let dialog: HTMLDialogElement
   let heading: HTMLHeadingElement
@@ -114,6 +115,7 @@
     try {
       const result = await profileAssignments.save(sessionId, directory.source, pairs)
       if (signal?.aborted) return
+      void onchanged()
       const count = result.assigned.length
       const failed = pairs.filter(item => result.conflicts.includes(item.member.memberId))
       const summary = `Linked ${count} ${count === 1 ? 'profile' : 'profiles'}.`

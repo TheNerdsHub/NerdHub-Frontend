@@ -3,6 +3,7 @@ import { api } from './api'
 export const taskLabels = {
   libraries: 'Steam Library Import',
   prices: 'Store Price Update',
+  availability: 'Platform & Storefront Availability',
   metadata: 'Game Detail Refresh',
   wishlists: 'Steam Wishlist Sync',
   'steam-match-review': 'Auto-Ignore Games with No Steam Matches',
@@ -15,6 +16,8 @@ interface TaskOptions {
   steamIds?: string[]
   appIds?: number[]
   batchSize?: number
+  missingOnly?: boolean
+  gameId?: string
 }
 
 export interface ScheduleRequest {

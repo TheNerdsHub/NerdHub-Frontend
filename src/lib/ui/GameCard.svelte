@@ -2,8 +2,9 @@
   import { freeVersionBadge, gameHref, ownerIndex, priceText, type CatalogCard, type UserMapping } from '#lib/catalog'
   import { formatDateTime } from '#lib/date-utils'
   import { fitHeader, getProxyImageUrl } from '#lib/get-proxy-image'
-  import { cardLabel, platforms, steamStore } from '#lib/platforms'
+  import { platforms, steamStore } from '#lib/platforms'
   import { useSession } from '#lib/session.svelte'
+  import Availability from './Availability.svelte'
   const session = useSession()
   let { game, owners, priority = false }: { game: CatalogCard; owners: Promise<UserMapping[]>; priority?: boolean } = $props()
   const ids = $derived(game.ownedBy?.steamId ?? [])
@@ -12,7 +13,6 @@
   const href = $derived(gameHref(game))
   const freeVersion = $derived(freeVersionBadge(game.partyPlay))
   const sale = $derived(game.priceObservation?.status === 'priced' ? game.priceOverview?.discountPercent ?? 0 : 0)
-  const platform = $derived(cardLabel($platforms.entries, game.platformName))
   const nativeStore = $derived(steamStore($platforms.entries, game.matchedAppId ?? game.appid ?? 0))
   let ownerListOpen = $state(false)
   let failed = $state<string>()
@@ -28,7 +28,7 @@
   <div class="card-body">
     <h2>{game.name}</h2>
     <p>{game.shortDescription || 'No description available.'}</p>
-    {#if platform}<p>{platform}</p>{/if}
+    <Availability {game} variant="card" />
     {#if game.matchedAppId}<small>Steam App {game.matchedAppId}</small>{/if}
     {#if game.appid || game.matchedAppId || game.priceStore}<div class="pricing">
       {#if sale > 0}<span class="sale">−{sale}%</span>{#if game.priceOverview?.initialFormatted}<s>{game.priceOverview.initialFormatted}</s>{/if}{/if}
@@ -64,6 +64,8 @@
 </article>
 
 <style>
+  .card-body { container-type: inline-size; }
+  .card-body .pricing { padding-top: .4rem; }
   .free-version { color: var(--accent); margin-top: .3rem; }
   .card-body:not(:has(.pricing)) .free-version { margin-top: auto; }
 </style>

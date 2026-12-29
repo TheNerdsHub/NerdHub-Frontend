@@ -1,8 +1,11 @@
 <script lang="ts">
-  import { tick } from 'svelte'
+  import { tick, type Snippet } from 'svelte'
   import { isMenuNavigation, moveMenuFocus } from '#lib/menu-navigation'
-  let { label, options, selected, change }: {
+  let { label, options, selected, change, searchLabel, hint, icon }: {
     label: string
+    searchLabel?: string
+    hint?: string
+    icon?: Snippet<[string]>
     options: { value: string; label: string }[]
     selected: string[]
     change: (value: string[]) => void
@@ -13,6 +16,7 @@
   let searchInput = $state<HTMLInputElement>()
   const id = $props.id()
   const name = $derived(label.replace(/^All /, ''))
+  const searchName = $derived(searchLabel ?? 'Search ' + name)
   const normalize = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
   const term = $derived(normalize(search.trim()))
   const matches = $derived(term ? options.filter(option => normalize(option.label).includes(term)) : options)
@@ -51,15 +55,18 @@
     }}>{selected.length ? `${name} (${selected.length})` : label}</button>
   {#if open}
     <div class="facet-panel">
-      <input bind:this={searchInput} type="search" bind:value={search} aria-label={'Search ' + name}
-        placeholder={'Search ' + name + '...'} onkeydown={event => {
+      {#if hint}<small id={id + '-hint'}>{hint}</small>{/if}
+      <input bind:this={searchInput} type="search" bind:value={search} aria-label={searchName}
+        aria-describedby={hint ? id + '-hint' : undefined} placeholder={searchName + '...'} onkeydown={event => {
           if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Escape') menuKeys(event)
         }}>
       {#if matches.length || selected.length}
         <div id={id} class="facet-options" aria-label={label} role="menu">
           {#each matches as option (option.value)}
             <button type="button" role="menuitemcheckbox" aria-checked={selected.includes(option.value)}
-              onclick={() => toggle(option.value)} onkeydown={menuKeys}>{option.label}</button>
+              onclick={() => toggle(option.value)} onkeydown={menuKeys}>
+              {@render icon?.(option.label)} {option.label}
+            </button>
           {/each}
           {#if selected.length}
             <button type="button" role="menuitem" onclick={() => { change([]); searchInput?.focus() }} onkeydown={menuKeys}>Clear All</button>

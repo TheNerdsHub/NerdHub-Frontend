@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { aliases, cardLabel, choices, findPlatform, spelling, steamStore } from '../src/lib/platforms.ts'
+import { aliases, availabilityIcon, availabilityLabel, cardLabel, choices, findPlatform, spelling, steamStore } from '../src/lib/platforms.ts'
 import { draft, linkError } from '../src/lib/profile.ts'
 import { editionLabel } from '../src/lib/game-service.ts'
 
@@ -18,6 +18,57 @@ test('card labels, ordered choices, aliases and services use the current registr
   assert.deepEqual(choices(entries, 'profile'), [social])
   assert.deepEqual(choices([{ ...social, retired: true }], 'profile'), [])
   assert.deepEqual(choices([], 'system'), [])
+})
+
+test('availability labels use the active platform family and only configured local icons', () => {
+  const shop = { ...library, store: true, group: 'First-Party Console' }
+  const entries = [
+    { ...entry, icon: 'pc' },
+    { ...shop, retired: true, icon: 'mobile', availabilityGroup: 'Xbox' },
+    { ...shop, availabilityGroup: 'Xbox', icon: 'xbox' },
+  ]
+  assert.equal(availabilityLabel(shop), '')
+  assert.equal(availabilityLabel(entry), 'PC')
+  assert.equal(availabilityLabel({ ...entry, platform: false, cardLabel: null }), 'Windows')
+  assert.equal(availabilityLabel({ ...entry, availabilityGroup: 'Desktop' }), 'Desktop')
+  assert.equal(availabilityIcon(entries, 'First-Party Console'), null)
+  assert.equal(availabilityIcon(entries, 'pc'), 'pc')
+  assert.equal(availabilityIcon(entries, 'XBOX'), 'xbox')
+  assert.equal(availabilityIcon(entries, 'X-box'), null)
+  for (const icon of ['unknown', 'constructor', 'https://example.org/icon', null, undefined])
+    assert.equal(availabilityIcon([{ ...entry, icon }], 'PC'), null)
+})
+
+test('a shared icon changes together while manual storefront groups and retired entries stay untouched', async () => {
+  const { availabilityPeers, withEntry } = await import('../src/lib/platform-admin.ts')
+  const shop = { ...library, store: true, group: 'First-Party PC', availabilityGroup: 'pc', icon: 'pc' }
+  const retired = { ...shop, id: 'retired', retired: true, icon: 'gamepad' }
+  const entries = [entry, shop, retired, social]
+  const draft = { ...entry, icon: 'windows' }
+  assert.deepEqual(availabilityPeers(entries, draft), [shop])
+  assert.deepEqual(availabilityPeers(entries, { ...draft, retired: true }), [])
+  assert.deepEqual(availabilityPeers(entries, { ...draft, availabilityGroup: 'Retro PC' }), [])
+  assert.deepEqual(availabilityPeers(entries, social), [])
+  const updated = withEntry(entries, draft)
+  assert.deepEqual(updated, [{ ...shop, icon: 'windows' }, retired, social, draft])
+  assert.equal(availabilityIcon(updated, 'PC'), 'windows')
+  assert.equal(availabilityIcon(withEntry(updated, { ...draft, icon: null }), 'PC'), null)
+  assert.equal(shop.icon, 'pc')
+})
+
+test('moving a single platform leaves its family intact unless a group move is requested', async () => {
+  const { withEntry } = await import('../src/lib/platform-admin.ts')
+  const steam = { ...library, id: 'steam', name: 'Steam', store: true, group: 'PC stores', availabilityGroup: 'PC', icon: 'pc' }
+  const retired = { ...steam, id: 'old', retired: true }
+  const other = { ...library, availabilityGroup: 'Desktop', icon: 'gamepad' }
+  const entries = [entry, steam, retired, other]
+  const target = { ...entry, availabilityGroup: 'Desktop', icon: 'windows' }
+  assert.deepEqual(withEntry(entries, target), [steam, retired, { ...other, icon: 'windows' }, target])
+  assert.deepEqual(withEntry(entries, target, true), [
+    { ...steam, icon: 'windows', availabilityGroup: 'Desktop' }, retired, { ...other, icon: 'windows' }, target,
+  ])
+  assert.deepEqual(withEntry(entries, { ...target, retired: true }, true), [steam, retired, other, { ...target, retired: true }])
+  assert.equal(withEntry(entries, { ...target, availabilityGroup: null }, true)[0].availabilityGroup, 'PC')
 })
 
 test('party editions distinguish the platform from the library shown in the admin review', () => {

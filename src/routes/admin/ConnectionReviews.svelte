@@ -3,6 +3,7 @@
   import { useSession } from '#lib/session.svelte'
   import { connections, providerName, type ReviewAction, type ReviewLink, type ReviewMember } from '#lib/connections'
 
+  let { onchanged }: { onchanged: () => Promise<void> } = $props()
   const session = useSession()
   let dialog: HTMLDialogElement
   let members = $state<ReviewMember[]>()
@@ -56,6 +57,7 @@
     error = ''
     try {
       await connections.review(sessionId, member, link, action)
+      if (action !== 'reject') void onchanged()
       const outcome = { approve: 'approved', reject: 'declined', revoke: 'revoked' }[action]
       await load(providerName(link.provider) + ' link ' + outcome + ' for ' + member.login + '.')
     } catch (reason) {

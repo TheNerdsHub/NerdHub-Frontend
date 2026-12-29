@@ -1,10 +1,11 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte'
-  import { libraryAppIds } from '#lib/jobs'
+  import { availabilityScopes, availabilityTarget, libraryAppIds, type AvailabilityScope } from '#lib/jobs'
+  import AvailabilityTarget from '#lib/ui/AvailabilityTarget.svelte'
   import { scheduledTasks, taskLabels, frequencyLabels, type ScheduleRequest, type ScheduledTask } from '#lib/scheduled-tasks'
   import type { UserMapping } from '#lib/game-service'
 
-  let { mappings }: { mappings: UserMapping[] } = $props()
+  let { mappings, igdbEnabled }: { mappings: UserMapping[]; igdbEnabled?: boolean } = $props()
   let browserZone = ''
   let timeZoneId = $state('')
   let tasks = $state<ScheduledTask[]>([])
@@ -15,6 +16,8 @@
   let steamIds = $state('')
   let appIds = $state('')
   let batchSize = $state<number | undefined>(400)
+  let scope = $state<AvailabilityScope>('all')
+  let editionId = $state('')
   let editing = $state<string | null>(null)
   let form: HTMLFormElement
   let loading = $state(true)
@@ -99,6 +102,8 @@
     steamIds = ''
     appIds = ''
     batchSize = 400
+    scope = 'all'
+    editionId = ''
   }
 
   async function edit(task: ScheduledTask) {
@@ -113,6 +118,8 @@
     steamIds = task.task.steamIds?.join(', ') ?? ''
     appIds = task.task.appIds?.join(', ') ?? ''
     batchSize = task.task.batchSize ?? 400
+    scope = task.task.gameId ? 'edition' : task.task.missingOnly ? 'missing' : 'all'
+    editionId = task.task.gameId ?? ''
     actionError = ''
     notice = ''
     await tick()
@@ -144,6 +151,11 @@
       }
       if (kind === 'metadata') request.task.appIds = libraryAppIds(appIds)
       if (kind === 'prices') request.task.batchSize = batchSize
+      if (kind === 'availability') {
+        const target = availabilityTarget(scope, editionId)
+        if (!target) throw new Error('Choose a game and an edition with an IGDB match first.')
+        request.task = { kind, ...target }
+      }
       if (editing) await scheduledTasks.edit(editing, request)
       else await scheduledTasks.create(request)
       reset()
@@ -196,6 +208,16 @@
             <input type="number" min="1" max="500" required bind:value={batchSize}>
           </label>
         {/if}
+        {#if kind === 'availability'}
+          {#key editing}
+            <AvailabilityTarget bind:scope bind:editionId />
+          {/key}
+          {#if igdbEnabled === false}
+            <small>Configure IGDB before scheduling a refresh.</small>
+          {:else}
+            <small>Price updates already check IGDB links after seven days. Schedule this task for additional checks.</small>
+          {/if}
+        {/if}
         <div class="schedule-field">
           <label for="schedule-frequency">Repeat</label>
           <select id="schedule-frequency" bind:value={frequency}>
@@ -211,7 +233,9 @@
           <input type="datetime-local" required bind:value={runAt}>
         </label>
         <div class="actions">
-          <button type="submit">{editing ? 'Save Changes' : 'Schedule Task'}</button>
+          <button type="submit" disabled={kind === 'availability' && (igdbEnabled === false || !availabilityTarget(scope, editionId))}>
+            {editing ? 'Save Changes' : 'Schedule Task'}
+          </button>
           {#if editing}<button type="button" onclick={reset}>Cancel Edit</button>{/if}
         </div>
       </fieldset>
@@ -245,6 +269,15 @@
             {/if}
             {#if task.task.appIds?.length}<p class="muted">App IDs {task.task.appIds.join(', ')}</p>{/if}
             {#if task.task.kind === 'prices'}<p class="muted">Batch Size {task.task.batchSize}</p>{/if}
+            {#if task.task.kind === 'availability'}
+              <p class="muted">
+                {#if task.task.gameId}
+                  <a href={'/games/' + task.task.gameId}>Edition {task.task.gameId.slice(-6)}</a>
+                {:else}
+                  {availabilityScopes[task.task.missingOnly ? 'missing' : 'all']}
+                {/if}
+              </p>
+            {/if}
             {#if task.nextRunAt}
               <p>{task.enabled ? 'Next run' : 'Paused'} · {displayDate(task.nextRunAt, task.timeZoneId)} ({task.timeZoneId})</p>
             {/if}

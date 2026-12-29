@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  ApiError, catalogChanged, catalogCriteria, catalogPage, clearCatalog, freeVersionBadge, gameHref,
+  ApiError, availabilityOptions, catalogChanged, catalogCriteria, catalogPage, clearCatalog, freeVersionBadge, gameHref,
   nativePartyModes, ownerIndex, ownerLabels, readJson,
 } from '../src/lib/catalog.ts'
-import { catalogHref, guestCatalogHref, restoreCatalog } from '../src/lib/catalog-preferences.ts'
+import { catalogHref, forgetOwners, guestCatalogHref, restoreCatalog, saveCatalog } from '../src/lib/catalog-preferences.ts'
 import { formatPlaytime } from '../src/lib/game-utils.ts'
 import { titleLabel } from '../src/lib/labels.ts'
 
@@ -31,6 +31,53 @@ test('library defaults to owners descending with unpriced Steam games hidden and
   const all = { ...defaults, hideNoPrice: false, sort: 'price', descending: false }
   assert.equal(catalogHref(all), '/games?sort=price&descending=false&hideNoPrice=false')
   assert.deepEqual(restoreCatalog(new URL(catalogHref(all), 'https://test.invalid')), all)
+})
+
+test('platform, store and copy filters round-trip independently and sign-out preserves only the public filters', t => {
+  const previous = globalThis.window
+  t.after(() => { globalThis.window = previous })
+  const saved = new Map()
+  globalThis.window = { localStorage: {
+    getItem: key => saved.get(key) ?? null, setItem: (key, val) => saved.set(key, val), removeItem: key => saved.delete(key),
+  } }
+
+  const base = 'https://test.invalid/games'
+  const url = new URL('?availableOn=pc&availableOn=PC&availableOn=Linux&availableOn=&availableFrom=GOG&availableFrom=ABC+%26+Co&ownedOn=PlayStation&page=3', base)
+  const filters = restoreCatalog(url)
+  assert.deepEqual(filters.availableOn, ['Linux', 'pc'])
+  assert.deepEqual(availabilityOptions(['PC', 'Mac', 'Linux'], filters.availableOn), [
+    { label: 'PC', value: 'pc' }, { label: 'Mac', value: 'Mac' }, { label: 'Linux', value: 'Linux' },
+  ])
+  assert.deepEqual(filters.availableFrom, ['ABC & Co', 'GOG'])
+  assert.deepEqual(filters.ownedOn, ['PlayStation'])
+
+  const href = saveCatalog(filters)
+  assert.deepEqual(restoreCatalog(new URL(href, base)), filters)
+  assert.deepEqual(restoreCatalog(new URL(base)), { ...filters, page: 1 })
+  assert.deepEqual(restoreCatalog(new URL('?page=2', base)), criteria(2))
+  forgetOwners()
+  assert.deepEqual(restoreCatalog(new URL(base)), { ...filters, ownedOn: [], page: 1 })
+  const safe = guestCatalogHref(new URL(href + '&OwnedOn%5B0%5D=Xbox#game', base))
+  assert.equal(safe, '/games?availableOn=Linux&availableOn=pc&availableFrom=ABC+%26+Co&availableFrom=GOG&page=3#game')
+})
+
+test('availability filters reach the API as repeated parameters, with separate totals per combination', async () => {
+  clearCatalog()
+  const calls = []
+  const request = async path => {
+    const p = new URL(path, 'https://test.invalid').searchParams
+    calls.push([p.getAll('availableOn'), p.getAll('availableFrom'), p.getAll('ownedOn'), p.get('includeTotal')])
+    return response(p.get('includeTotal') === 'true' ? 85 : null)
+  }
+  const filters = { ...criteria(1), availableOn: ['PC', 'Linux'], availableFrom: ['Steam', 'GOG'], ownedOn: ['PC'] }
+  await catalogPage(request, filters)
+  await catalogPage(request, { ...filters, page: 2, availableOn: ['Linux', 'PC'] })
+  await catalogPage(request, { ...filters, page: 2, ownedOn: [] })
+  assert.deepEqual(calls, [
+    [['Linux', 'PC'], ['GOG', 'Steam'], ['PC'], 'true'],
+    [['Linux', 'PC'], ['GOG', 'Steam'], ['PC'], 'false'],
+    [['Linux', 'PC'], ['GOG', 'Steam'], [], 'true'],
+  ])
 })
 
 test('a deep link counts matches and all games once, then reuses both totals until invalidation', async () => {

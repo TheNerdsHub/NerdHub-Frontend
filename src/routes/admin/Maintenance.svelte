@@ -1,6 +1,7 @@
 <script lang="ts">
   import { gameService, type Providers } from '#lib/game-service'
   import JobRunner from '#lib/ui/JobRunner.svelte'
+  import AvailabilityRefresh from '#lib/ui/AvailabilityRefresh.svelte'
   import SyncFailures from './SyncFailures.svelte'
 
   let { providers }: { providers: Providers | null } = $props()
@@ -33,6 +34,7 @@
       <h3>Game Details</h3>
       <JobRunner title="Manifests" label="Refresh All Game Details" start={() => gameService.startGameInfoUpdate()} />
     </section>
+    <AvailabilityRefresh igdbEnabled={providers?.igdb} />
   </section>
 
 <style>

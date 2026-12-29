@@ -115,7 +115,7 @@
   {#await import('./Platforms.svelte')}
     <p role="status">Loading platforms and stores…</p>
   {:then component}
-    <component.default />
+    <component.default igdbEnabled={providers?.igdb} />
   {/await}
 {:else if section === 'maintenance'}
   {@const history = page.url.searchParams.get('tool') === 'runs'}
@@ -134,7 +134,7 @@
   {#await import('./ScheduledTasks.svelte')}
     <p role="status">Loading schedules…</p>
   {:then component}
-    <component.default {mappings} />
+    <component.default {mappings} igdbEnabled={providers?.igdb} />
   {/await}
 {/if}
 

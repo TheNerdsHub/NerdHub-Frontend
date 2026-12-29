@@ -4,15 +4,18 @@
   import { HttpError } from '#lib/api'
   import { catalogChanged } from '#lib/catalog'
   import { gameService, type GameDetails, type UserMapping } from '#lib/game-service'
-  import { asLines, gameLinks, listFields, metadataEdits, readable, requirements, selectedSystems,
+  import { asLines, gameLinks, listFields, metadataEdits, readable, requirements, selectedSystems, storePreview,
     type Choice, type Editor } from '#lib/game-editor'
   import { choices, platforms } from '#lib/platforms'
   import PlatformField from '#lib/ui/PlatformField.svelte'
   import ArtworkPicker from './ArtworkPicker.svelte'
   import ProviderMatch from './ProviderMatch.svelte'
+  import StoreLinks from './StoreLinks.svelte'
+  import AvailabilityRefresh from '#lib/ui/AvailabilityRefresh.svelte'
 
-  let { editor, owners, onClose, onParty, dirty = $bindable(false), busy = $bindable(false) }: {
+  let { editor, owners, onClose, onParty, returnToStores, refreshStores, dirty = $bindable(false), busy = $bindable(false) }: {
     editor: Editor; owners: UserMapping[]; onClose: () => void; onParty: (id: string) => void; dirty: boolean; busy: boolean
+    returnToStores: boolean; refreshStores: () => void
   } = $props()
   const game = untrack(() => editor.edition)
   let platformName = $state(game.platformName ?? '')
@@ -20,7 +23,8 @@
   let restoring = $state<string[]>([])
   let systems = $state(selectedSystems(game))
   let nextKey = 0
-  let stores = $state(gameLinks(game).map(row => ({ ...row, key: nextKey++ })))
+  let stores = $state(untrack(() => gameLinks(editor)))
+  const preview = $derived(storePreview(editor, stores, $platforms.entries))
   let header = $state<Choice>()
   let portrait = $state<Choice>()
   let uploading = $state(false)
@@ -45,12 +49,29 @@
   }
   function change() { dirty = true }
 
+  function revealInvalid(event: Event & { currentTarget: HTMLFormElement }) {
+    const field = event.target
+    if (!(field instanceof HTMLElement)) return
+    // WebKit can skip native focus when the control was folded at submit time.
+    // Reveal every invalid section, then focus only the first invalid control.
+    for (let section = field.closest('details'); section; section = section.parentElement?.closest('details') ?? null)
+      section.open = true
+    if (event.currentTarget.querySelector('input:invalid, select:invalid, textarea:invalid') === field)
+      requestAnimationFrame(() => {
+        if (field.isConnected && field.matches(':invalid') && document.activeElement !== field) field.focus()
+      })
+  }
+
   async function loadAccounts() {
     accountError = ''
     try { rawOwners = await gameService.getSteamMappings() }
     catch { accountError = 'Could not load all Steam accounts.' }
   }
-  onMount(() => { void loadAccounts() })
+  let storeSummary: HTMLElement
+  onMount(() => {
+    if (returnToStores) storeSummary.focus()
+    void loadAccounts()
+  })
   let disposed = false
   onDestroy(() => { disposed = true })
 
@@ -64,7 +85,7 @@
   async function save(event: SubmitEvent & { currentTarget: HTMLFormElement }) {
     event.preventDefault()
     if (busy || uploading || conflict) return
-    const changes = metadataEdits(new FormData(event.currentTarget), game, restoring, systems, stores, header, portrait)
+    const changes = metadataEdits(new FormData(event.currentTarget), editor, restoring, systems, preview, header, portrait)
     const ownerLinks = links.map(({ steamId, platform }) => ({ steamId, platform: platform.trim() }))
     const original = game.ownerLinks ?? []
     if (ownerLinks.length !== original.length || ownerLinks.some((link, i) =>
@@ -104,42 +125,43 @@
   <strong>{game.name}</strong> · {game.appid ? 'Steam ' + game.appid : game.igdbId ? 'IGDB ' + game.igdbId : game.librarySource || 'Manual entry'}
   <small>Edition {game.id} · Revision {game.editRevision}</small>
 </div>
-<p class="muted">Clearing a field keeps it empty on refresh. Restore uses the saved default and resumes sync for that field.</p>
-
-<form onsubmit={save} oninput={change}>
+<form onsubmit={save} oninput={change} oninvalidcapture={revealInvalid}>
   <fieldset class="control-stack" disabled={busy}>
-    <div class="metadata">
-      <div>
-        <label>Game Title <input name="name" value={game.name} required maxlength="200" disabled={restoring.includes('name')}></label>
-        {@render origin('name', 'Game Title')}
+    <details open>
+      <summary>Basic Information</summary>
+      <p class="muted">Clearing a field keeps it empty on refresh. Restore uses the saved default and resumes sync for that field.</p>
+      <div class="metadata">
+        <div>
+          <label>Game Title <input name="name" value={game.name} required maxlength="200" disabled={restoring.includes('name')}></label>
+          {@render origin('name', 'Game Title')}
+        </div>
+        <div>
+          <label for="searchAliases">Search Aliases</label>
+          <textarea id="searchAliases" name="searchAliases" rows="2" maxlength="6431" aria-describedby="alias-help"
+            value={asLines(game.searchAliases)}></textarea>
+          <small id="alias-help">Local to this edition. One alternate name per line, up to 32 names of 200 characters each.</small>
+        </div>
+        <div>
+          <PlatformField label="Platform" name="platformName" role="platform" bind:value={platformName} disabled={restoring.includes('platformName')} />
+          {@render origin('platformName', 'Platform')}
+        </div>
+        <div>
+          <PlatformField label="Library Source" name="librarySource" role="source" bind:value={source} disabled={restoring.includes('librarySource')} />
+          {@render origin('librarySource', 'Library Source')}
+          <small>Changing this label keeps the import ID and existing copies.</small>
+        </div>
+        <div>
+          <label>Summary <textarea name="shortDescription" value={game.shortDescription ?? ''} rows="5" maxlength="4000"
+            disabled={restoring.includes('shortDescription')}></textarea></label>
+          {@render origin('shortDescription', 'Summary')}
+        </div>
+        <label>Game Notes
+          <textarea name="notes" value={game.notes ?? ''} rows="5" maxlength="12000"
+            placeholder="Recommended settings, emulator or recomp setup, and required mods"></textarea>
+          <small>Local notes are visible to everyone on the game page.</small>
+        </label>
       </div>
-      <div>
-        <label for="searchAliases">Search Aliases</label>
-        <textarea id="searchAliases" name="searchAliases" rows="2" maxlength="6431" aria-describedby="alias-help"
-          value={asLines(game.searchAliases)}></textarea>
-        <small id="alias-help">Local to this edition. One alternate name per line, up to 32 names of 200 characters each.</small>
-      </div>
-      <div>
-        <PlatformField label="Platform" name="platformName" role="platform" bind:value={platformName} disabled={restoring.includes('platformName')} />
-        {@render origin('platformName', 'Platform')}
-      </div>
-      <div>
-        <PlatformField label="Library Source" name="librarySource" role="source" bind:value={source} disabled={restoring.includes('librarySource')} />
-        {@render origin('librarySource', 'Library Source')}
-        <small>Changing this label keeps the import ID and existing copies.</small>
-      </div>
-      <div>
-        <label>Summary <textarea name="shortDescription" value={game.shortDescription ?? ''} rows="5" maxlength="4000"
-          disabled={restoring.includes('shortDescription')}></textarea></label>
-        {@render origin('shortDescription', 'Summary')}
-      </div>
-      <label>Game Notes
-        <textarea name="notes" value={game.notes ?? ''} rows="5" maxlength="12000"
-          placeholder="Recommended settings, emulator or recomp setup, and required mods"></textarea>
-        <small>Local notes are visible to everyone on the game page.</small>
-      </label>
-    </div>
-
+    </details>
     <details>
       <summary>Descriptions, Credits &amp; Tags</summary>
       <div class="metadata">
@@ -218,44 +240,34 @@
       {/each}
     </details>
 
-    <details>
-      <summary>Store Links</summary>
-      <p class="muted">Use the HTTPS product page for this edition. Steam app links and active price offers are managed separately.</p>
-      <fieldset disabled={restoring.includes('storefronts')} class="control-stack">
-        {#each stores as row, i (row.key)}
-          <div class="owner-row">
-            <PlatformField role="store" label={'Store ' + (i + 1)} bind:value={row.name} required />
-            <label>Product Link {i + 1}<input required type="url" bind:value={row.url} maxlength="2048" placeholder="https://"></label>
-            <button type="button" class="danger" aria-label={'Remove Store ' + (i + 1)} onclick={() => {
-              stores = stores.filter(item => item.key !== row.key)
-              change()
-            }}>Remove</button>
-          </div>
-        {/each}
-        <div><button type="button" disabled={stores.length >= 40} onclick={() => {
-          stores.push({ key: nextKey++, name: '', url: '' })
-          change()
-        }}>Add Store Link</button></div>
-      </fieldset>
-      {@render origin('storefronts', 'Store Links')}
+    <details open={returnToStores}>
+      <summary bind:this={storeSummary}>Store Links</summary>
+      {#if editor.igdbEnabled && game.igdbId}
+        <AvailabilityRefresh gameId={game.id} {dirty} {busy} onrefreshed={refreshStores} />
+      {/if}
+      <StoreLinks {editor} {busy} bind:stores {preview} resetting={restoring.includes('storefronts')}
+        onchange={change} onrestore={() => restore('storefronts')} />
     </details>
     <details>
       <summary>Artwork</summary>
       <ArtworkPicker {editor} bind:header bind:portrait bind:uploading onchange={change} />
     </details>
-      {#if named.length}
-        <fieldset class="control-stack owner-links">
-          <legend>Named Owners</legend>
+    {#if named.length}
+      <details open>
+        <summary>Named Owners</summary>
+        <div class="control-stack owner-links">
           <p class="muted">Select an owner to remove their name and playtime from this edition when you save.</p>
           {#each named as owner}
             <label><input type="checkbox" bind:group={removed} value={owner.name}>
               Remove {owner.name}{owner.playtimeMinutes != null ? ` · ${owner.playtimeMinutes} min` : ''}
             </label>
           {/each}
-        </fieldset>
-      {/if}
-      <fieldset class="control-stack owner-links">
-        <legend>Additional Owners</legend>
+        </div>
+      </details>
+    {/if}
+    <details open>
+      <summary>Additional Owners</summary>
+      <div class="control-stack owner-links">
         <p class="muted">Add one row per account and platform. Imported copies stay linked.</p>
         {#if accountError}
           <p class="error" role="alert">{accountError} <button type="button" onclick={loadAccounts}>Retry</button></p>
@@ -294,12 +306,13 @@
         {:else if rawOwners}
           <p class="muted">No linked accounts are available. Check the accounts in Admin.</p>
         {/if}
-      </fieldset>
-      <div class="actions">
-        <button type="submit" class="primary" disabled={conflict || uploading}>{saving ? 'Saving…' : 'Save Changes'}</button>
-        <button type="button" onclick={onClose}>Cancel</button>
       </div>
-    </fieldset>
+    </details>
+    <div class="actions">
+      <button type="submit" class="primary" disabled={conflict || uploading}>{saving ? 'Saving…' : 'Save Changes'}</button>
+      <button type="button" onclick={onClose}>Cancel</button>
+    </div>
+  </fieldset>
 </form>
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 {#if conflict}<button onclick={reload}>Discard My Changes and Reload</button>{/if}
@@ -308,20 +321,24 @@
   <summary>Provider Match</summary>
   <ProviderMatch {editor} {dirty} bind:busy onSaved={reload} />
 </details>
-<nav aria-label="Related game settings" class="actions">
-  <button disabled={busy} onclick={() => {
-    if (!dirty || window.confirm('Discard the draft and open Party Play settings?')) onParty(game.id)
-  }}>Edit Party Play</button>
-  <a href="/admin?section=games&tool=matches" target="_blank" rel="noreferrer">Metadata Review ↗</a>
-  <a href="/admin?section=games&tool=manage" target="_blank" rel="noreferrer">Manage Games ↗</a>
-  <a href="/admin?section=games&tool=duplicates" target="_blank" rel="noreferrer">Merge Suggestions ↗</a>
-  <a href="/admin?section=games&tool=history" target="_blank" rel="noreferrer">Merge History ↗</a>
-</nav>
+<details open>
+  <summary>Related Settings</summary>
+  <nav aria-label="Related game settings" class="actions">
+    <button disabled={busy} onclick={() => {
+      if (!dirty || window.confirm('Discard the draft and open Party Play settings?')) onParty(game.id)
+    }}>Edit Party Play</button>
+    <a href="/admin?section=games&tool=matches" target="_blank" rel="noreferrer">Metadata Review ↗</a>
+    <a href="/admin?section=games&tool=manage" target="_blank" rel="noreferrer">Manage Games ↗</a>
+    <a href="/admin?section=games&tool=duplicates" target="_blank" rel="noreferrer">Merge Suggestions ↗</a>
+    <a href="/admin?section=games&tool=history" target="_blank" rel="noreferrer">Merge History ↗</a>
+  </nav>
+</details>
 
 <style>
   fieldset { border: 0; margin: 0; padding: 0; min-inline-size: 0; max-height: none; overflow: visible; }
   legend { font-size: var(--text-subtitle); font-weight: 700; margin-bottom: .65rem; }
   p { margin: 0; }
+  details > p { margin-block-end: .75rem; }
   .record { border-inline-start: .2rem solid var(--accent); padding-inline-start: .75rem; }
   .record small { display: block; }
   .metadata { display: grid; grid-template-columns: minmax(0,1fr); gap: 1rem; margin-bottom: .65rem; }
@@ -334,7 +351,7 @@
   .origin button { padding: .2rem .45rem; font-size: var(--text-small); }
   .origin small { overflow-wrap: anywhere; max-block-size: 6rem; overflow: auto; }
   .origin .pending { color: var(--accent); }
-  textarea, .owner-row select, .owner-row input { width: 100%; }
+  textarea, .owner-row select { width: 100%; }
   .owner-links { margin-block: .65rem; }
   .owner-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem .75rem; align-items: end; }
   .owner-row + .owner-row { border-block-start: 1px solid var(--line); padding-block-start: .75rem; }

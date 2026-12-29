@@ -12,10 +12,21 @@
   const title = untrack(() => current)
   let selected = $state(title.matchedEditionId ?? title.editions?.find(item => title.matchedAppId &&
     item.appid === title.matchedAppId)?.id ?? title.id!)
+  let panel: HTMLElement
+  function setSections(open: boolean) {
+    // Keep the controls mounted so unsaved drafts and file previews survive the toggle.
+    for (const section of panel.querySelectorAll('details')) section.open = open
+  }
   let dirty = $state(false)
   let busy = $state(false)
   export function isBusy() { return busy }
   let attempt = $state(0)
+  let returnToStores = $state(false)
+  function refreshStores() {
+    if (dirty || busy) return
+    returnToStores = true
+    attempt++
+  }
   const draft = $derived.by(() => {
     void attempt
     return loadEditor(selected)
@@ -26,14 +37,19 @@
       return
     }
     dirty = false
+    returnToStores = false
     selected = event.currentTarget.value
   }
 </script>
 
-<section class="panel editor control-stack" aria-label="Edit Game Details">
+<section bind:this={panel} class="panel editor control-stack" aria-label="Edit Game Details">
   <div class="section-heading">
     <h2>Edit Game Details</h2>
-    <a href="/admin?section=platforms" target="_blank" rel="noreferrer">Platforms &amp; Stores ↗</a>
+    <div class="actions">
+      <button type="button" onclick={() => setSections(false)}>Collapse All</button>
+      <button type="button" onclick={() => setSections(true)}>Expand All</button>
+      <a href="/admin?section=platforms" target="_blank" rel="noreferrer">Platforms &amp; Stores ↗</a>
+    </div>
   </div>
   {#if title.editions?.length}
     <label>Edition to Edit
@@ -51,7 +67,7 @@
   {:then editor}
     {#if editor.rootId === title.id}
       {#key editor}
-        <EditionForm {editor} {owners} {onClose} {onParty} bind:dirty bind:busy />
+        <EditionForm {editor} {owners} {onClose} {onParty} {returnToStores} {refreshStores} bind:dirty bind:busy />
       {/key}
     {:else}
       <p role="alert">This edition moved to another title. <a href={'/games/' + editor.rootId}>Open its current title</a></p>

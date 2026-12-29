@@ -38,7 +38,6 @@
     [session.current?.communityLinks?.calendar, 'Calendar'],
     [session.current?.communityLinks?.fileShare, 'File Share'],
     [session.current?.communityLinks?.knowledgeBase, 'Knowledge Base'],
-    [session.current?.communityLinks?.bracketMaker, 'Bracket Maker'],
   ].filter(([url]) => url))
 </script>
 

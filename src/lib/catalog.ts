@@ -6,7 +6,10 @@ export { HttpError as ApiError } from '#lib/api'
 export type { CatalogCard, GameDetails, UserMapping }
 export type CatalogResult = PageResult<CatalogCard>
 
-export type Facets = { genres: string[]; categories: string[]; owners?: string[] }
+export type Facets = {
+  genres: string[]; categories: string[]; owners?: string[]
+  availableOn: string[]; availableFrom: string[]; ownedOn?: string[]
+}
 type OwnerIndex = { labels: ReadonlyMap<string, string>; counts: ReadonlyMap<string, number> }
 
 const staticCache = new Map<string, { expires: number; value: Promise<unknown> }>()
@@ -32,7 +35,7 @@ export function onCatalogChange(update: () => void) {
   return () => { subscribers.delete(update) }
 }
 
-export const emptyFacets: Facets = { genres: [], categories: [], owners: [] }
+export const emptyFacets: Facets = { genres: [], categories: [], availableOn: [], availableFrom: [] }
 
 function hasPrices(path: string) {
   return path === '/api/catalog/featured' || path.startsWith('/api/catalog?') || path.startsWith('/api/Games/')
@@ -210,6 +213,21 @@ export function parsePartyPlayers(value: string | null) {
 
 type CatalogUrl = { pathname: string; search: string; searchParams: Pick<URLSearchParams, 'get' | 'getAll'> }
 
+// The API matches platform and store labels case-insensitively. Preserve the
+// spelling in a shared URL so the same selection can be unchecked directly.
+function availabilityValues(values: string[]) {
+  const unique = new Map<string, string>()
+  for (const value of values.map(item => item.trim())) {
+    if (value && !unique.has(value.toLowerCase())) unique.set(value.toLowerCase(), value)
+  }
+  return [...unique.values()].sort()
+}
+
+export function availabilityOptions(labels: string[], selected: string[]) {
+  const values = new Map(selected.map(value => [value.toLowerCase(), value]))
+  return labels.map(label => ({ label, value: values.get(label.toLowerCase()) ?? label }))
+}
+
 export function catalogCriteria(url: CatalogUrl) {
   const p = url.searchParams
   const page = Number(p.get('page'))
@@ -231,6 +249,15 @@ export function catalogCriteria(url: CatalogUrl) {
     genres: p.getAll('genres').sort(),
     categories: p.getAll('categories').sort(),
     owners: [...new Set([...p.getAll('owners'), ...p.getAll('owner')])].sort(),
+    availableOn: availabilityValues(p.getAll('availableOn')),
+    availableFrom: availabilityValues(p.getAll('availableFrom')),
+    ownedOn: availabilityValues(p.getAll('ownedOn')),
+  }
+}
+
+export function writeFacetFilters(params: URLSearchParams, criteria: ReturnType<typeof catalogCriteria>) {
+  for (const key of ['genres', 'categories', 'owners', 'availableOn', 'availableFrom', 'ownedOn'] as const) {
+    for (const value of [...criteria[key]].sort()) params.append(key, value)
   }
 }
 
@@ -243,15 +270,13 @@ export function writePartyFilters(params: URLSearchParams, criteria: ReturnType<
 }
 
 export async function catalogPage(fetcher: typeof fetch, criteria: ReturnType<typeof catalogCriteria>) {
-  const { page, genres, categories, owners, ...filters } = criteria
+  const { page, ...filters } = criteria
   const p = new URLSearchParams({
     search: filters.search,
     sort: filters.sort, descending: String(filters.descending), hideNoPrice: String(filters.hideNoPrice),
     onlyOnSale: String(filters.onlyOnSale), multiOwner: String(filters.multiOwner),
   })
-  for (const [key, values] of [['genres', genres], ['categories', categories], ['owners', owners]] as const) {
-    for (const value of values) p.append(key, value)
-  }
+  writeFacetFilters(p, criteria)
   writePartyFilters(p, criteria)
   const key = p.toString()
   expirePrices()

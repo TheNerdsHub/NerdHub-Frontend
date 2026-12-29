@@ -17,7 +17,10 @@ export const load: PageLoad = async ({ fetch, url, depends }) => {
 
   const criteria = restoreCatalog(new URL(url.href))
   const access = ownerAccess()
-  if (criteria.owners.length && !await access) criteria.owners = []
+  if ((criteria.owners.length || criteria.ownedOn.length) && !await access) {
+    criteria.owners = []
+    criteria.ownedOn = []
+  }
   // Keep the previous catalog visible until the new grid is ready. The owner
   // and facet requests can complete independently of the route.
   const cards = catalogPage(fetch, criteria).catch(() => null)

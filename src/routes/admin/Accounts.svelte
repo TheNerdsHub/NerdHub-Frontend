@@ -56,7 +56,7 @@
   async function reload() {
     mappingsLoading = true
     loadError = ''
-    try { mappings = await gameService.getUserMappings() }
+    try { mappings = await gameService.getUserMappings(session.user?.isAdmin) }
     catch (error) { loadError = error instanceof Error ? error.message : 'Could not load linked accounts.' }
     finally { mappingsLoading = false }
   }
@@ -200,9 +200,9 @@
       {#if session.user?.isAdmin}
         <div class="actions">
           <button onclick={() => assignments?.open()}>Link Profiles</button>
-          <ConnectionReviews />
+          <ConnectionReviews onchanged={reload} />
         </div>
-        <ProfileAssignments bind:this={assignments} />
+        <ProfileAssignments bind:this={assignments} onchanged={reload} />
       {/if}
     </div>
     <div class="actions">
@@ -256,7 +256,9 @@
               <td>
                 <div class="actions">
                   <button type="button" aria-label={`Edit ${item.nickname || item.username}`} onclick={() => edit(item)}>Edit</button>
-                  {#if session.user?.isAdmin}
+                  {#if session.user?.isAdmin && item.profileClaimed}
+                    <small class="muted">Claimed</small>
+                  {:else if session.user?.isAdmin}
                     <button type="button" aria-label={`Link Profile for ${item.nickname || item.username}`}
                       onclick={() => assignments?.open(item)}>Link Profile</button>
                   {/if}

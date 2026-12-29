@@ -88,6 +88,11 @@
       {#if preview.developers?.length}<p>Developed by {preview.developers.join(', ')}</p>{/if}
       {#if preview.publishers?.length}<p>Published by {preview.publishers.join(', ')}</p>{/if}
       <p>Store matches · {preview.stores.join(', ') || 'None'}</p>
+      {#if preview.ambiguousStores?.length}
+        <p>Multiple products found for {preview.ambiguousStores.join(', ')}.
+          After confirming, review missing links in <strong>Store Links → Find Missing Links</strong>.</p>
+      {/if}
+      <p>Available platforms and matching store links update automatically. Manual links and hidden stores stay in place.</p>
       {#if preview.previousId}
         <p>Updates the synced title, summary, release date, genres, developers, publishers and store links.
           Missing values can clear synced fields. Existing artwork stays when no replacement is available.

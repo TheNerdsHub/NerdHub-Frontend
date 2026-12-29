@@ -10,7 +10,41 @@ export type PlatformEntry = {
   hidden: boolean; retired: boolean; aliases: string[]; rules: PlatformRule[]
   cardLabel: string | null; systemLabel: string | null; storeLabel: string | null
   profileLabel: string | null; hint: string | null; group: string | null
+  availabilityGroup?: string | null; icon?: string | null
 }
+
+// An icon is a local drawing selected by key. The registry never supplies markup or a URL.
+export const platformIcons = {
+  pc: 'Desktop PC', windows: 'Windows', mac: 'Mac', linux: 'Linux',
+  playstation: 'PlayStation', xbox: 'Xbox', nintendo: 'Nintendo Switch',
+  android: 'Android', ios: 'iOS', vr: 'VR headset', mobile: 'Mobile phone',
+  handheld: 'Handheld', console: 'Console', browser: 'Web browser',
+  cloud: 'Cloud', arcade: 'Arcade', gamepad: 'Gamepad',
+} as const
+
+export function availabilityLabel(entry: PlatformEntry) {
+  return entry.availabilityGroup?.trim() ||
+    (entry.platform || entry.system ? entry.cardLabel?.trim() || entry.name.trim() : '')
+}
+
+// Registry reads replace the complete entries array. Index each snapshot once
+// instead of scanning the same list for every badge on an infinite grid.
+const iconsByRegistry = new WeakMap<readonly PlatformEntry[], Map<string, string>>()
+export function availabilityIcon(entries: readonly PlatformEntry[], group: string) {
+  if (!group) return null
+  let icons = iconsByRegistry.get(entries)
+  if (!icons) {
+    icons = new Map()
+    for (const entry of entries) {
+      if (entry.retired || !entry.icon || !Object.hasOwn(platformIcons, entry.icon)) continue
+      const label = availabilityLabel(entry)
+      if (label) icons.set(label.toLowerCase(), entry.icon)
+    }
+    iconsByRegistry.set(entries, icons)
+  }
+  return icons.get(group.toLowerCase()) ?? null
+}
+
 type Registry = { revision: number; entries: PlatformEntry[] }
 type State = Registry & { loading: boolean; error: string }
 

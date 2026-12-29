@@ -1,5 +1,5 @@
 import { api } from './api.ts'
-import { spelling, type PlatformEntry, type PlatformRole } from './platforms.ts'
+import { availabilityLabel, spelling, type PlatformEntry, type PlatformRole } from './platforms.ts'
 
 export type Entry = PlatformEntry & {
   domains: string[]
@@ -49,8 +49,28 @@ export function emptyEntry(from?: ImportedLabel): Entry {
     store: from?.role === 'store', system: from?.role === 'system', showOnProfile: false,
     hidden: false, retired: false, aliases: label.length > 80 ? [label] : [], rules: [],
     cardLabel: null, systemLabel: null, storeLabel: null, profileLabel: null, hint: null, group: null,
+    availabilityGroup: null, icon: null,
     mergeSuffixes: [], domains: [], pricePlatforms: [], priceLookup: false, priceOffers: false, otherRetailers: false,
   }
+}
+
+export function availabilityPeers(entries: Entry[], draft: Entry) {
+  const key = availabilityLabel(draft).toLowerCase()
+  if (!key || draft.retired) return []
+  return entries.filter(entry => !entry.retired && entry.id !== draft.id && availabilityLabel(entry).toLowerCase() === key)
+}
+
+// A card renders each platform family once. Preview and save the icon change
+// for the entire family together, without affecting the storefront headings.
+export function withEntry(entries: Entry[], draft: Entry, moveGroup = false) {
+  const previous = moveGroup && !draft.retired && draft.availabilityGroup && entries.find(entry => entry.id === draft.id)
+  const moving = new Set(previous ? availabilityPeers(entries, previous).map(entry => entry.id) : [])
+  const peers = new Set(availabilityPeers(entries, draft).map(entry => entry.id))
+  return [...entries.filter(entry => entry.id !== draft.id).map(entry => {
+    if (moving.has(entry.id)) return { ...entry, availabilityGroup: draft.availabilityGroup, icon: draft.icon }
+    if (peers.has(entry.id) && entry.icon !== draft.icon) return { ...entry, icon: draft.icon }
+    return entry
+  }), draft]
 }
 
 export function stableId(name: string) {

@@ -2,11 +2,13 @@
   import { aliases, choices, loadPlatforms, platforms, spelling, type PickerRole } from '#lib/platforms'
 
   let { label, value = $bindable(''), role = 'copy', name, required = false, placeholder = 'Search names or aliases',
-    multiple = false, disabled = false, maxlength }: {
+    multiple = false, disabled = false, maxlength, validationMessage = '' }: {
     label: string; value?: string; role?: PickerRole; name?: string; required?: boolean
-    placeholder?: string; multiple?: boolean; disabled?: boolean; maxlength?: number
+    placeholder?: string; multiple?: boolean; disabled?: boolean; maxlength?: number; validationMessage?: string
   } = $props()
   const id = $props.id()
+  let input: HTMLInputElement
+  $effect(() => input.setCustomValidity(validationMessage))
   const options = $derived(choices($platforms.entries, role))
   const prefix = $derived(multiple && value.includes(',') ? value.slice(0, value.lastIndexOf(',') + 1).trim() + ' ' : '')
   const query = $derived(spelling(multiple ? value.split(',').at(-1) ?? '' : value))
@@ -16,7 +18,7 @@
 
 <label>{label}
   <input {name} {required} {disabled} maxlength={maxlength ?? (multiple ? 2624 : 80)} {placeholder}
-    autocomplete="off" list={id} bind:value>
+    autocomplete="off" list={id} bind:this={input} bind:value>
 </label>
 <datalist {id}>
   {#each matches as entry (entry.id)}

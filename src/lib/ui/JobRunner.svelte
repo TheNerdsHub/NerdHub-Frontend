@@ -6,7 +6,7 @@
   import { getPreference, savePreference } from '#lib/preferences'
   import { gameService, HttpError } from '#lib/services'
   import { catalogChanged } from '#lib/catalog'
-  import { jobPollDelay } from '#lib/jobs'
+  import { jobPollDelay, type JobProgress } from '#lib/jobs'
 
   let { title, start, label, disabled = false, resultActions, onComplete }: {
     title: string
@@ -14,7 +14,7 @@
     disabled?: boolean
     start: () => Promise<{ operationId: string }>
     resultActions?: Snippet<[string, Record<string, unknown>]>
-    onComplete?: () => void
+    onComplete?: (operationId: string, progress: JobProgress) => void
   } = $props()
   const storageKey = $derived(`nerdhub-update-${title}`)
   let id = $state('')
@@ -26,6 +26,7 @@
   let resume = $state(0)
   let error = $state('')
   const running = $derived(starting || Boolean(id && !expired && progress?.progress !== 100))
+  export function isRunning() { return running }
 
   $effect(() => {
     id = getPreference(storageKey, '')
@@ -56,7 +57,7 @@
             savePreference(completionKey, operation, 'sessionStorage')
             catalogChanged()
             void invalidateAll()
-            onComplete?.()
+            onComplete?.(operation, next)
           }
           return
         }
