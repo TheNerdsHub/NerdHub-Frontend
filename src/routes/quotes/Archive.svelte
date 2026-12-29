@@ -39,7 +39,7 @@
   let saving = $state(false)
   let selecting = $state<AbortController | null>(null)
   const selected = new SvelteSet<string>()
-  const collapsedPeople = new SvelteSet<string>()
+  const collapsedGroups = new SvelteSet<string>()
   let counted = ''
   const canEdit = $derived(editing && session.canAdmin)
   const busy = $derived(!!deleting || saving || !!selecting)
@@ -53,11 +53,11 @@
   const groupBy = $derived(filters.sort === 'quoteCount' ? 'quotedPersons' : preferredGroup)
   snapshot({ id: 'quote-group', capture: () => preferredGroup, restore: value => { preferredGroup = value } })
   snapshot({
-    id: 'quote-collapsed-people',
-    capture: () => [...collapsedPeople],
-    restore: people => {
-      collapsedPeople.clear()
-      for (const person of people) collapsedPeople.add(person)
+    id: 'quote-collapsed-groups',
+    capture: () => [...collapsedGroups],
+    restore: keys => {
+      collapsedGroups.clear()
+      for (const key of keys) collapsedGroups.add(key)
     },
   })
   let data = $state.raw<PageResult<Quote> | null>(null)
@@ -361,16 +361,16 @@
 {#snippet results(items: Quote[])}
   {#each groupQuotes(items, groupBy, !!single) as [label, quotes] (label)}
     {@const count = quotes[0].group?.total ?? quotes.length}
-    {@const canCollapse = groupBy === 'quotedPersons' && !single}
-    {@const collapsed = canCollapse && collapsedPeople.has(label)}
-    {@const groupId = uid + '-group-' + encodeURIComponent(label)}
+    {@const key = groupBy + '/' + label.toLowerCase()}
+    {@const collapsed = !single && collapsedGroups.has(key)}
+    {@const groupId = uid + '-group-' + encodeURIComponent(key)}
     <section class="quote-group">
       <div class="section-heading">
         <div class="actions">
           <h2>
-            {#if canCollapse}
+            {#if !single}
               <button class="quote-group-toggle" type="button" aria-expanded={!collapsed} aria-controls={groupId}
-                onclick={() => collapsed ? collapsedPeople.delete(label) : collapsedPeople.add(label)}>
+                onclick={() => collapsed ? collapsedGroups.delete(key) : collapsedGroups.add(key)}>
                 <span aria-hidden="true">{collapsed ? '▸' : '▾'}</span> {label}
               </button>
             {:else}
