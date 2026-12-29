@@ -140,7 +140,7 @@
       <label><input type="checkbox" bind:checked={filters.shared} onchange={() => filters.page = 1}> Two or More People</label>
       <label><input type="checkbox" bind:checked={filters.sales} onchange={() => filters.page = 1}> On Sale or Free</label>
     </div>
-    <small>Includes synced lists only. Sales and alerts use prices observed within 48 hours. Other stores need confirmed Steam compatibility for alerts.</small>
+    <small>Wishlist sync updates who is interested. Prices and sale status come from the catalog.</small>
   </section>
 
   {#if loading}
@@ -158,19 +158,25 @@
           </h3>
           <div><span class="badge">{item.interested.length} interested</span> · {item.interested.join(', ')}</div>
           {#if item.syncedAt}<small>Oldest list sync {formatDateTime(item.syncedAt)}</small>{/if}
-          {#each item.offers as { offer, compatible, fresh }}
+          {#each item.offers as { offer, compatible }}
             <div class="offer">
               <div class="section-heading">
                 {#if offer.url?.startsWith('https://')}<a href={offer.url} target="_blank" rel="noreferrer">{offer.store}</a>
                 {:else}<span>{offer.store}</span>{/if}
                 <strong>
-                  {offer.price ? money(offer.price.final, data.currency) : 'Free'}
-                  {#if offer.price?.discountPercent} · {offer.price.discountPercent}% off{/if}
+                  {#if offer.status === 'expired'}Expired
+                  {:else if offer.status === 'free'}Free
+                  {:else if offer.price}
+                    {money(offer.price.final, data.currency)}
+                    {#if offer.status === 'stale'} · Last known
+                    {:else if !offer.current} · Unverified
+                    {:else if offer.price.discountPercent} · {offer.price.discountPercent}% off{/if}
+                  {:else}Unavailable{/if}
                 </strong>
               </div>
-              <small>{compatible ? 'Compatible' : 'Check compatibility'} · {fresh ? 'Observed' : 'Older price'}
-                {offer.observedAt ? formatDateTime(offer.observedAt) : '· Unknown date'}
-                {#if offer.expiry} · Ends {formatDateTime(offer.expiry)}{/if}
+              <small>{compatible ? 'Compatible' : 'Check compatibility'}
+                {#if offer.observedAt} · Observed {formatDateTime(offer.observedAt)}{/if}
+                {#if offer.expiry} · {offer.status === 'expired' ? 'Ended' : 'Ends'} {formatDateTime(offer.expiry)}{/if}
               </small>
             </div>
           {:else}
