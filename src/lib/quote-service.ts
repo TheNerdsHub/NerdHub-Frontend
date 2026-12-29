@@ -42,6 +42,30 @@ export interface ReassignmentPreview {
   }
 }
 
+export interface SelectedSpeakers {
+  selection: string
+  selected: number
+  speakers: { name: string; shownAs: string; count: number }[]
+}
+
+export interface BulkSpeakerPreview {
+  token: string
+  selected: number
+  changed: number
+  combined: number
+  changedLines: number
+  reviewLines: number
+  page: number
+  pages: number
+  items: {
+    id: string
+    before: Pick<SpeakerSource, 'quotedPersons' | 'resolvedPersons' | 'quoteText'>
+    after: ReassignmentPreview['after']
+  }[]
+}
+
+const selectedSpeakers = '/api/Quotes/selection/speakers'
+
 export const quoteService = {
   getPage: (params: URLSearchParams, signal?: AbortSignal, archived = false) =>
     api.get<PageResult<Quote> & { groupedTotal?: number | null }>(`/api/Quotes/${archived ? 'archived/' : ''}page?${params}`, signal),
@@ -72,6 +96,18 @@ export const quoteService = {
 
   reassignSpeakers: (id: string, revision: number, token: string) =>
     api.patch<{ revision: number }>(`/api/Quotes/${id}/speakers`, { revision, token }),
+
+  selectedSpeakers: (ids: string[], archived: boolean) =>
+    api.post<SelectedSpeakers>(selectedSpeakers, { ids, archived }),
+
+  previewReplacement: (selection: string, source: string, target: string, updateDialogue: boolean) =>
+    api.post<BulkSpeakerPreview>(`${selectedSpeakers}/preview`, { selection, source, target, updateDialogue }),
+
+  replacementPage: (token: string, page: number) =>
+    api.post<BulkSpeakerPreview>(`${selectedSpeakers}/page`, { token, page }),
+
+  replaceSelectedSpeaker: (token: string) =>
+    api.patch<{ changed: number; conflicts: number }>(selectedSpeakers, { token }),
 
   getQuoteOfTheDay: (signal?: AbortSignal, received?: (serverTime: number) => void) =>
     request<Quote>('/api/Quotes/daily', { signal }, fetch, response => {

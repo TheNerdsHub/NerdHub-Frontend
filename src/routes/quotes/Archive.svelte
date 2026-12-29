@@ -14,6 +14,7 @@
   import QuoteText from '#lib/ui/QuoteText.svelte'
   import MergeSpeakers from './MergeSpeakers.svelte'
   import ReassignSpeakers from './ReassignSpeakers.svelte'
+  import BulkReassignSpeakers from './BulkReassignSpeakers.svelte'
 
   let { archived }: { archived: boolean } = $props()
   const session = useSession()
@@ -38,6 +39,7 @@
   let editing = $state(false)
   let deleting = $state('')
   let reassigning = $state('')
+  let bulkIds = $state.raw<string[]>()
   let saving = $state(false)
   let selecting = $state<AbortController | null>(null)
   const selected = new SvelteSet<string>()
@@ -230,6 +232,7 @@
   function stopEditing() {
     clearSelection()
     reassigning = ''
+    bulkIds = undefined
     editing = false
   }
   function reassigned() {
@@ -238,6 +241,19 @@
     notice = ''
     confirmation = 'Updated speakers for one quote.'
     revision++
+  }
+  function closeBulk(refresh: boolean) {
+    bulkIds = undefined
+    if (!refresh) return
+    clearSelection()
+    if (currentPage > 1) setPage(1, true)
+    revision++
+  }
+  function bulkSaved(changed: number, conflicts: number) {
+    closeBulk(true)
+    confirmation = 'Updated speakers for ' + changed + (changed === 1 ? ' quote.' : ' quotes.')
+    notice = conflicts ? conflicts + (conflicts === 1 ? ' quote changed during saving and was' :
+      ' quotes changed during saving and were') + ' skipped. Review the refreshed results.' : ''
   }
   async function selectQuotes(scope: 'visible' | { person: string }) {
     if (!canEdit || busy) return
@@ -498,6 +514,10 @@
       <div class="actions selection">
         <strong role="status">{selecting ? 'Selecting…' : selected.size + ' selected'}</strong>
         <button disabled={saving || (!selected.size && !selecting)} onclick={clearSelection}>Clear</button>
+        <button type="button" disabled={!selected.size || busy} onclick={() => {
+          notice = confirmation = ''
+          bulkIds = [...selected]
+        }}>Reassign Selected</button>
         <button class="primary" disabled={!selected.size || busy} onclick={changeArchive}
           aria-label={archived ? 'Restore Selected' : 'Archive Selected'}>
           {#if saving}
@@ -541,6 +561,9 @@
 {#if canEdit && reassigning}
   <ReassignSpeakers id={reassigning} close={() => { reassigning = '' }} saved={reassigned} />
 {/if}
+{#if canEdit && bulkIds}
+  <BulkReassignSpeakers ids={bulkIds} {archived} close={closeBulk} saved={bulkSaved} />
+{/if}
 
 <style>
   .kanban-cards:focus-visible { outline-offset: -3px; }
@@ -572,10 +595,12 @@
     .quote-toolbar small { display: block; margin-bottom: .5rem; }
     .selection {
       position: sticky; top: 3.6rem; z-index: 2; background: var(--panel);
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
       border: 1px solid var(--line); border-radius: .65rem;
       padding: .45rem; margin-bottom: .75rem; box-shadow: 0 .4rem 1rem #0002;
     }
     .selection strong { margin-right: auto; }
+    .selection button:first-of-type { justify-self: end; }
     .selection button { padding-inline: .55rem; }
     .quote-toolbar :global(button), .quote-toolbar select, .quote-toolbar strong { font-size: var(--text-small); }
   }
