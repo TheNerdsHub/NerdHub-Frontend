@@ -2,7 +2,8 @@
   import { tick, untrack } from 'svelte'
   import { useSession } from '#lib/session.svelte'
   import { choices, loadPlatforms, platforms } from '#lib/platforms'
-  import { draft, linkError, profiles, type Profile } from '#lib/profile'
+  import { copyHandle, draft, linkError, profiles, type Profile } from '#lib/profile'
+  import MemberDirectory from './MemberDirectory.svelte'
   import Access from '#lib/ui/Access.svelte'
   import { HttpError } from '#lib/api'
   const session = useSession()
@@ -21,6 +22,8 @@
   const initials = $derived(name.trim().split(/\s+/).slice(0, 2).map(word => Array.from(word)[0]).join('').toUpperCase() || '?')
   const fields = $derived(choices($platforms.entries, 'profile'))
   const hasLinks = $derived(fields.some(field => current?.platforms[field.id]))
+  const visible = $derived(form.platforms.filter(item => fields.some(field => field.id === item.key)))
+  const sharing = $derived(visible.filter(item => item.shared && (item.username.trim() || item.url.trim())))
   let copied = $state('')
   let previousRevision = 0
   $effect(() => {
@@ -30,15 +33,6 @@
       reload = untrack(() => reload) + 1
     previousRevision = revision
   })
-
-  async function copyHandle(handle: string, label: string) {
-    try {
-      await navigator.clipboard.writeText(handle)
-      copied = label + ' handle copied.'
-    } catch {
-      copied = 'Copy failed. Select the handle and copy it manually.'
-    }
-  }
 
   $effect(() => {
     if (!session.user) return
@@ -94,7 +88,10 @@
     <div class="profile">
       <div class="section-heading">
         <h1>My Profile</h1>
-        <button type="button" onclick={session.logout} disabled={saving}>Sign Out</button>
+        <div class="actions">
+          {#if !editing && fields.length}<MemberDirectory {fields} />{/if}
+          <button type="button" onclick={session.logout} disabled={saving}>Sign Out</button>
+        </div>
       </div>
       <section class="panel identity">
         {#if session.user.avatar && session.user.avatar !== failedAvatar}
@@ -150,11 +147,13 @@
           </label>
           <h2>Platform Profiles</h2>
           <p class="muted">Each field is optional. Clearing a name or link leaves synced libraries and Discord matching unchanged.</p>
+          <p>Private by default. Sharing a platform shows your display name and that platform’s username and link
+            to everyone signed in to this NerdHub.</p>
           {#if form.platformRevision !== $platforms.revision}
             <p class="muted">Platform settings changed. Disabled fields will be preserved. Reopen this form to see new fields.</p>
           {/if}
           <div class="platforms">
-            {#each form.platforms.filter(item => fields.some(field => field.id === item.key)) as item (item.key)}
+            {#each visible as item (item.key)}
               {@const error = linkError(item.url)}
               <fieldset class="panel control-stack" disabled={saving}>
                 <legend>{item.label}</legend>
@@ -166,9 +165,31 @@
                     aria-invalid={!!error} aria-describedby={item.key + '-error'}>
                   <small class="error" id={item.key + '-error'}>{error}</small>
                 </label>
+                <label class="share">
+                  <input type="checkbox" checked={item.shared}
+                    onchange={event => { item.shared = event.currentTarget.checked; form.makeAllPrivate = false }}>
+                  Share with signed-in members
+                </label>
               </fieldset>
             {/each}
           </div>
+          <section class="panel preview" aria-labelledby="directory-preview">
+            <h3 id="directory-preview">Member Preview</h3>
+            {#if sharing.length}
+              <strong>{form.displayName.trim()}</strong>
+              {#each sharing as item (item.key)}
+                <p>{item.label} · {item.username.trim()}
+                  {#if item.url.trim() && !linkError(item.url)} {item.url.trim()}{/if}</p>
+              {/each}
+            {:else}
+              <p>Your profile will stay out of member search.</p>
+            {/if}
+            <button type="button" disabled={saving || form.makeAllPrivate}
+              onclick={() => { form.platforms.forEach(item => item.shared = false); form.makeAllPrivate = true }}>
+              Make All Private
+            </button>
+            <small class="muted">Includes disabled platforms. Save to apply.</small>
+          </section>
           <div class="save-bar">
             {#if failed}<p role="alert" class="error">{failed}</p>{/if}
             <div class="actions">
@@ -191,10 +212,11 @@
               {#if link}
                 <section class="panel">
                   <h3>{label}</h3>
+                  <small class="muted">{link.shared ? 'Shared with signed-in members' : 'Private'}</small>
                   {#if link.username}
                     <p class="handle">{link.username}</p>
                     <button type="button" aria-label={'Copy ' + label + ' Handle'}
-                      onclick={() => copyHandle(link.username!, label)}>Copy Handle</button>
+                      onclick={async () => copied = await copyHandle(link.username!, label)}>Copy Handle</button>
                   {/if}
                   {#if link.url && !linkError(link.url)}
                     <p><a href={link.url} rel="noopener noreferrer" target="_blank">Open {label} Profile ↗</a></p>
@@ -224,7 +246,10 @@
   .platforms { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr)); gap: 1rem; }
   @media (min-width: 1920px) { .platforms { grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); } }
   .platforms fieldset { min-width: 0; }
-  .platforms input { min-width: 0; width: 100%; }
+  .platforms input:not([type="checkbox"]) { min-width: 0; width: 100%; }
+  .share { display: flex; align-items: center; gap: .5rem; }
+  .preview { margin-block-start: 1rem; overflow-wrap: anywhere; }
+  .preview small { display: block; margin-block-start: .4rem; }
   .handle { user-select: all; overflow-wrap: anywhere; }
   .platforms :is(legend, h3) { color: var(--accent); }
   .platforms legend { padding-inline: .35rem; }

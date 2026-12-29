@@ -2,21 +2,37 @@ import { api } from './api.ts'
 import type { PlatformEntry } from './platforms.ts'
 
 type SteamAccount = { steamId: string; username: string }
+type Handle = { username?: string | null; url?: string | null }
+export type MemberSearch = {
+  members: { displayName: string; platforms: Partial<Record<string, Handle>> }[]
+  hasMore: boolean
+}
 export type Profile = {
   displayName: string
   revision: number
   accounts?: SteamAccount & { discordId?: string | null; steamAccounts?: SteamAccount[] | null }
-  platforms: Partial<Record<string, { username?: string | null; url?: string | null }>>
+  platforms: Partial<Record<string, Handle & { shared?: boolean }>>
 }
 
 export function draft(profile: Profile, fields: PlatformEntry[], platformRevision: number) {
   return {
     displayName: profile.displayName,
     platformRevision,
+    makeAllPrivate: false,
     platforms: fields.map(({ id: key, profileLabel, name, hint }) => ({
       key, label: profileLabel || name, hint,
       username: profile.platforms[key]?.username ?? '', url: profile.platforms[key]?.url ?? '',
+      shared: profile.platforms[key]?.shared ?? false,
     })),
+  }
+}
+
+export async function copyHandle(handle: string, label: string) {
+  try {
+    await navigator.clipboard.writeText(handle)
+    return label + ' handle copied.'
+  } catch {
+    return 'Copy failed. Select the handle and copy it manually.'
   }
 }
 
@@ -31,9 +47,12 @@ export function linkError(value: string) {
 
 export const profiles = {
   get: (signal: AbortSignal) => api.get<Profile>('/api/profile', signal),
+  members: (name: string, page: number, signal: AbortSignal) =>
+    api.get<MemberSearch>('/api/profile/members?' + new URLSearchParams({ name, page: String(page) }), signal),
   save: (revision: number, form: ReturnType<typeof draft>) => api.put<Profile>('/api/profile', {
     revision, platformRevision: form.platformRevision, displayName: form.displayName.trim(),
-    platforms: Object.fromEntries(form.platforms.map(({ key, username, url }) =>
-      [key, { username: username.trim() || null, url: url.trim() || null }])),
+    makeAllPrivate: form.makeAllPrivate,
+    platforms: Object.fromEntries(form.platforms.map(({ key, username, url, shared }) =>
+      [key, { username: username.trim() || null, url: url.trim() || null, shared }])),
   }),
 }
