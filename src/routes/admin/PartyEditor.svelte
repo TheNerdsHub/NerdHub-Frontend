@@ -4,8 +4,9 @@
   import { platforms } from '#lib/platforms'
   import PartySettings from './PartySettings.svelte'
 
-  let { game: current, busy, save, cancel }: {
+  let { game: current, busy, save, cancel, initialEdition }: {
     game: GameDetails
+    initialEdition?: string
     busy: boolean
     save: (profile: PartyPlay | null, id: string, revision: number) => Promise<void>
     cancel: () => void
@@ -14,7 +15,7 @@
   // Keep the edition revisions paired with this draft during background catalog refreshes.
   const game = untrack(() => current)
   const matched = game.matchedAppId && game.editions?.find(item => item.appid === game.matchedAppId)
-  let selected = $state(matched ? matched.id : game.id)
+  let selected = $state(untrack(() => initialEdition ?? game.matchedEditionId ?? (matched ? matched.id : game.id)))
   const edition = $derived(game.editions?.find(item => item.id === selected))
   const target = $derived(edition ? {
     ...game, id: edition.id, name: editionLabel(edition, $platforms.entries, true),

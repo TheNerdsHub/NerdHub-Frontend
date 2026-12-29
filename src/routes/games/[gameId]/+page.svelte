@@ -1,7 +1,9 @@
 <script lang="ts">
   import DOMPurify from 'dompurify'
+  import { tick } from 'svelte'
   import { afterNavigate, invalidate } from '$app/navigation'
   import { priceText } from '#lib/catalog'
+  import { fitHeader } from '#lib/get-proxy-image'
   import { formatDate, formatDateTime, formatPlaytime, calculateTotalPlaytime, getLastPlayedDate, getProxyImageUrl, gameService } from '#lib/services'
   import { cardLabel, findPlatform, platforms as registry, steamStore } from '#lib/platforms'
   import { useSession } from '#lib/session.svelte'
@@ -21,6 +23,14 @@
   let expanded = $state<string[]>([])
   let editing = $state(false)
   let editingParty = $state(false)
+  let partyEdition = $state<string>()
+  async function openParty(id: string) {
+    editing = false
+    partyEdition = id
+    editingParty = true
+    await tick()
+    document.getElementById('party-play')?.scrollIntoView({ block: 'start' })
+  }
   let owners = $state<Awaited<PageProps['data']['owners']>>([])
   afterNavigate(({ from, type, to, ...navigation }) => {
     if (to?.route.id === '/games/[gameId]') {
@@ -30,6 +40,7 @@
         ? { href: from.url.pathname + from.url.search + from.url.hash, label } : undefined
       expanded = []
       editing = editingParty = false
+      partyEdition = undefined
     }
   })
   $effect(() => {
@@ -42,9 +53,12 @@
     return `https://isthereanydeal.com/game/id:${encodeURIComponent(id)}/info/`
   }
 
-  const appId = $derived(game.appid)
+  const edition = $derived(game.editions?.find(item => item.id === game.matchedEditionId))
+  const appId = $derived(game.matchedEditionId ? game.matchedAppId ?? null : game.appid)
   const steamId = $derived(game.matchedAppId ?? appId)
   let failedArt = $state<string>()
+  let failedPortrait = $state<string>()
+  const website = $derived(game.website && URL.canParse(game.website) && /^https?:\/\//i.test(game.website) ? game.website : '')
   type AchievementPanel = typeof import('#lib/ui/SteamAchievements.svelte').default
   let schema = $state.raw<{ id: number; list: SteamAchievement[]; panel: AchievementPanel }>()
   const achievements = $derived(schema?.id === steamId ? schema : undefined)
@@ -72,17 +86,21 @@
   }
   const platforms = $derived.by(() => {
     const entries = $registry.entries
-    const selected = game.editions?.find(edition => edition.appid === game.matchedAppId)
-    const platform = findPlatform(entries, selected?.platformName ?? game.platformName, 'platform')
+    const platform = findPlatform(entries, game.platformName, 'platform')
     const names = Object.entries(game.platforms ?? {}).filter(([, supported]) => supported)
       .map(([key]) => systemName(key))
     if (platform) names.push(platform.systemLabel || platform.name)
     return [...new Set(names.filter(Boolean))]
   })
   const requirements = $derived([
-    [systemName('windows'), game.pcRequirements?.minimum], [systemName('mac'), game.platforms?.mac && game.macRequirements?.minimum],
-    [systemName('linux'), game.platforms?.linux && game.linuxRequirements?.minimum],
-  ].filter((entry): entry is [string, string] => typeof entry[1] === 'string' && Boolean(entry[1])))
+    { name: systemName('windows'), values: game.pcRequirements },
+    { name: systemName('mac'), values: game.macRequirements },
+    { name: systemName('linux'), values: game.linuxRequirements },
+  ].filter(item => item.name && (item.values?.minimum || item.values?.recommended)))
+  const hasExtra = $derived(game.portraitImage || game.detailedDescription?.trim() || game.aboutTheGame?.trim() ||
+    game.categories?.length || requirements.length)
+  const hasSpecs = $derived(platforms.length || game.releaseDate?.date || game.releaseDate?.comingSoon || game.developers?.length ||
+    game.publishers?.length || game.controllerSupport || game.supportedLanguages || website)
   const playtime = $derived(Object.entries(game.playtimeByUser ?? {}).sort(([a, aTime], [b, bTime]) => sort === 'playtime'
     ? bTime.playtime_forever - aTime.playtime_forever : displayName(a).localeCompare(displayName(b))))
   const gameOwners = $derived([
@@ -141,6 +159,45 @@
   </ul>
 {/snippet}
 
+{#snippet extraDetails()}
+  {#if game.portraitImage && game.portraitImage !== failedPortrait}
+    <img class="portrait-cover" src={getProxyImageUrl(game.portraitImage)} alt={(edition?.name || game.name) + ' cover'}
+      width="180" height="270" loading="lazy" onerror={() => { failedPortrait = game.portraitImage ?? undefined }}>
+  {/if}
+  {#if game.detailedDescription?.trim()}<div class="description">{@html DOMPurify.sanitize(game.detailedDescription)}</div>{/if}
+  {#if game.aboutTheGame?.trim() && game.aboutTheGame.trim() !== game.detailedDescription?.trim()}
+    <details>
+      <summary>About the Game</summary>
+      <div class="description">{@html DOMPurify.sanitize(game.aboutTheGame)}</div>
+    </details>
+  {/if}
+  {#if game.categories?.length}
+    <div class="tag-list">{#each game.categories as category}<span>{category.description}</span>{/each}</div>
+  {/if}
+  {#if requirements.length}
+    <h3>System Requirements</h3>
+    {#each requirements as item}
+      <div class="requirements">
+        <strong>{item.name}</strong>
+        {#if item.values?.minimum}<div>{@html cleanRequirements(item.values.minimum)}</div>{/if}
+        {#if item.values?.recommended}
+          <div>{#if !item.values.recommended.toLowerCase().includes('recommended')}<span>Recommended</span>{/if}
+            {@html cleanRequirements(item.values.recommended)}
+          </div>
+        {/if}
+      </div>
+    {/each}
+  {/if}
+{/snippet}
+
+{#snippet credits()}
+  {#if game.developers?.length}<dt>Developers</dt><dd>{game.developers.join(', ')}</dd>{/if}
+  {#if game.publishers?.length}<dt>Publishers</dt><dd>{game.publishers.join(', ')}</dd>{/if}
+  {#if game.controllerSupport}<dt>Controller</dt><dd>{game.controllerSupport}</dd>{/if}
+  {#if game.supportedLanguages}<dt>Languages</dt><dd>{@html DOMPurify.sanitize(game.supportedLanguages, { ALLOWED_TAGS: ['br', 'strong', 'i'] })}</dd>{/if}
+  {#if website}<dt>Website</dt><dd><a href={website} target="_blank" rel="noreferrer">{new URL(website).hostname}</a></dd>{/if}
+{/snippet}
+
 {#snippet dbRecord()}
   <section class="panel">
     <h2>DB Record</h2>
@@ -159,7 +216,7 @@
   {#if failed}<p role="alert">Owner names are unavailable. <button onclick={() => invalidate('nerdhub:game-details')}>Retry</button></p>{/if}
 {/await}
 <section class="detail-hero">
-  {#if game.headerImage && game.headerImage !== failedArt}<img onerror={() => { failedArt = game.headerImage ?? undefined }} src={getProxyImageUrl(game.headerImage)} alt={game.name} width="460" height="215" fetchpriority="high">{/if}
+  {#if game.headerImage && game.headerImage !== failedArt}<img onload={event => fitHeader(event.currentTarget)} onerror={() => { failedArt = game.headerImage ?? undefined }} src={getProxyImageUrl(game.headerImage)} alt={game.name} width="460" height="215" fetchpriority="high">{/if}
   <div>
     <div class="tag-list">{#each game.genres ?? [] as genre}<span>{genre.description}</span>{/each}</div>
     <div class="section-heading">
@@ -168,11 +225,11 @@
     </div>
     <p class="muted">{game.ownerCount} {game.ownerCount === 1 ? 'Owner' : 'Owners'}</p>
     {#if platformLabel}<p>{platformLabel}</p>{/if}
-    {#if game.matchedAppId}
-      <p class="muted">Showing stores and achievements for {game.editions?.find(item => item.appid === game.matchedAppId)?.name ?? 'Steam'} · App {game.matchedAppId}</p>
+    {#if edition}
+      <p class="muted">Showing {edition.name || 'selected edition'}{steamId ? ' · App ' + steamId : ''}. Owners are combined for this title.</p>
     {/if}
     {#if steamId || game.bestOffer}
-    {#if game.appid && game.shortDescription}<p class="manual-description">{game.shortDescription}</p>{/if}
+    {#if steamId && game.shortDescription}<p class="manual-description">{game.shortDescription}</p>{/if}
     <div class="pricing">
       {#if sale > 0}<span class="sale">−{sale}%</span>{#if headline.priceOverview?.initialFormatted}<s>{headline.priceOverview.initialFormatted}</s>{/if}{/if}
       <strong>{priceText(headline)}</strong> <small>{offer?.store ?? nativeStore?.name}</small>
@@ -199,14 +256,14 @@
     {#await import('./GameEditor.svelte')}
       <p role="status">Loading editor…</p>
     {:then { default: GameEditor }}
-      <GameEditor {game} {owners} onClose={() => { editing = false }} />
+      <GameEditor {game} {owners} onParty={openParty} onClose={() => { editing = false }} />
     {:catch}<p role="alert">Could not load the editor. Close it and try again.</p>{/await}
   {/key}
 {/if}
 <Storefronts {game} />
 {#if game.id && (session.canViewQuotes || game.partyPlay || game.editions?.some(edition => edition.partyPlay))}
   {#key game.id}
-    <PartyInfo {game} member={session.canViewQuotes} admin={session.canAdmin && !editing} bind:editing={editingParty} />
+    <PartyInfo {game} initialEdition={partyEdition} member={session.canViewQuotes} admin={session.canAdmin && !editing} bind:editing={editingParty} />
   {/key}
 {/if}
 {#if game.notes?.trim()}
@@ -221,8 +278,8 @@
     <ul>
       {#each game.editions as edition (edition.id)}
         <li>
-          {#if edition.appid && edition.appid !== steamId}
-            <a href={`/games/${edition.appid}`}>{edition.name || game.name}</a>
+          {#if edition.id !== (game.matchedEditionId ?? game.id)}
+            <a href={`/games/${edition.appid || edition.id}`}>{edition.name || game.name}</a>
           {:else}
             {edition.name || game.name}
           {/if}
@@ -237,18 +294,20 @@
     </ul>
   </section>
 {/if}
-{#if !game.appid}
+{#if !steamId}
   <div class="detail-panels">
-    {#if game.shortDescription || game.igdbId || platforms.length}
+    {#if game.shortDescription || game.igdbId || hasExtra || hasSpecs}
       <section class="panel">
         <h2>Game Details</h2>
         {#if game.shortDescription}<p class="manual-description">{game.shortDescription}</p>{/if}
-        {#if platforms.length || game.releaseDate?.date || game.developers?.length || game.publishers?.length}
+        {@render extraDetails()}
+        {#if hasSpecs}
           <dl class="specs">
             {#if platforms.length}<dt>Systems</dt><dd>{platforms.join(' / ')}</dd>{/if}
-            {#if game.releaseDate?.date}<dt>First Release</dt><dd>{game.releaseDate.date}</dd>{/if}
-            {#if game.developers?.length}<dt>Developers</dt><dd>{game.developers.join(', ')}</dd>{/if}
-            {#if game.publishers?.length}<dt>Publishers</dt><dd>{game.publishers.join(', ')}</dd>{/if}
+            {#if game.releaseDate?.date || game.releaseDate?.comingSoon}
+              <dt>First Release</dt><dd>{game.releaseDate?.date || 'Unknown'}{game.releaseDate?.comingSoon ? ' (Soon)' : ''}</dd>
+            {/if}
+            {@render credits()}
           </dl>
         {/if}
         {#if game.igdbId}<p class="muted">Metadata from <a href="https://www.igdb.com/" target="_blank" rel="noreferrer">IGDB</a></p>{/if}
@@ -267,27 +326,18 @@
   </div>
 {:else}
 <div class="detail-panels">
-  {#if game.detailedDescription?.trim() || game.categories?.length || requirements.length}
+  {#if hasExtra}
   <section class="panel">
     <h2>Game Details</h2>
-    {#if game.detailedDescription}<div class="description">{@html DOMPurify.sanitize(game.detailedDescription)}</div>{/if}
-    {#if game.categories?.length}
-      <div class="tag-list">{#each game.categories as category}<span>{category.description}</span>{/each}</div>
-    {/if}
-    {#if requirements.length}
-      <h3>System Requirements</h3>
-      {#each requirements as [platform, requirement]}
-        <div class="requirements"><strong>{platform}</strong><div>{@html cleanRequirements(requirement)}</div></div>
-      {/each}
-    {/if}
+    {@render extraDetails()}
   </section>
   {/if}
   <div class="details-side">
     {#if adminTools}
       {#await adminTools then { default: JobRunner }}
-        {#key game.appid}
+        {#key steamId}
           <section class="panel"><h2>Refresh Game Data</h2>
-            <JobRunner title={`metadata for App ${game.appid}`} label={`Start Metadata for App ${game.appid}`} start={() => gameService.startGameInfoUpdate(game.appid ?? undefined)} />
+            <JobRunner title={`metadata for App ${steamId}`} label={`Start Metadata for App ${steamId}`} start={() => gameService.startGameInfoUpdate(steamId ?? undefined)} />
           </section>
         {/key}
       {/await}
@@ -299,7 +349,7 @@
         <dt>Launched</dt><dd>{game.releaseDate?.date || 'Unknown'}{game.releaseDate?.comingSoon ? ' (Soon)' : ''}</dd>
         {#if game.metacritic?.score}<dt>Rating</dt><dd>{game.metacritic.score}</dd>{/if}
         {#if platforms.length}<dt>Systems</dt><dd>{platforms.join(' / ')}</dd>{/if}
-        {#if game.controllerSupport}<dt>Controller</dt><dd>{game.controllerSupport}</dd>{/if}
+        {@render credits()}
       </dl>
     </section>
 
@@ -365,6 +415,7 @@
 {/if}
 
 <style>
+  .portrait-cover { display: block; max-width: 100%; object-fit: contain; margin: 0 auto 1rem; }
   .playtime-summary {
     display: flex; flex-wrap: wrap; gap: .75rem 2rem;
     margin: 0 0 1rem; padding: .75rem 1rem;

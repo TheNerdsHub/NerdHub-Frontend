@@ -6,8 +6,8 @@
   import { editionLabel, type PartyPlay, type PartyFreeVersion, type PlayOptions } from '#lib/game-service'
   import { platforms } from '#lib/platforms'
 
-  let { game, member, admin, editing = $bindable(false) }: {
-    game: GameDetails; member: boolean; admin: boolean; editing?: boolean
+  let { game, member, admin, initialEdition, editing = $bindable(false) }: {
+    game: GameDetails; member: boolean; admin: boolean; initialEdition?: string; editing?: boolean
   } = $props()
   let publishing = $state(false)
   let conflict = $state(false)
@@ -113,7 +113,7 @@
   {/if}
 {/snippet}
 
-<section class="panel" aria-label="Party Play">
+<section class="panel" id="party-play" aria-label="Party Play">
   <div class="section-heading">
     <h2>Party Play</h2>
     <div class="actions">
@@ -128,7 +128,7 @@
     {#await import('../../admin/PartyEditor.svelte')}
       <p role="status">Loading editor…</p>
     {:then { default: PartyEditor }}
-      <PartyEditor {game} busy={publishing} save={publish} cancel={closeEditor} />
+      <PartyEditor {game} {initialEdition} busy={publishing} save={publish} cancel={closeEditor} />
     {:catch}
       <p role="alert">Could not load the editor. <button onclick={closeEditor}>Close</button></p>
     {/await}

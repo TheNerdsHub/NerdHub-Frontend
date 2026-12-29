@@ -172,6 +172,7 @@ export interface GameDetails {
   ownerCount: number
   searchAliases?: string[]
   matchedAppId?: number
+  matchedEditionId?: string
   bestOffer?: GameOffer
   steamOffer?: GameOffer
   editRevision: number
@@ -193,6 +194,9 @@ export interface GameDetails {
   notes?: string
   shortDescription?: string | null
   headerImage?: string | null
+  portraitImage?: string | null
+  supportedLanguages?: string | null
+  website?: string | null
   platformName?: string
   librarySource?: string
   mergedAppIds?: number[]
@@ -213,7 +217,7 @@ export interface GameDetails {
   } | null
   priceObservation?: { status: string; country: string | null; checkedAt: string; observedAt?: string | null } | null
   isFree?: boolean | null
-  platforms?: { windows: boolean; mac: boolean; linux: boolean } | null
+  platforms?: Record<string, boolean> | null
   genres?: { description: string }[] | null
   developers?: string[] | null
   publishers?: string[] | null
@@ -247,7 +251,23 @@ export type CatalogCard = Pick<GameDetails,
   'headerImage' | 'platformName' | 'librarySource' | 'manualOwnerNames' | 'priceStore' | 'priceOverview' |
   'priceObservation' | 'isFree' | 'genres' | 'partyPlay' | 'ownedBy'>
 
-export type GameDetailsEdit = { removeNamedOwners?: string[] } & Partial<Pick<GameDetails, 'name' | 'searchAliases' | 'platformName' | 'shortDescription' | 'notes' | 'ownerLinks'>>
+export type ImageEdit = { action: 'remove' } | { action: 'upload'; upload: string } |
+  { action: 'select'; igdbId: number; imageId: string }
+export type GameDetailsEdit = Partial<Pick<GameDetails,
+  'name' | 'searchAliases' | 'platformName' | 'librarySource' | 'shortDescription' | 'notes' | 'ownerLinks' |
+  'detailedDescription' | 'aboutTheGame' | 'developers' | 'publishers' | 'supportedLanguages' | 'controllerSupport' |
+  'website' | 'releaseDate' | 'pcRequirements' | 'macRequirements' | 'linuxRequirements'
+>> & {
+  systems?: string[]
+  genres?: string[]
+  categories?: string[]
+  storefronts?: { name: string; url: string }[]
+  removeNamedOwners?: string[]
+  restoreFields?: string[]
+  expectedRootId?: string
+  header?: ImageEdit
+  portrait?: ImageEdit
+}
 
 export interface AccountMapping {
   steamId: string | null
@@ -385,8 +405,8 @@ export const gameService = {
   lookupIgdb: (id: string, signal?: AbortSignal) =>
     api.get<IgdbMatch[]>(`/api/Games/metadata/igdb?${new URLSearchParams({ id })}`, signal),
 
-  linkIgdb: (id: string, igdbId: number) =>
-    api.postEmpty(`/api/Games/metadata/by-id/${encodeURIComponent(id)}/igdb`, { igdbId }),
+  linkIgdb: (id: string, igdbId: number, previewToken?: string) =>
+    api.postEmpty(`/api/Games/metadata/by-id/${encodeURIComponent(id)}/igdb`, { igdbId, previewToken }),
 
   getMergeSuggestions: (page: number, pageSize: number, signal?: AbortSignal) =>
     api.get<MergeSuggestionPage>(`/api/Games/merge-suggestions?${new URLSearchParams({

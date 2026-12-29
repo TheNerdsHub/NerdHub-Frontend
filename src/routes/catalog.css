@@ -332,3 +332,5 @@ label :is(input, textarea, select) { color: var(--ink); }
 .quote-group .actions { padding-block: .3rem; }
 .quote-group td:first-child { width: 35%; }
 @container (max-width: 46rem) { .quote-group td:first-child { width: auto; } }
+
+img.wide-art { object-fit: cover; }

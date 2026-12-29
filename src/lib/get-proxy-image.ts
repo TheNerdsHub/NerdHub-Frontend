@@ -21,3 +21,11 @@ export function getProxyImageUrl(originalUrl: string): string {
 
   return `${proxyBase}/unsafe/format:avif/${encoded}`
 }
+
+// Apply the same crop budget to saved uploads, IGDB alternatives and card previews.
+// The default style contains the whole image while its dimensions are unknown.
+export function fitHeader(image: Element) {
+  if (!(image instanceof HTMLImageElement)) return
+  const ratio = image.naturalWidth / image.naturalHeight
+  image.classList.toggle('wide-art', ratio >= 460 / 215 * .75 && ratio <= 460 / 215 / .75)
+}

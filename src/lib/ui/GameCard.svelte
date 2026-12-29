@@ -1,7 +1,7 @@
 <script lang="ts">
   import { gameHref, priceText, type CatalogCard, type UserMapping } from '#lib/catalog'
   import { formatDateTime } from '#lib/date-utils'
-  import { getProxyImageUrl } from '#lib/get-proxy-image'
+  import { fitHeader, getProxyImageUrl } from '#lib/get-proxy-image'
   import { cardLabel, platforms, steamStore } from '#lib/platforms'
   import { useSession } from '#lib/session.svelte'
   const session = useSession()
@@ -21,7 +21,7 @@
 
 {#snippet content()}
   {#if game.headerImage && game.headerImage !== failed}
-    <img class="card-art" onerror={() => { failed = game.headerImage ?? undefined }} src={getProxyImageUrl(game.headerImage)} alt=""
+    <img class="card-art" onload={event => fitHeader(event.currentTarget)} onerror={() => { failed = game.headerImage ?? undefined }} src={getProxyImageUrl(game.headerImage)} alt=""
       loading={priority ? 'eager' : 'lazy'} fetchpriority={priority ? 'high' : 'auto'} width="460" height="215">
   {:else}
     <div class="card-art blank"><img src="/NerdHubIcon.webp" width="48" height="48" alt=""></div>
