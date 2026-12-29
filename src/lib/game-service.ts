@@ -152,7 +152,8 @@ export interface IgdbMatch {
 
 export interface Storefront {
   name: string
-  group: 'PC' | 'Console' | 'Third-party PC'
+  group: string
+  storeId?: string | null
   priority: number
   url: string | null
 }
@@ -173,6 +174,7 @@ export interface GameDetails {
   priceStore?: string
   priceExpiry?: string
   storefronts?: Storefront[]
+  listings?: { store: Storefront; offer: GameOffer | null }[]
   usPrices?: {
     stale: boolean
     checkedAt: string

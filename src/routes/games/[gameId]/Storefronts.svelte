@@ -1,52 +1,42 @@
 <script lang="ts">
-  import { priceText } from '#lib/catalog'
-  import type { GameDetails, Storefront } from '#lib/game-service'
+  import { formatDateTime } from '#lib/date-utils'
+  import type { GameDetails } from '#lib/game-service'
 
   let { game }: { game: GameDetails } = $props()
-  const groups = ['PC', 'Console', 'Third-party PC'] as const
-  const rows = $derived.by(() => {
-    const stores = new Map<string, Storefront & { amount?: string }>()
-    for (const store of game.storefronts ?? []) stores.set(store.name, store)
-    const steamId = game.matchedAppId ?? game.appid
-    if (steamId) {
-      stores.set('Steam', {
-        name: 'Steam', priority: 0, group: 'PC', url: `https://store.steampowered.com/app/${steamId}`,
-        amount: priceText(game.steamOffer ? { ...game, priceOverview: game.steamOffer.price,
-          priceObservation: { status: game.steamOffer.status, country: game.steamOffer.country ?? null, checkedAt: game.steamOffer.observedAt ?? '' } } : game),
-      })
-    }
-    const seen = new Set<string>()
-    for (const { store, price, expiry } of game.usPrices?.offers ?? []) {
-      if (price.currency !== 'USD' || (expiry && Date.parse(expiry) <= Date.now()) || seen.has(store.name)) continue
-      seen.add(store.name)
-      if (store.name === 'Steam' && game.priceOverview?.currency && game.priceOverview.currency !== price.currency) continue
-      if (store.name === 'Steam' && steamId && (game.priceObservation?.status === 'free' ||
-        (game.priceObservation?.status === 'priced' && (game.usPrices?.stale ||
-          (game.priceOverview?.final ?? Infinity) <= price.final)))) continue
-      stores.set(store.name, { ...store, amount: (price.finalFormatted || (price.final / 100).toFixed(2) + ' USD') + (game.usPrices?.stale ? ' · Last known' : '') })
-    }
-    return [...stores.values()].sort((a, b) => a.priority - b.priority || a.name.localeCompare(b.name))
-  })
+  // The server resolves the selected edition, region, aliases, order and offer status.
+  const groups = $derived(Map.groupBy(game.listings ?? [], row => row.store.group))
 </script>
 
-{#if rows.length && (game.storefronts?.length || game.usPrices?.offers.length)}
-  <section class="panel">
-    <h2>Storefronts</h2>
+{#if groups.size}
+  <section class="panel" id="storefronts" aria-labelledby="storefronts-heading">
+    <h2 id="storefronts-heading">Storefronts</h2>
     <div class="stores">
-      {#each groups as group}
-        {@const listings = rows.filter(row => row.group === group)}
-        {#if listings.length}
-          <div>
-            <h3>{group === 'PC' ? 'First-Party PC' : group === 'Console' ? 'First-Party Console' : 'Third-Party PC'}</h3>
-            {#each listings as store (store.name)}
-              <div class="listing">
+      {#each [...groups] as [group, listings] (group)}
+        <div>
+          {#if group}<h3>{group}</h3>{/if}
+          {#each listings as { store, offer }}
+            <div class="listing">
+              <div class="section-heading">
                 {#if store.url}<a href={store.url} target="_blank" rel="noreferrer">{store.name}</a>
                 {:else}<span>{store.name}</span>{/if}
-                {#if store.amount}<strong>{store.amount}</strong>{/if}
+                {#if !offer}<small>Link only</small>
+                {:else if offer.status === 'free'}<strong>Free</strong>
+                {:else if offer.status === 'expired'}<small>Expired</small>
+                {:else if offer.price}
+                  <strong>
+                    {offer.price.finalFormatted || (offer.price.final / 100).toFixed(2) + ' ' + offer.price.currency}
+                    {#if offer.status === 'stale'} · Last known
+                    {:else if !offer.current} · Unverified
+                    {:else if offer.price.discountPercent} · {offer.price.discountPercent}% off{/if}
+                  </strong>
+                {:else}<small>Unavailable</small>{/if}
               </div>
-            {/each}
-          </div>
-        {/if}
+              {#if offer?.expiry}
+                <small>{offer.status === 'expired' ? 'Ended' : 'Ends'} {formatDateTime(offer.expiry)}</small>
+              {/if}
+            </div>
+          {/each}
+        </div>
       {/each}
     </div>
     {#if game.usPrices?.offers.length}
@@ -56,7 +46,9 @@
 {/if}
 
 <style>
-  .stores { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 1.5rem; margin-block: 1rem; }
-  .listing { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .75rem; padding-block: .4rem; }
+  .stores { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 1.5rem; margin-block: 1rem; }
+  .listing { padding-block: .55rem; overflow-wrap: anywhere; }
+  .listing + .listing { border-block-start: 1px solid var(--line); }
+  small { color: var(--muted); }
   strong { font-variant-numeric: tabular-nums; }
 </style>

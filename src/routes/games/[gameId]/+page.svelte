@@ -180,8 +180,9 @@
       {#if offer?.expiry}<small>Ends {formatDateTime(offer.expiry)}</small>{/if}
     </div>
     {/if}
-    {#if steamId || game.itadId}
+    {#if steamId || game.itadId || game.listings?.length}
     <nav aria-label="Game Links" class="detail-links">
+      {#if game.listings?.length}<a href="#storefronts" data-sveltekit-replacestate>Storefronts</a>{/if}
       {#if steamId}
       {#if achievements}<a href="#achievements" data-sveltekit-replacestate>Achievements</a>{/if}
       {#if nativeStore}<a href={nativeStore.url} target="_blank" rel="noreferrer">{nativeStore.name}</a>{/if}
@@ -294,7 +295,7 @@
     <section class="panel">
       <h2>Specs</h2>
       <dl class="specs">
-        <dt>Acquisition Cost</dt><dd>{priceText(game)}</dd>
+        <dt>Acquisition Cost</dt><dd>{priceText(headline)}</dd>
         <dt>Launched</dt><dd>{game.releaseDate?.date || 'Unknown'}{game.releaseDate?.comingSoon ? ' (Soon)' : ''}</dd>
         {#if game.metacritic?.score}<dt>Rating</dt><dd>{game.metacritic.score}</dd>{/if}
         {#if platforms.length}<dt>Systems</dt><dd>{platforms.join(' / ')}</dd>{/if}
