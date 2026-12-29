@@ -45,6 +45,7 @@
   }
 </script>
 
+<button id="back-to-brackets" class="return" type="button" disabled={saving} onclick={cancel}>← Back to Brackets</button>
 <form class="panel" onsubmit={submit}>
   <div class="section-heading">
     <h2>{template ? 'New Template' : 'New Master Bracket'}</h2>

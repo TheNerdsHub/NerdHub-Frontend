@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte'
   import { api, HttpError, formatDateTime } from '#lib/services'
   import { useSession } from '#lib/session.svelte'
   import Access from '#lib/ui/Access.svelte'
@@ -18,6 +19,22 @@
   let refresh = $state(0)
   const masters = $derived(brackets.filter(b => !b.template))
   const templates = $derived(brackets.filter(b => b.template))
+
+  let origin = { id: '', scroll: 0 }
+  async function start(button: HTMLButtonElement, layout: Layout, template = false) {
+    origin = { id: button.id, scroll: window.scrollY }
+    creating = { layout, template }
+    await tick()
+    document.getElementById('back-to-brackets')?.focus()
+    window.scrollTo({ top: 0, behavior: 'instant' })
+  }
+
+  async function cancel() {
+    creating = null
+    await tick()
+    document.getElementById(origin.id)?.focus({ preventScroll: true })
+    window.scrollTo({ top: origin.scroll, behavior: 'instant' })
+  }
 
   async function remove(bracket: Summary) {
     if (!session.canAdmin || deleting) return
@@ -62,8 +79,8 @@
     onclick={() => remove(bracket)}>{deleting === bracket.id ? 'Deleting…' : 'Delete'}</button>
 {/snippet}
 
-{#snippet useTemplate(layout: Layout)}
-  <button class="preset" onclick={() => { creating = { layout, template: false } }}>
+{#snippet useTemplate(layout: Layout, id: string)}
+  <button class="preset" {id} onclick={event => start(event.currentTarget, layout)}>
     <strong>{layout.name}</strong>
     <span class="muted">{layout.size - 1} matches · {layout.rounds.length} rounds</span>
     <span>Use Template →</span>
@@ -75,11 +92,11 @@
   <div class="section-heading">
     <h1>Brackets</h1>
     {#if session.canAdmin && !creating}
-      <button class="primary" onclick={() => { creating = { layout: presets[0], template: false } }}>New Bracket</button>
+      <button class="primary" id="new-bracket" onclick={event => start(event.currentTarget, presets[0])}>New Bracket</button>
     {/if}
   </div>
   {#if creating}
-    <Create {...creating} cancel={() => { creating = null }} saved={() => { creating = null; refresh++ }} />
+    <Create {...creating} {cancel} saved={() => { creating = null; refresh++ }} />
   {:else if loading}
     <p role="status" class="page-section">Loading brackets…</p>
   {:else if error}
@@ -110,17 +127,17 @@
       <section class="page-section">
         <div class="section-heading">
           <h2>Reusable Templates</h2>
-          <button onclick={() => { creating = { layout: presets[0], template: true } }}>New Template</button>
+          <button id="new-template" onclick={event => start(event.currentTarget, presets[0], true)}>New Template</button>
         </div>
         <div class="grid">
           {#each templates as template (template.id)}
             <div class="panel template">
-              {@render useTemplate(template)}
+              {@render useTemplate(template, 'template-' + template.id)}
               {@render deleteButton(template)}
             </div>
           {/each}
           {#each presets as layout}
-            <div class="panel template">{@render useTemplate(layout)}</div>
+            <div class="panel template">{@render useTemplate(layout, 'preset-' + layout.size)}</div>
           {/each}
         </div>
       </section>
