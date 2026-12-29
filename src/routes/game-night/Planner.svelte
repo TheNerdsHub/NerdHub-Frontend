@@ -2,6 +2,7 @@
   import { onMount, tick } from 'svelte'
   import { api, formatDateTime, type UserMapping } from '#lib/services'
   import type { GameOffer, PartyPlay } from '#lib/game-service'
+  import PlatformField from '#lib/ui/PlatformField.svelte'
   import { ownerLabels } from '#lib/catalog'
 
   type Pick = {
@@ -16,7 +17,6 @@
   let filter = $state('')
   let players = $state<string[]>([])
   let size = $state<number>()
-  let systems = $state<string[]>([])
   let mods = $state('include')
   let store = $state('')
   let maxBuyers = $state(0)
@@ -27,13 +27,13 @@
   type Shortlist = { players: number; items: { gameId: string; name: string; note: string }[] }
   let shared = $state<Shortlist>()
   let sharedError = $state(false)
-  let includeUnverified = $state(false)
+  let status = $state('both')
   let busy = $state(false)
   let error = $state('')
   let published = $state(false)
   let heading = $state<HTMLHeadingElement>()
   const stop = new AbortController()
-  const plan = $derived({ players, size: size ?? players.length, systems, mods, store, maxBuyers, allowUnknown, inPerson, includeUnverified: mods === 'include' && includeUnverified })
+  const plan = $derived({ players, size: size ?? players.length, mods, store, maxBuyers, allowUnknown, inPerson, status: mods === 'include' ? status : 'confirmed' })
   const visible = $derived(labels.filter(entry => entry.username.toLowerCase().includes(filter.trim().toLowerCase())))
   const valid = $derived(plan.size >= 2 && plan.size <= players.length && players.length <= 100)
   const group = (match: Pick) => match.mode.unverified ? 'Unverified Games' : match.unknown ? 'Unverified Crossplay' : match.buyersNeeded ? 'Needs Purchases'
@@ -133,20 +133,17 @@
           <option value="include">Include Confirmed Mods</option><option value="off">No Mods</option><option value="only">Mods Only</option>
         </select>
       </label>
-      <label>Store or Platform
-        <input bind:value={store} oninput={reset} placeholder="Any, e.g. Steam or GOG" maxlength="80">
+      <label>Party Play Status
+        <select value={plan.status} disabled={mods !== 'include'} onchange={event => status = event.currentTarget.value}>
+          <option value="both">Confirmed &amp; Unverified</option>
+          <option value="confirmed">Confirmed Only</option>
+          <option value="unverified">Unverified Only</option>
+        </select>
       </label>
-      <div>
-        <p id="required-systems">Required Systems</p>
-        <div class="actions" role="group" aria-labelledby="required-systems">{#each ['Windows', 'Mac', 'Linux'] as system}
-          <label><input type="checkbox" value={system} bind:group={systems}>{system}</label>
-        {/each}</div>
-      </div>
+      <small class="muted">{mods === 'include' ? 'Unverified games are shared titles that still need a multiplayer review.' : 'Only confirmed games have information about mods.'}</small>
+      <PlatformField label="Store or Platform" role="copy" bind:value={store} placeholder="Any" />
       <label><input type="checkbox" bind:checked={inPerson}> Include Local and LAN Games</label>
       <label><input type="checkbox" bind:checked={allowUnknown}> Include Unverified Crossplay</label>
-      <label><input type="checkbox" disabled={mods !== 'include'} checked={mods === 'include' && includeUnverified}
-        onchange={event => includeUnverified = event.currentTarget.checked}> Include Unverified Games</label>
-      <small class="muted">{mods === 'include' ? 'Shows shared titles with unknown multiplayer support after confirmed matches.' : 'Select Include Confirmed Mods to see unreviewed games.'}</small>
     </fieldset>
     <button class="primary" disabled={busy || !valid}>{busy ? 'Checking…' : 'Find Games'}</button>
     {#if !valid}<small class="muted">Select 2 to 100 players.</small>{/if}
@@ -182,7 +179,7 @@
     {#if results}
       <h2 tabindex="-1" bind:this={heading}>{results.total} {results.total === 1 ? 'Match' : 'Matches'} for {plan.size} Players</h2>
       {#if !results.total}
-        <p class="panel">No confirmed modes match. Try fewer players, another store or allowing mods. <a href="/games">Browse Every Game</a>.</p>
+        <p class="panel">{plan.status === 'confirmed' ? 'No confirmed modes match.' : plan.status === 'unverified' ? 'No unverified shared games match.' : 'No games match.'} Try fewer players, another store or allowing mods. <a href="/games">Browse Every Game</a>.</p>
       {/if}
       {#each groups as label}
         {@const matches = results.items.filter(match => group(match) === label)}
