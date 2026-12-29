@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy, untrack } from 'svelte'
+  import { HttpError } from '#lib/api'
   import { gridOptions, gridPreview, searchGrid, type Choice, type Editor, type GridImage, type GridMatch } from '#lib/game-editor'
   import { getProxyImageUrl } from '#lib/get-proxy-image'
 
@@ -15,21 +16,27 @@
   let error = $state('')
   let busy = $state(false)
   let visible = $state(6)
+  let nextPage = $state<number>()
   let status = $state<Record<string, string | false>>({})
   const controller = new AbortController()
   onDestroy(() => controller.abort())
 
-  async function load(request: () => Promise<void>) {
+  async function load(request: () => Promise<void>, append = false) {
     if (busy) return
     busy = true
     error = ''
-    images = undefined
-    visible = 6
-    status = {}
+    if (!append) {
+      images = nextPage = undefined
+      visible = 6
+      status = {}
+    }
     try {
       await request()
     } catch (failure) {
-      if (!controller.signal.aborted) error = failure instanceof Error ? failure.message : 'Could not load SteamGridDB.'
+      if (!controller.signal.aborted) {
+        error = failure instanceof HttpError && !failure.message.startsWith('GET /')
+          ? failure.message : 'Could not load SteamGridDB. Please try again.'
+      }
     } finally {
       busy = false
     }
@@ -41,12 +48,21 @@
       matches = await searchGrid(game.id, title.trim(), controller.signal)
     })
   }
-  function browse(next: Slot, match?: GridMatch) {
+  function browse(next: Slot, match?: GridMatch, page = 0) {
     void load(async () => {
       selected = match
       slot = next
-      images = await gridOptions(game.id, next, controller.signal, match)
-    })
+      const result = await gridOptions(game.id, next, controller.signal, match, page)
+      const previous = images ?? []
+      const seen = new Set(previous.map(item => item.id))
+      images = [...previous, ...result.items.filter(item => !seen.has(item.id))]
+      visible = previous.length + 6
+      nextPage = result.hasMore ? page + 1 : undefined
+    }, page > 0)
+  }
+  function showMore() {
+    if (images && visible < images.length) visible += 6
+    else if (nextPage !== undefined) browse(slot, selected, nextPage)
   }
   function use(item: GridImage) {
     if (!status[item.previewToken]) return
@@ -122,16 +138,19 @@
             <a href={'https://www.steamgriddb.com/grid/' + item.id} target="_blank" rel="noreferrer">{item.author}</a>
             · {status[item.previewToken] === false ? 'Preview unavailable' : status[item.previewToken] || 'Checking image…'}
           </small>
+          {#if status[item.previewToken] === false}
+            <button type="button" onclick={() => { delete status[item.previewToken] }}>Retry Preview</button>
+          {/if}
           <button type="button" disabled={!status[item.previewToken] || uploading} onclick={() => use(item)}>
             {slot === 'header' ? 'Use as Header' : 'Use as Portrait'}
           </button>
         </div>
       {:else}
-        <p>No usable artwork found. Try another game or upload an image.</p>
+        <p>{nextPage === undefined ? 'No usable artwork found. Try another game or upload an image.' : 'No usable artwork on this page. More results are available.'}</p>
       {/each}
     </div>
-    {#if images.length > visible}
-      <button type="button" onclick={() => { visible += 6 }}>Show More Artwork</button>
+    {#if images.length > visible || nextPage !== undefined}
+      <button type="button" disabled={busy} onclick={showMore}>Show More Artwork</button>
     {/if}
   {/if}
 </details>

@@ -23,10 +23,10 @@ export type GridImage = { id: number; author: string; previewToken: string }
 const gridPath = (id: string) => '/api/Games/by-id/' + encodeURIComponent(id) + '/steamgriddb'
 export const searchGrid = (id: string, title: string, signal: AbortSignal) =>
   api.get<GridMatch[]>(gridPath(id) + '/search?' + new URLSearchParams({ title }), signal)
-export function gridOptions(id: string, slot: 'header' | 'portrait', signal: AbortSignal, match?: GridMatch) {
-  const params = new URLSearchParams({ slot })
+export function gridOptions(id: string, slot: 'header' | 'portrait', signal: AbortSignal, match?: GridMatch, page = 0) {
+  const params = new URLSearchParams({ slot, page: String(page) })
   if (match) params.set('matchToken', match.matchToken)
-  return api.get<GridImage[]>(gridPath(id) + '?' + params, signal)
+  return api.get<{ items: GridImage[]; hasMore: boolean }>(gridPath(id) + '?' + params, signal)
 }
 export const gridPreview = (id: string, image: GridImage) =>
   gridPath(id) + '/preview?' + new URLSearchParams({ key: image.previewToken })
