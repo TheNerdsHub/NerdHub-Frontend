@@ -2,6 +2,7 @@
   import { onDestroy } from 'svelte'
   import { catalogChanged, gameHref } from '#lib/catalog'
   import { gameService, type UserMapping } from '#lib/game-service'
+  import PlatformField from '#lib/ui/PlatformField.svelte'
 
   let { mappings, igdb, onSaved }: { igdb: boolean; mappings: UserMapping[]; onSaved: () => void } = $props()
   let nextOwner = 0
@@ -133,8 +134,10 @@
       {/if}
       <div class="game-fields">
         <label>{source === 'manual' ? 'Game Title' : 'Custom Title (Optional)'} <input name="Name" required={source === 'manual'} maxlength="200"></label>
-        <label>{source === 'manual' ? 'Platform' : 'Platform (Optional)'} <input name="Platform" required={source === 'manual'} maxlength="80" placeholder="e.g. Nintendo 64"></label>
+        <PlatformField label={source === 'manual' ? 'Platform' : 'Platform (Optional)'}
+          name="Platform" role="platform" required={source === 'manual'} />
       </div>
+      <small>Missing a label? <a href="/admin?section=platforms">Manage Platforms &amp; Stores</a></small>
       <label>Description <textarea name="Description" rows="3" maxlength="4000"></textarea></label>
       <label>Cover Image <input name="Cover" type="file" accept="image/jpeg,image/png,image/webp"></label>
       {#if source === 'manual'}<details>
@@ -142,7 +145,8 @@
         <div class="control-stack">
           <p class="muted">Use the NerdHub game ID, or enter the source and game ID from the store or Playnite export.</p>
           <label>NerdHub Game ID <input name="ExistingGameId" maxlength="24"></label>
-          <label>Source <input name="LibrarySource" maxlength="80" placeholder="e.g. Steam or GOG"></label>
+          <PlatformField label="Source" role="source" name="LibrarySource" />
+          <small>Use the original source spelling to match an existing import.</small>
           <label>Game ID <input name="LibraryGameId" maxlength="250"></label>
         </div>
       </details>{/if}

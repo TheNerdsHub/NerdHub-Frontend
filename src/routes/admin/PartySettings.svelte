@@ -2,11 +2,14 @@
   import { untrack } from 'svelte'
   import { editionLabel, type GameDetails, type PartyNativeMode, type PartyPlay, type PlayOptions } from '#lib/game-service'
   import { normalizePartyConnection, partyConnections } from '#lib/catalog'
+  import { choices, platforms } from '#lib/platforms'
+  import PlatformField from '#lib/ui/PlatformField.svelte'
 
   let { game, busy, save, cancel }: {
     game: GameDetails; busy: boolean; save: (profile: PartyPlay | null) => Promise<void>; cancel: () => void
   } = $props()
   const original = untrack(() => game.partyPlay)
+  const systems = $derived(choices($platforms.entries, 'system'))
   const modes = ['Native', 'Mod Only', 'Native and Mod', 'Solo'] as const
   let type = $state<typeof modes[number]>(original?.solo ? 'Solo' : original?.mod
     ? original.minPlayers ? 'Native and Mod' : 'Mod Only' : 'Native')
@@ -69,12 +72,10 @@
     </select>
   </label>
   <label><input type="checkbox" bind:checked={values.singleCopy}> One Owner Can Host the Group</label>
-  <label>Compatible Stores
-    <input bind:value={values.stores} placeholder="Steam, GOG, Xbox">
-  </label>
+  <PlatformField label="Compatible Stores" multiple bind:value={values.stores} />
   <small><strong>Crossplay</strong> is confirmed by listing two or more different stores, separated by commas.
     Leave this blank for same-store play. One store restricts this mode to that store.
-    Aliases such as PS and PlayStation count as one store.</small>
+    Aliases count as one store. <a href="/admin?section=platforms">Manage Platforms &amp; Stores</a></small>
   <fieldset class="control-stack versions">
     <legend>Free Versions</legend>
     <small>List stores or platforms that offer this mode for free. Paid store prices stay unchanged.
@@ -82,9 +83,7 @@
     {#each values.freeVersions as version, index}
       <div class="control-stack version">
         <div class="range">
-          <label>Free Store or Platform
-            <input required maxlength="80" placeholder="Google Play" bind:value={version.store}>
-          </label>
+          <PlatformField label="Free Store or Platform" required bind:value={version.store} />
           <label>Access
             <select bind:value={version.withAds}>
               <option value={false}>Free</option>
@@ -98,17 +97,17 @@
           </label>
         {/if}
         <div>
-          <strong>Supported Desktop Systems</strong>
+          <strong>Supported Systems</strong>
           <div class="actions">
-            {#each ['Windows', 'Mac', 'Linux'] as system}
-              <label><input type="checkbox" checked={version.systems.includes(system)}
+            {#each systems as system (system.id)}
+              <label><input type="checkbox" checked={version.systems.includes(system.name)}
                 onchange={event => {
                   version.systems = event.currentTarget.checked
-                    ? [...version.systems, system] : version.systems.filter(name => name !== system)
-                }}> {system}</label>
+                    ? [...version.systems, system.name] : version.systems.filter(name => name !== system.name)
+                }}> {system.systemLabel || system.name}</label>
             {/each}
           </div>
-          <small>Leave unchecked for mobile or console versions.</small>
+          <small>Leave unchecked if no system has been verified.</small>
         </div>
         <div><button type="button" onclick={() => values.freeVersions.splice(index, 1)}>Remove Free Version</button></div>
       </div>

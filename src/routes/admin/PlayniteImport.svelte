@@ -1,17 +1,21 @@
 <script lang="ts">
   import { catalogChanged } from '#lib/catalog'
   import { gameService, type PlayniteImportResult, type UserMapping } from '#lib/game-service'
+  import { api } from '#lib/api'
 
   let { mappings, onImported }: { mappings: UserMapping[]; onImported: () => void } = $props()
   let importing = $state(false)
   let error = $state('')
   let result = $state<PlayniteImportResult | null>(null)
+  let scan = $state<{ rows: number; platforms: number; sources: number }>()
+  let scanning = $state(false)
   let keepSeparate = $state<number[]>([])
   const accounts = $derived([...mappings].sort((a, b) =>
     (a.nickname || a.username).localeCompare(b.nickname || b.username)))
 
   function resetReview() {
     result = null
+    scan = undefined
     keepSeparate = []
     error = ''
   }
@@ -22,6 +26,8 @@
     const form = event.currentTarget
     const data = new FormData(form)
     const file = data.get('file')
+    const scanOnly = event.submitter?.id === 'scan-labels'
+    scan = undefined
     error = ''
     if (!(file instanceof File) || file.size === 0 || file.size > 4 * 1024 * 1024) {
       error = 'Choose a CSV file up to 4 MB.'
@@ -31,6 +37,13 @@
     if (keepSeparate.length) data.set('keepSeparate', keepSeparate.join(','))
     importing = true
     try {
+      if (scanOnly) {
+        scanning = true
+        data.delete('steamId')
+        data.set('scanOnly', 'true')
+        scan = await api.post('/api/Games/playnite', data)
+        return
+      }
       result = await gameService.importPlaynite(data)
       if (result.imported) onImported()
       keepSeparate = []
@@ -38,8 +51,9 @@
     } catch (failure) {
       error = failure instanceof Error ? failure.message : 'Could not import the library.'
     } finally {
-      catalogChanged()
+      if (!scanOnly) catalogChanged()
       importing = false
+      scanning = false
     }
   }
 </script>
@@ -92,10 +106,18 @@
         {importing ? 'Importing…' : 'Import Checked Games Separately'}
       </button>
     {:else}
-      <button type="submit" disabled={importing || !accounts.length}>{importing ? 'Importing…' : 'Import Library'}</button>
+      <div class="actions">
+        <button type="submit" disabled={importing || !accounts.length}>{importing && !scanning ? 'Importing…' : 'Import Library'}</button>
+        <button id="scan-labels" type="submit" formnovalidate disabled={importing}>{scanning ? 'Scanning…' : 'Scan Labels Only'}</button>
+      </div>
+      <small>Scan an older export without choosing an owner. Only the names of games, platforms and sources are used for review.</small>
     {/if}
   </form>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {#if scan}
+    <p role="status">Scanned {scan.rows} rows. Found {scan.platforms} platform labels and {scan.sources} sources.
+      <a href="/admin?section=platforms">Review Platforms &amp; Stores</a></p>
+  {/if}
   {#if result}
     <div role="status">
       <p>Processed {result.imported} library entries. Skipped {result.skipped} rows.</p>
