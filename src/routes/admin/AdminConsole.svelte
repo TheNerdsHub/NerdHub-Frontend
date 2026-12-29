@@ -51,7 +51,7 @@
 
 <div class="section-heading">
   <h1>Admin Dashboard</h1>
-  <a href="/games">View Library →</a>
+  <a class="slide-link" href="/games">View Library →</a>
 </div>
 <nav class="sections" aria-label="Admin Sections">
   {#each sections as [key, label]}
