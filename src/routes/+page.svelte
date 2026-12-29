@@ -1,12 +1,38 @@
 <script lang="ts">
   import type { PageProps } from './$types'
   import { useSession } from '#lib/session.svelte'
-  import { formatDateTime, HttpError, quoteService } from '#lib/services'
+  import { formatDateTime, HttpError, quoteService, type Quote } from '#lib/services'
   import QuoteText from '#lib/ui/QuoteText.svelte'
   import GameCard from '#lib/ui/GameCard.svelte'
   const session = useSession()
   let { data }: PageProps = $props()
-  const daily = $derived(session.canViewQuotes ? quoteService.getQuoteOfTheDay().catch(error => error instanceof HttpError && error.status === 404 ? null : undefined) : null)
+  let daily = $state.raw<Promise<Quote | null | undefined>>()
+  $effect(() => {
+    if (!session.canViewQuotes) return
+    const controller = new AbortController()
+    let timer: number
+    function refresh() {
+      if (document.hidden) {
+        document.addEventListener('visibilitychange', refresh, { once: true, signal: controller.signal })
+        return
+      }
+      let serverTime = NaN
+      daily = quoteService.getQuoteOfTheDay(controller.signal, time => serverTime = time)
+        .catch(error => error instanceof HttpError && error.status === 404 ? null : undefined)
+        .finally(() => {
+          if (controller.signal.aborted) return
+          // Use the server's UTC day even if the device clock is wrong.
+          const now = Number.isFinite(serverTime) ? serverTime : Date.now()
+          timer = window.setTimeout(refresh, new Date(now).setUTCHours(24, 0, 0, 0) - now)
+        })
+    }
+    refresh()
+    return () => {
+      controller.abort()
+      clearTimeout(timer)
+      daily = undefined
+    }
+  })
   const links = $derived([
     [session.current?.communityLinks?.calendar, 'Calendar'],
     [session.current?.communityLinks?.fileShare, 'File Share'],
@@ -31,7 +57,7 @@
 <div class="dashboard-grid">
   <section class="panel daily">
     <h2>Quote of the Day</h2>
-    {#if daily}
+    {#if session.canViewQuotes && daily}
       {#await daily}<p role="status">Loading quote…</p>
       {:then quote}
         {#if quote}
@@ -44,7 +70,7 @@
         {:else if quote === null}<p>No quotes have been added yet.</p>
         {:else}<p role="alert">Today’s quote could not be loaded.</p>{/if}
       {/await}
-    {:else if session.loading}<p role="status">Loading quote…</p>
+    {:else if session.loading || session.canViewQuotes}<p role="status">Loading quote…</p>
     {:else if session.loginEnabled}<button onclick={session.login}>Sign In to See the Quote</button>
     {:else}<p>No quote available.</p>{/if}
   </section>

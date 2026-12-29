@@ -1,4 +1,4 @@
-import { api, type PageResult } from './api.ts'
+import { api, request, type PageResult } from './api.ts'
 
 export interface Quote {
   id?: string
@@ -73,7 +73,10 @@ export const quoteService = {
   reassignSpeakers: (id: string, revision: number, token: string) =>
     api.patch<{ revision: number }>(`/api/Quotes/${id}/speakers`, { revision, token }),
 
-  getQuoteOfTheDay: () => api.get<Quote>('/api/Quotes/daily'),
+  getQuoteOfTheDay: (signal?: AbortSignal, received?: (serverTime: number) => void) =>
+    request<Quote>('/api/Quotes/daily', { signal }, fetch, response => {
+      received?.(Date.parse(response.headers.get('Date') ?? ''))
+    }),
 
   deleteQuote: (id: string) => api.delete(`/api/Quotes/${id}`),
 
