@@ -3,7 +3,7 @@
   import { onMount, tick } from 'svelte'
   import ThemeSwitch from '#lib/ui/ThemeSwitch.svelte'
   import { watchCatalog } from '#lib/catalog'
-  import { afterNavigate, invalidate } from '$app/navigation'
+  import { afterNavigate, invalidate, onNavigate } from '$app/navigation'
   import { page } from '$app/state'
   import { BrowserSession, provideSession } from '#lib/session.svelte'
   import { getPreference, savePreference } from '#lib/preferences'
@@ -53,6 +53,9 @@
       stopWatching()
       system?.removeEventListener?.('change', follow)
     }
+  })
+  onNavigate(({ type }) => {
+    if (type === 'popstate') return session.checkHistory()
   })
   afterNavigate(() => { navigationOpen = false; dropdown = '' })
 
@@ -140,7 +143,7 @@
 </header>
 {#if session.logoutError}<p class="shell error" role="alert">{session.logoutError}</p>{/if}
 <main id="content" class="shell" class:wide>
-  {@render children()}
+  {#if session.restarting}<p role="status">Refreshing session…</p>{:else}{@render children()}{/if}
 </main>
 {#if canScrollUp}
   <button class="back-top" type="button" aria-label="Back to Top"

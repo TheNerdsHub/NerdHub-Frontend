@@ -45,7 +45,8 @@ export class BrowserSession {
   get canAdmin() { return this.current?.loginEnabled === false || this.user?.isAdmin === true }
   get loginEnabled() { return this.current?.loginEnabled === true }
   private readonly positions = new Map<string, unknown>()
-  private ended = false
+  private ended = $state(false)
+  get restarting() { return this.ended }
   remember(key: string, value: unknown) {
     if (this.positions.size >= 40) this.positions.delete(this.positions.keys().next().value!)
     this.positions.set(key, value)
@@ -84,6 +85,13 @@ export class BrowserSession {
       }
       return true
     } catch { return false } // An outage cannot verify identity or prove a sign-out.
+  }
+
+  async checkHistory() {
+    if (!this.user || this.ended) return
+    // History can restore a draft or reuse a cached page without a single
+    // member request. Never replay that state for an unverified session.
+    if (!await this.revalidate(AbortSignal.timeout(5_000))) this.invalidate()
   }
 
   watch(signal: AbortSignal) {
