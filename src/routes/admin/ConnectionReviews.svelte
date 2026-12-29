@@ -94,6 +94,9 @@
       {:else if action === 'revoke'}
         <p>Revoking this link removes it from the member’s profile. It preserves libraries, alts,
           roles, Discord matching and audit history. Reconnecting requires a fresh review.</p>
+        {#if link.provider === 'discord'}
+          <p>Discord price alerts will stop. The member keeps their targets and alerts on NerdHub.</p>
+        {/if}
       {:else}
         <p>Rejecting this request invalidates its verification code. The member can start again.</p>
       {/if}

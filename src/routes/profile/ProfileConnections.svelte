@@ -82,6 +82,7 @@
           {:else}
             <p>Verified · <a href={'https://discord.com/users/' + link.accountId}
               target="_blank" rel="noopener noreferrer">{link.accountId}</a></p>
+            <p><a href="/wishlists?view=alerts">Manage Discord DMs for price alerts</a></p>
           {/if}
           <button type="button" onclick={() => disconnect(link)} disabled={busy || !sessionId}>Disconnect {label}</button>
         {:else if link}
@@ -132,6 +133,10 @@
     {@const link = disconnecting}
     <h2 id="unlink-title">Disconnect {providerName(link.provider)}?</h2>
     <p>This removes the private profile link for {link.accountId}. Reconnecting requires verification.</p>
+    {#if link.provider === 'discord'}
+      <p>Discord price alerts will stop. Your targets and alerts on NerdHub stay in place.
+        If you reconnect, you’ll need to opt in to DMs again.</p>
+    {/if}
     <p>Your library, Steam alts, Game Night, Discord matching, quote bylines, roles and shared handles stay unchanged.</p>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     <div class="actions">
