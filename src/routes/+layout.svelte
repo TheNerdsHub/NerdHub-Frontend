@@ -16,6 +16,7 @@
   let canScrollUp = $state(false)
   const gameLinks = [
     ['/game-night', 'Schedule Game Night'], ['/wishlists', 'Wishlists'], ['/brackets', 'Brackets'],
+    ['/games/add', 'Add Game'],
   ]
   let dropdown = $state('')
   let preview = false

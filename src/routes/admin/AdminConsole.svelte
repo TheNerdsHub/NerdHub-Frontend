@@ -79,7 +79,7 @@
       {:else if tool === 'party'}
         {#await import('./PartyQueue.svelte') then component}<component.default />{/await}
       {:else if tool === 'add'}
-        <ManualGame {mappings} igdb={providers?.igdb ?? false} onSaved={changed} />
+        <ManualGame admin {mappings} igdb={providers?.igdb ?? false} onSaved={changed} />
       {:else if tool === 'matches'}
         {#await import('./UnlinkedGames.svelte')}
           <p role="status">Loading metadata review…</p>

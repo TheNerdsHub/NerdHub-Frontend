@@ -161,6 +161,9 @@
 
 <Library title="Game Library" subtitle={total == null ? '' : `${total}/${data.result?.unfilteredTotal ?? total} Games`}
   storageKey="games" {active} {controls} mobileSearch={searchBox}>
+  {#snippet actions()}
+    {#if session.canReadOwners}<a class="button" href="/games/add">Add Game</a>{/if}
+  {/snippet}
   {#await data.degraded then degraded}
     {#if degraded}<p role="alert">Some filters or owner names could not load. <button onclick={() => invalidateAll()}>Retry</button></p>{/if}
   {/await}
