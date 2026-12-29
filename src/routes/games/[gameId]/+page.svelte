@@ -22,6 +22,7 @@
   let sort = $state<'playtime' | 'name'>('playtime')
   let expanded = $state<string[]>([])
   let editing = $state(false)
+  let editor = $state<{ isBusy: () => boolean }>()
   let editingParty = $state(false)
   let partyEdition = $state<string>()
   async function openParty(id: string) {
@@ -221,7 +222,10 @@
     <div class="tag-list">{#each game.genres ?? [] as genre}<span>{genre.description}</span>{/each}</div>
     <div class="section-heading">
       <h1>{game.name}</h1>
-      {#if session.canAdmin && game.id}<button type="button" disabled={editingParty} aria-expanded={editing} onclick={() => { editing = !editing }}>Edit Game</button>{/if}
+      {#if session.canAdmin && game.id}
+        <button type="button" disabled={editingParty || editor?.isBusy()} aria-expanded={editing}
+          onclick={() => { editing = !editing }}>Edit Game</button>
+      {/if}
     </div>
     <p class="muted">{game.ownerCount} {game.ownerCount === 1 ? 'Owner' : 'Owners'}</p>
     {#if platformLabel}<p>{platformLabel}</p>{/if}
@@ -256,7 +260,7 @@
     {#await import('./GameEditor.svelte')}
       <p role="status">Loading editor…</p>
     {:then { default: GameEditor }}
-      <GameEditor {game} {owners} onParty={openParty} onClose={() => { editing = false }} />
+      <GameEditor bind:this={editor} {game} {owners} onParty={openParty} onClose={() => { editing = false }} />
     {:catch}<p role="alert">Could not load the editor. Close it and try again.</p>{/await}
   {/key}
 {/if}

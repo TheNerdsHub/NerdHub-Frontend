@@ -14,6 +14,7 @@
     item.appid === title.matchedAppId)?.id ?? title.id!)
   let dirty = $state(false)
   let busy = $state(false)
+  export function isBusy() { return busy }
   let attempt = $state(0)
   const draft = $derived.by(() => {
     void attempt

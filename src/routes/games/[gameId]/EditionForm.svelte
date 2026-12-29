@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, untrack } from 'svelte'
+  import { onDestroy, onMount, untrack } from 'svelte'
   import { invalidate } from '$app/navigation'
   import { HttpError } from '#lib/api'
   import { catalogChanged } from '#lib/catalog'
@@ -51,11 +51,14 @@
     catch { accountError = 'Could not load all Steam accounts.' }
   }
   onMount(() => { void loadAccounts() })
+  let disposed = false
+  onDestroy(() => { disposed = true })
 
   async function reload() {
     catalogChanged()
     await invalidate('nerdhub:game-details')
-    onClose()
+    // The user may already be editing a different game in this route.
+    if (!disposed) onClose()
   }
 
   async function save(event: SubmitEvent & { currentTarget: HTMLFormElement }) {
