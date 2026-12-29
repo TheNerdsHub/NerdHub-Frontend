@@ -14,6 +14,7 @@
 
   onMount(() => {
     expanded = getPreference(storageKey + '_sidebarOpen', true)
+    if (typeof matchMedia !== 'function') return
     const query = matchMedia('(max-width: 767px)')
     const changed = () => { mobile = query.matches }
     changed()

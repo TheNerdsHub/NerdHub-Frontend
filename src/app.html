@@ -3,7 +3,17 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#101213">
+    <meta name="theme-color" content="#0c1120">
+    <script>
+      // Apply before stylesheets, prerendered markup and Svelte hydration.
+      (() => {
+        let saved
+        try { saved = JSON.parse(localStorage.getItem('nerdhub-light')) } catch {}
+        const light = typeof saved === 'boolean' ? saved : window.matchMedia?.('(prefers-color-scheme: light)')?.matches === true
+        document.documentElement.classList.toggle('light', light)
+        if (light) document.querySelector('meta[name="theme-color"]').content = '#f8f6f1'
+      })()
+    </script>
     <meta name="description" content="Games, quotes, and community tools for NerdHub.">
     <link rel="icon" href="/favicon.ico">
     <link rel="apple-touch-icon" href="/TheNerdsStill.png">

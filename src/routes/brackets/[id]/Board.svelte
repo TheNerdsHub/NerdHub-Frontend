@@ -48,6 +48,7 @@
 
   onMount(() => {
     void refresh()
+    if (typeof matchMedia !== 'function') return
     const query = matchMedia('(max-width: 699px)')
     const resize = () => { if (master && !manualView) round = query.matches || master.size > 16 ? 0 : -1 }
     query.addEventListener('change', resize)

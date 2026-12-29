@@ -38,19 +38,35 @@
   }
 
   onMount(() => {
-    light = getPreference('nerdhub-light', false)
-    document.documentElement.classList.toggle('light', light)
+    const system = window.matchMedia?.('(prefers-color-scheme: light)')
+    const saved = getPreference<unknown>('nerdhub-light', null)
+    manual = typeof saved === 'boolean'
+    const follow = () => { if (!manual) applyTheme(system?.matches === true) }
+    applyTheme(typeof saved === 'boolean' ? saved : system?.matches === true)
+    system?.addEventListener?.('change', follow)
     const controller = new AbortController()
     session.watch(controller.signal)
     const stopWatching = watchCatalog(() => { void invalidate('nerdhub:catalog') },
       () => page.url.pathname === '/' || page.url.pathname.startsWith('/games'))
-    return () => { controller.abort(); stopWatching() }
+    return () => {
+      controller.abort()
+      stopWatching()
+      system?.removeEventListener?.('change', follow)
+    }
   })
   afterNavigate(() => { navigationOpen = false; dropdown = '' })
 
+  let manual = false
+  function applyTheme(value: boolean) {
+    light = value
+    document.documentElement.classList.toggle('light', value)
+    const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
+    if (meta) meta.content = value ? '#f8f6f1' : '#0c1120'
+  }
+
   function toggleTheme() {
-    light = !light
-    document.documentElement.classList.toggle('light', light)
+    manual = true
+    applyTheme(!light)
     savePreference('nerdhub-light', light)
   }
 </script>
@@ -62,7 +78,7 @@
   {@const expanded = dropdown === id}
   <div {id} role="group" aria-label={label} class="nav-group" class:active={links.some(([href]) => page.url.pathname.startsWith(href))}
     onpointerenter={event => {
-      if (links.length && event.pointerType === 'mouse' && matchMedia('(min-width: 1100px)').matches && !expanded) {
+      if (links.length && event.pointerType === 'mouse' && window.matchMedia?.('(min-width: 1100px)')?.matches && !expanded) {
         dropdown = id
         preview = true
       }
@@ -122,7 +138,7 @@
 </main>
 {#if canScrollUp}
   <button class="back-top" type="button" aria-label="Back to Top"
-    onclick={() => window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })}>↑</button>
+    onclick={() => window.scrollTo({ top: 0, behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ? 'instant' : 'smooth' })}>↑</button>
 {/if}
 
 <style>

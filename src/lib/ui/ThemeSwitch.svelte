@@ -3,7 +3,7 @@
   const label = $derived(light ? 'Use Dark Theme' : 'Use Light Theme')
 </script>
 
-<button type="button" aria-label={label} title={label} class:light onclick={toggle}>
+<button type="button" aria-label={label} title={label} onclick={toggle}>
   <span class="sky" aria-hidden="true">
     <svg viewBox="0 0 80 32" width="80" height="32" fill="currentColor">
       <g class="stars">
@@ -44,11 +44,11 @@
       radial-gradient(circle at 68% 73%, #a6b5cb 11%, transparent 13%);
   }
   .clouds { transform: translateY(100%); }
-  .light .sky { background: #4886d9; }
-  .light .clouds { transform: none; }
-  .light .stars { transform: translateY(-100%); opacity: 0; }
-  .light .orb { background: #ffcf36; transform: translateX(0); }
-  .light .orb::after { opacity: 0; }
+  :global(html.light) .sky { background: #4886d9; }
+  :global(html.light) .clouds { transform: none; }
+  :global(html.light) .stars { transform: translateY(-100%); opacity: 0; }
+  :global(html.light) .orb { background: #ffcf36; transform: translateX(0); }
+  :global(html.light) .orb::after { opacity: 0; }
   @media (prefers-reduced-motion: no-preference) {
     .sky, .orb, .orb::after, .stars, .clouds {
       transition: transform .45s cubic-bezier(.45, 0, .2, 1), background-color .4s, opacity .3s;
