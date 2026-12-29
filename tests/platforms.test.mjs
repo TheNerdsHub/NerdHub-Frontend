@@ -1,0 +1,39 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { aliases, cardLabel, choices, findPlatform, spelling, steamStore } from '../src/lib/platforms.ts'
+import { draft, linkError } from '../src/lib/profile.ts'
+
+const entry = { id: 'pc', name: 'Windows', aliases: ['PC (Windows)'], rules: [], platform: true, system: true, cardLabel: 'PC', order: 2 }
+const library = { id: 'xbox', name: 'Xbox', source: true, aliases: ['Xbox app'], rules: [], order: 1 }
+const social = { id: 'service', name: 'Friends', aliases: [], rules: [], showOnProfile: true, order: 3, hidden: true }
+
+test('card labels, ordered choices, aliases and services use the current registry', () => {
+  const entries = [entry, social, library]
+  assert.equal(cardLabel(entries, 'PC (Windows)'), 'PC')
+  assert.equal(findPlatform(entries, 'PC (Windows)', 'system').name, 'Windows')
+  assert.equal(findPlatform(entries, 'Xbox', 'platform'), undefined)
+  assert.equal(spelling(aliases(library, 'copy')[0]), spelling('X-Box_App'))
+  assert.deepEqual(choices(entries, 'copy'), [library, entry])
+  assert.deepEqual(choices(entries, 'profile'), [social])
+  assert.deepEqual(choices([{ ...social, retired: true }], 'profile'), [])
+  assert.deepEqual(choices([], 'system'), [])
+})
+
+test('native store links bind to the provider ID and use editable labels', () => {
+  const platform = { ...library, id: 'steam', name: 'Steam renamed', store: true, group: 'Desktop' }
+  assert.equal(steamStore([], 550), undefined)
+  assert.deepEqual(steamStore([platform], 550), {
+    storeId: 'steam', name: platform.name, group: 'Desktop', priority: 1, url: 'https://store.steampowered.com/app/550',
+  })
+})
+
+test('profile drafts preserve leading zeros, punctuation and separate URL validation', () => {
+  const profile = { displayName: 'Player', platforms: { service: { username: '0001-01#42' } } }
+  const form = draft(profile, [social], 42)
+  assert.equal(form.platformRevision, 42)
+  assert.equal(form.platforms[0].username, '0001-01#42')
+  assert.equal(form.platforms[0].url, '')
+  assert.equal(linkError('https://example.com/member'), '')
+  assert.ok(linkError('javascript:alert(1)'))
+  assert.ok(linkError('https://name:pass@example.com'))
+})

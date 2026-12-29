@@ -1,14 +1,15 @@
 <script lang="ts">
-  import { tick } from 'svelte'
+  import { tick, untrack } from 'svelte'
   import { useSession } from '#lib/session.svelte'
-  import { draft, linkError, platformKeys, platforms, profiles, type Profile } from '#lib/profile'
+  import { choices, loadPlatforms, platforms } from '#lib/platforms'
+  import { draft, linkError, profiles, type Profile } from '#lib/profile'
   import Access from '#lib/ui/Access.svelte'
   import { HttpError } from '#lib/api'
   const session = useSession()
   let avatarFailed = $state(false)
   let current = $state<Profile>()
   let editing = $state(false)
-  let form = $state(draft({ revision: 0, displayName: '', platforms: {} }))
+  let form = $state(draft({ revision: 0, displayName: '', platforms: {} }, [], 0))
   let saving = $state(false)
   let reload = $state(0)
   let saved = $state(false)
@@ -18,7 +19,26 @@
   let editButton = $state<HTMLButtonElement>()
   const name = $derived(current?.displayName || session.user?.username || '')
   const initials = $derived(name.trim().split(/\s+/).slice(0, 2).map(word => Array.from(word)[0]).join('').toUpperCase() || '?')
-  const hasLinks = $derived(platformKeys.some(key => current?.platforms[key]))
+  const fields = $derived(choices($platforms.entries, 'profile'))
+  const hasLinks = $derived(fields.some(field => current?.platforms[field.id]))
+  let copied = $state('')
+  let previousRevision = 0
+  $effect(() => {
+    const revision = $platforms.revision
+    if (!revision) return
+    if (previousRevision && previousRevision !== revision && !untrack(() => editing))
+      reload = untrack(() => reload) + 1
+    previousRevision = revision
+  })
+
+  async function copyHandle(handle: string, label: string) {
+    try {
+      await navigator.clipboard.writeText(handle)
+      copied = label + ' handle copied.'
+    } catch {
+      copied = 'Copy failed. Select the handle and copy it manually.'
+    }
+  }
 
   $effect(() => {
     if (!session.user) return
@@ -34,7 +54,8 @@
 
   async function startEdit() {
     if (!current) return
-    form = draft(current)
+    form = draft(current, fields, $platforms.revision)
+    copied = ''
     saved = conflict = false
     failed = ''
     editing = true
@@ -43,6 +64,7 @@
   }
   async function close() {
     editing = conflict = false
+    if (form.platformRevision !== $platforms.revision) reload++
     failed = ''
     await tick()
     editButton?.focus()
@@ -84,7 +106,9 @@
           <h2>{name}</h2>
           {#if session.user.email}<span class="muted">{session.user.email}</span>{/if}
         </div>
-        {#if current && !editing}<button class="primary" bind:this={editButton} onclick={startEdit}>Edit Profile</button>{/if}
+        {#if current && !editing && !$platforms.loading && !$platforms.error}
+          <button class="primary" bind:this={editButton} onclick={startEdit}>Edit Profile</button>
+        {/if}
       </section>
       {#if current?.accounts}
         <section class="panel">
@@ -101,7 +125,10 @@
           <small class="muted">Managed in Admin → Accounts. You can leave these profile fields blank.</small>
         </section>
       {/if}
-      {#if saved}<p role="status">Profile saved.</p>{/if}
+      {#if $platforms.error}
+        <p class="error" role="alert">{$platforms.error} <button type="button" onclick={loadPlatforms}>Retry</button></p>
+      {/if}
+      {#if copied}<p role="status">{copied}</p>{:else if saved}<p role="status">Profile saved.</p>{/if}
       {#if !current}
         {#if failed}
           <p class="error" role="alert">{failed}</p><button onclick={() => reload++}>Retry</button>
@@ -115,13 +142,16 @@
           </label>
           <h2>Platform Profiles</h2>
           <p class="muted">Each field is optional. Clearing a name or link leaves synced libraries and Discord matching unchanged.</p>
+          {#if form.platformRevision !== $platforms.revision}
+            <p class="muted">Platform settings changed. Disabled fields will be preserved. Reopen this form to see new fields.</p>
+          {/if}
           <div class="platforms">
-            {#each form.platforms as item (item.key)}
+            {#each form.platforms.filter(item => fields.some(field => field.id === item.key)) as item (item.key)}
               {@const error = linkError(item.url)}
               <fieldset class="panel control-stack" disabled={saving}>
-                <legend>{platforms[item.key]}</legend>
+                <legend>{item.label}</legend>
                 <label>Username
-                  <input type="text" autocomplete="off" maxlength="80" bind:value={item.username}>
+                  <input type="text" autocomplete="off" maxlength="80" placeholder={item.hint ?? undefined} bind:value={item.username}>
                 </label>
                 <label>Profile URL
                   <input type="url" maxlength="2048" placeholder="https://" bind:value={item.url}
@@ -147,19 +177,26 @@
         <h2>Platform Profiles</h2>
         {#if hasLinks}
           <div class="platforms">
-            {#each platformKeys as key}
-              {@const link = current.platforms[key]}
+            {#each fields as field (field.id)}
+              {@const label = field.profileLabel || field.name}
+              {@const link = current.platforms[field.id]}
               {#if link}
                 <section class="panel">
-                  <h3>{platforms[key]}</h3>
-                  {#if link.username}<p>{link.username}</p>{/if}
-                  {#if link.url}<a href={link.url} rel="noopener noreferrer" target="_blank">Open {platforms[key]} Profile ↗</a>{/if}
+                  <h3>{label}</h3>
+                  {#if link.username}
+                    <p class="handle">{link.username}</p>
+                    <button type="button" aria-label={'Copy ' + label + ' Handle'}
+                      onclick={() => copyHandle(link.username!, label)}>Copy Handle</button>
+                  {/if}
+                  {#if link.url && !linkError(link.url)}
+                    <p><a href={link.url} rel="noopener noreferrer" target="_blank">Open {label} Profile ↗</a></p>
+                  {/if}
                 </section>
               {/if}
             {/each}
           </div>
-        {:else}
-          <p class="muted">Use Edit Profile to add a username or link for Steam, Discord, Xbox, GOG, PlayStation or Plex.</p>
+        {:else if !$platforms.loading && !$platforms.error}
+          <p class="muted">{fields.length ? 'Use Edit Profile to add a username or link.' : 'No profile platforms are enabled.'}</p>
         {/if}
       {/if}
     </div>
@@ -177,6 +214,9 @@
   .name h2 { margin-block-end: .15rem; }
   .platforms { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr)); gap: 1rem; }
   @media (min-width: 1920px) { .platforms { grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); } }
+  .platforms fieldset { min-width: 0; }
+  .platforms input { min-width: 0; width: 100%; }
+  .handle { user-select: all; overflow-wrap: anywhere; }
   .platforms :is(legend, h3) { color: var(--accent); }
   .platforms legend { padding-inline: .35rem; }
   form > label { display: grid; max-width: 26rem; gap: .4rem; margin-bottom: 1.25rem; }

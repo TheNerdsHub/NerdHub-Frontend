@@ -1,24 +1,21 @@
 import { api } from './api.ts'
+import type { PlatformEntry } from './platforms.ts'
 
-export const platforms = {
-  steam: 'Steam', discord: 'Discord', xbox: 'Xbox', gog: 'GOG', playstation: 'PlayStation', plex: 'Plex',
-} as const
-
-type Platform = keyof typeof platforms
 type SteamAccount = { steamId: string; username: string }
-export const platformKeys = Object.keys(platforms) as Platform[]
 export type Profile = {
   displayName: string
   revision: number
   accounts?: SteamAccount & { discordId?: string | null; steamAccounts?: SteamAccount[] | null }
-  platforms: Partial<Record<Platform, { username?: string | null; url?: string | null }>>
+  platforms: Partial<Record<string, { username?: string | null; url?: string | null }>>
 }
 
-export function draft(profile: Profile) {
+export function draft(profile: Profile, fields: PlatformEntry[], platformRevision: number) {
   return {
     displayName: profile.displayName,
-    platforms: platformKeys.map(key => ({
-      key, username: profile.platforms[key]?.username ?? '', url: profile.platforms[key]?.url ?? '',
+    platformRevision,
+    platforms: fields.map(({ id: key, profileLabel, name, hint }) => ({
+      key, label: profileLabel || name, hint,
+      username: profile.platforms[key]?.username ?? '', url: profile.platforms[key]?.url ?? '',
     })),
   }
 }
@@ -35,7 +32,7 @@ export function linkError(value: string) {
 export const profiles = {
   get: (signal: AbortSignal) => api.get<Profile>('/api/profile', signal),
   save: (revision: number, form: ReturnType<typeof draft>) => api.put<Profile>('/api/profile', {
-    revision, displayName: form.displayName.trim(),
+    revision, platformRevision: form.platformRevision, displayName: form.displayName.trim(),
     platforms: Object.fromEntries(form.platforms.map(({ key, username, url }) =>
       [key, { username: username.trim() || null, url: url.trim() || null }])),
   }),
