@@ -1,6 +1,7 @@
 <script lang="ts">
   import { useSession } from '#lib/session.svelte'
   import { formatDateTime } from '#lib/services'
+  import { onOfferExpiry } from '#lib/offer-expiry'
   import { money, wishlist, type DealPage, type PriceWatch, type PriceSettings } from '#lib/wishlist'
   import TargetForm from './TargetForm.svelte'
   import Alerts from './Alerts.svelte'
@@ -32,18 +33,26 @@
     const controller = new AbortController()
     loading = true
     failed = false
-    const timer = setTimeout(() => {
-      wishlist.deals(params, controller.signal).then(result => {
-        if (!controller.signal.aborted) data = result
-      }).catch(() => { if (!controller.signal.aborted) failed = true })
-        .finally(() => {
-          if (!controller.signal.aborted) {
-            loading = false
-            void restorePosition()
-          }
-        })
-    }, search ? 220 : 0)
-    return () => { clearTimeout(timer); controller.abort() }
+    let cancelExpiry: (() => void) | undefined
+    async function load(initial = false) {
+      try {
+        const result = await wishlist.deals(params, controller.signal)
+        if (controller.signal.aborted) return
+        data = result.page
+        // Re-query the authoritative sale filter without reloading alert
+        // settings or remounting the target editor on an unchanged row.
+        cancelExpiry = onOfferExpiry(result.expiry, () => void load())
+      } catch {
+        if (!controller.signal.aborted) failed = true
+      } finally {
+        if (initial && !controller.signal.aborted) {
+          loading = false
+          void restorePosition()
+        }
+      }
+    }
+    const timer = setTimeout(() => void load(true), search ? 220 : 0)
+    return () => { clearTimeout(timer); cancelExpiry?.(); controller.abort() }
   })
   $effect(() => {
     if (!session.user) return

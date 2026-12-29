@@ -1,5 +1,6 @@
-import { api } from '#lib/api'
+import { api, request } from '#lib/api'
 import type { GameOffer } from './game-service'
+import { nextOfferExpiry } from '#lib/offer-expiry'
 
 export interface WishlistDeal {
   appId: number
@@ -47,7 +48,14 @@ export type SaveSettings = (settings: PriceSettings, onError?: (message: string)
 
 const endpoint = '/api/wishlist-deals'
 export const wishlist = {
-  deals: (params: URLSearchParams, signal: AbortSignal) => api.get<DealPage>(endpoint + '?' + params, signal),
+  async deals(params: URLSearchParams, signal: AbortSignal) {
+    let serverTime = NaN
+    const page = await request<DealPage>(endpoint + '?' + params, { signal }, fetch, response => {
+      serverTime = Date.parse(response.headers.get('Date') ?? '')
+    })
+    const expiries = page.items.flatMap(item => item.offers.map(row => row.offer.expiry))
+    return { page, expiry: nextOfferExpiry(expiries, serverTime) }
+  },
   read: (signal: AbortSignal) => api.get<PriceWatch>(endpoint + '/alerts', signal),
   save: (settings: PriceSettings) => api.put<PriceWatch>(endpoint + '/alerts', settings),
 }

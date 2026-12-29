@@ -1,5 +1,6 @@
 import type { CatalogCard, GameDetails, UserMapping } from '#lib/game-service'
 import { request, type PageResult } from '#lib/api'
+import { nextOfferExpiry, onOfferExpiry } from '#lib/offer-expiry'
 export { HttpError as ApiError } from '#lib/api'
 
 export type { CatalogCard, GameDetails, UserMapping }
@@ -14,17 +15,51 @@ let generation = 0
 let revision: string | undefined
 let channel: BroadcastChannel | undefined
 const changeKey = 'nerdhub-catalog-change'
+let nextPriceChange = Infinity
+let schedulePriceCheck: (() => void) | undefined
 
 export const emptyFacets: Facets = { genres: [], categories: [], owners: [] }
 
+function hasPrices(path: string) {
+  return path === '/api/catalog/featured' || path.startsWith('/api/catalog?') || path.startsWith('/api/Games/')
+}
+
+// Expiry changes the selected store and sale counts without a catalog write.
+function trackOffers(path: string, data: unknown, serverTime: number) {
+  if (!data || !hasPrices(path)) return
+  const deadlines = path.startsWith('/api/Games/')
+    ? (data as GameDetails).listings?.map(row => row.offer?.expiry)
+    : (Array.isArray(data) ? data as CatalogCard[] : (data as CatalogResult).items)?.map(card => card.priceExpiry)
+  const next = nextOfferExpiry(deadlines ?? [], serverTime)
+  if (next < nextPriceChange) {
+    nextPriceChange = next
+    schedulePriceCheck?.()
+  }
+}
+
+function expirePrices() {
+  if (nextPriceChange > Date.now()) return false
+  nextPriceChange = Infinity
+  generation++
+  for (const key of staticCache.keys()) if (hasPrices(key)) staticCache.delete(key)
+  totals.clear()
+  return true
+}
+
 export function readJson<T>(fetcher: typeof fetch, path: string, ttl = lifetime): Promise<T> {
+  if (hasPrices(path)) expirePrices()
   const now = Date.now()
   const existing = staticCache.get(path)
   if (existing && existing.expires > now) return existing.value as Promise<T>
 
   const started = generation
+  let serverTime = NaN
   const value = request<T>(path, undefined, fetcher, response => {
     if (started === generation) revision ??= response.headers.get('X-Catalog-Revision') ?? undefined
+    serverTime = Date.parse(response.headers.get('Date') ?? '')
+  }).then(data => {
+    if (started === generation && staticCache.get(path)?.value === value) trackOffers(path, data, serverTime)
+    return data
   }).catch(error => {
     if (staticCache.get(path)?.value === value) staticCache.delete(path)
     throw error
@@ -41,6 +76,8 @@ export function readJson<T>(fetcher: typeof fetch, path: string, ttl = lifetime)
 export function clearCatalog() {
   generation++
   revision = undefined
+  nextPriceChange = Infinity
+  schedulePriceCheck?.()
   staticCache.clear()
   totals.clear()
 }
@@ -71,7 +108,9 @@ export function watchCatalog(refresh: () => void, visible: () => boolean) {
   const controller = new AbortController()
   let checking = false
   async function check() {
-    if (!revision || checking || document.hidden || !visible()) return
+    if (document.hidden || !visible()) return
+    if (expirePrices()) { refresh(); return }
+    if (!revision || checking) return
     const started = generation
     checking = true
     try {
@@ -80,10 +119,18 @@ export function watchCatalog(refresh: () => void, visible: () => boolean) {
     } catch { /* Keep the last good screen offline, then retry on the next interval. */ }
     finally { checking = false }
   }
+  let cancelExpiry: (() => void) | undefined
+  schedulePriceCheck = () => {
+    cancelExpiry?.()
+    cancelExpiry = onOfferExpiry(nextPriceChange, check)
+  }
+  schedulePriceCheck()
   const timer = setInterval(check, lifetime)
   document.addEventListener('visibilitychange', check)
   window.addEventListener('focus', check)
   return () => {
+    schedulePriceCheck = undefined
+    cancelExpiry?.()
     clearInterval(timer)
     controller.abort()
     document.removeEventListener('visibilitychange', check)
@@ -170,6 +217,7 @@ export async function catalogPage(fetcher: typeof fetch, criteria: ReturnType<ty
   }
   writePartyFilters(p, criteria)
   const key = p.toString()
+  expirePrices()
   const cached = totals.get(key)
   const known = cached && cached.expires > Date.now() ? cached : undefined
   p.set('page', String(page))
