@@ -2,7 +2,8 @@
   import { rememberGameList } from '#lib/game-return'
   import PartyEditor from './PartyEditor.svelte'
   import MergePreview from './MergePreview.svelte'
-  import { tick, onMount } from 'svelte'
+  import { navigating } from '$app/state'
+  import { onMount, tick } from 'svelte'
   import { catalogChanged, gameHref } from '#lib/catalog'
   import { editionLabel, type PartyPlay, type CatalogCard } from '#lib/game-service'
   import { platforms } from '#lib/platforms'
@@ -11,9 +12,6 @@
   let { initialId, onRenamed }: { initialId: number; onRenamed: () => void } = $props()
   let blacklist = $state<number[]>([])
   let blacklistFailed = $state(false)
-  onMount(() => {
-    void tick().then(() => { if (!query && Number.isInteger(initialId) && initialId > 0) find(initialId) })
-  })
   let input: HTMLInputElement
   let query = $state('')
   let games = $state<CatalogCard[]>([])
@@ -33,6 +31,13 @@
   const restorePosition = rememberGameList('manage-games', () => ({ query, page }), state => {
     query = state.query
     void search(state.page).then(() => restorePosition(input))
+  })
+
+  onMount(() => {
+    // On Back the snapshot rechecks access, then restores the user's latest
+    // search. Starting the original deep-link query would race both steps.
+    if (navigating.type === 'popstate' && navigating.from?.route.id === '/games/[gameId]') return
+    if (Number.isInteger(initialId) && initialId > 0) find(initialId)
   })
 
   function clear() {

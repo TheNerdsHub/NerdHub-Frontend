@@ -70,20 +70,29 @@ export class BrowserSession {
     else window.location.reload()
   }
 
+  // A history traversal can follow a silent cookie change without a focus,
+  // visibility or storage event. Only replay private state after a fresh check.
+  async revalidate(signal: AbortSignal) {
+    if (this.loading || this.ended || signal.aborted || !this.current) return false
+    try {
+      const data = await api.getSession<SessionData>(signal)
+      if (signal.aborted || this.ended) return false
+      if (this.current.loginEnabled !== data.loginEnabled || this.current.sessionId !== data.sessionId ||
+        this.user?.username !== data.user?.username || this.user?.isAdmin !== data.user?.isAdmin) {
+        this.invalidate()
+        return false
+      }
+      return true
+    } catch { return false } // An outage cannot verify identity or prove a sign-out.
+  }
+
   watch(signal: AbortSignal) {
     let checking = false
     const refresh = async () => {
       if (this.loading || checking || this.ended || signal.aborted || !this.current?.loginEnabled) return
       checking = true
-      try {
-        const data = await api.getSession<SessionData>(signal)
-        if (signal.aborted) return
-        if (this.current?.sessionId !== data.sessionId || this.user?.username !== data.user?.username ||
-          this.user?.isAdmin !== data.user?.isAdmin) {
-          this.invalidate()
-        }
-      } catch { /* A temporary outage is not a change of identity. */ }
-      finally { checking = false }
+      await this.revalidate(signal)
+      checking = false
     }
     void readSession().then(data => {
       if (signal.aborted || this.ended) return
