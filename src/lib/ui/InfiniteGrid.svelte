@@ -120,11 +120,19 @@
             if (column && columns[index]) column.scrollTop = columns[index]
           })
         }
+        window.scrollTo({ left: 0, top: y, behavior: 'instant' })
         if (target && label === 'games') {
-          document.querySelector<HTMLAnchorElement>(`.games-grid a[href="${CSS.escape(target)}"]`)
-            ?.focus({ preventScroll: true })
+          const link = document.querySelector<HTMLAnchorElement>(`.games-grid a[href="${CSS.escape(target)}"]`)
+          if (link) {
+            link.focus({ preventScroll: true })
+            // A detail edit can move the card into another batch. Keep the
+            // original scroll offset whenever the focused card is still there.
+            const bounds = link.getBoundingClientRect()
+            if (bounds.bottom <= 0 || bounds.top >= window.innerHeight) {
+              link.scrollIntoView({ block: 'center', behavior: 'instant' })
+            }
+          }
         }
-        window.scrollTo(0, y)
         returning = null
       })
       return () => cancelAnimationFrame(frame)
