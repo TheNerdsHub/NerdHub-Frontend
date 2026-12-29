@@ -6,7 +6,7 @@
   import Access from '#lib/ui/Access.svelte'
   import { HttpError } from '#lib/api'
   const session = useSession()
-  let avatarFailed = $state(false)
+  let failedAvatar = $state<string>()
   let current = $state<Profile>()
   let editing = $state(false)
   let form = $state(draft({ revision: 0, displayName: '', platforms: {} }, [], 0))
@@ -97,14 +97,22 @@
         <button type="button" onclick={session.logout} disabled={saving}>Sign Out</button>
       </div>
       <section class="panel identity">
-        {#if session.user.avatar && !avatarFailed}
-          <img src={session.user.avatar} alt="" width="72" height="72" onerror={() => { avatarFailed = true }}>
+        {#if session.user.avatar && session.user.avatar !== failedAvatar}
+          {@const avatar = session.user.avatar}
+          <img src={avatar} alt="" width="72" height="72" referrerpolicy="no-referrer"
+            onerror={() => { failedAvatar = avatar }}>
         {:else}
           <div class="initials" aria-hidden="true">{initials}</div>
         {/if}
         <div class="name">
           <h2>{name}</h2>
           {#if session.user.email}<span class="muted">{session.user.email}</span>{/if}
+          {#if session.user.profileSettingsUrl}
+            <div class="picture">
+              <a href={session.user.profileSettingsUrl} target="_blank" rel="noopener noreferrer">Change Picture</a>
+              <small class="muted">Sign out of NerdHub and back in to refresh.</small>
+            </div>
+          {/if}
         </div>
         {#if current && !editing && !$platforms.loading && !$platforms.error}
           <button class="primary" bind:this={editButton} onclick={startEdit}>Edit Profile</button>
@@ -212,6 +220,7 @@
   .initials { display: grid; place-items: center; background: var(--hover); color: var(--accent); font-size: var(--text-section); font-weight: 750; }
   .name { min-width: 0; flex: 1 1 10rem; }
   .name h2 { margin-block-end: .15rem; }
+  .picture { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .6rem; margin-top: .4rem; }
   .platforms { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr)); gap: 1rem; }
   @media (min-width: 1920px) { .platforms { grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); } }
   .platforms fieldset { min-width: 0; }
