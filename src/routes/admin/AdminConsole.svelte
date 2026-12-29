@@ -10,7 +10,7 @@
   import PlayniteImport from './PlayniteImport.svelte'
 
   const sections = [
-    ['games', 'Games'], ['accounts', 'Accounts'], ['imports', 'Imports'],
+    ['games', 'Games'], ['accounts', 'Accounts'], ['imports', 'Imports'], ['platforms', 'Platforms & Stores'],
     ['maintenance', 'Maintenance'], ['schedules', 'Schedules'], ['about', 'About'],
   ] as const
   const tools = [
@@ -111,6 +111,12 @@
   {:else}
     <PlayniteImport {mappings} onImported={changed} />
   {/if}
+{:else if section === 'platforms'}
+  {#await import('./Platforms.svelte')}
+    <p role="status">Loading platforms and stores…</p>
+  {:then component}
+    <component.default />
+  {/await}
 {:else if section === 'maintenance'}
   {@const history = page.url.searchParams.get('tool') === 'runs'}
   <nav class="sections" aria-label="Maintenance Tools">

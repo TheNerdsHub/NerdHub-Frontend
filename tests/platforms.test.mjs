@@ -37,3 +37,21 @@ test('profile drafts preserve leading zeros, punctuation and separate URL valida
   assert.ok(linkError('javascript:alert(1)'))
   assert.ok(linkError('https://name:pass@example.com'))
 })
+
+test('remapping an imported alias preserves other roles and never changes an import ID', async () => {
+  const { emptyEntry, remap, stableId, list } = await import('../src/lib/platform-admin.ts')
+  const shared = { ...emptyEntry(), id: 'shared', name: 'Original Store', aliases: ['Source'], source: true, store: true }
+  const copy = { ...emptyEntry(), id: 'copy', name: 'Copy', source: true }
+  const imported = { label: 'Source', role: 'source', entryId: 'shared' }
+  const [first, second] = remap([shared, copy], imported, 'copy', null)
+  assert.deepEqual(first.aliases, [])
+  assert.deepEqual(first.rules.map(rule => rule.role).sort(), ['platform', 'store'])
+  assert.deepEqual(second.rules, [{ role: 'source', alias: 'Source', platformId: null }])
+  assert.deepEqual(shared.aliases, ['Source'])
+  const [original, scoped] = remap([shared, copy], imported, 'copy', 'pc')
+  assert.deepEqual(original.aliases, ['Source'])
+  assert.equal(scoped.rules[0].platformId, 'pc')
+  assert.throws(() => remap([shared, copy], { ...imported, label: 'Original Store' }, 'copy', null))
+  assert.equal(stableId(' An Example (Store) '), 'an-example-store')
+  assert.deepEqual(list('  one\n\ntwo\none'), ['one', 'two'])
+})
