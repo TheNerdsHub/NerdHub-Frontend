@@ -13,6 +13,7 @@
   } = $props()
   const session = useSession()
   const sessionId = $derived(session.current?.sessionId)
+  const isAdmin = $derived(session.user?.isAdmin)
   const steam = $derived(accounts?.steamAccounts ?? (accounts?.steamId ? [accounts] : []))
   let connecting = $state<Provider>()
   let accountId = $state('')
@@ -54,11 +55,17 @@
     <h2 id="linked-heading">Linked Accounts</h2>
     <button type="button" onclick={refresh} disabled={busy}>Refresh Links</button>
   </div>
-  <p class="muted">Links are private. An administrator verifies each account before it appears here.
-    To share handles with members, use Edit Profile.</p>
+  {#if isAdmin}
+    <p>To link accounts for yourself or others, go to <a href="/admin?section=accounts">Admin → Accounts</a>
+      and choose <strong>Link Profiles</strong>. No request is needed.</p>
+  {:else if providers.some(provider => !status.links.some(link => link.provider === provider))}
+    <p>An administrator can link your existing accounts for you. You don’t need to look up any numbers.
+      If you know your account number, you can also request a link below.</p>
+  {/if}
+  <p class="muted">Links are private. To share usernames with other members, use Edit Profile.</p>
   {#if !sessionId}<p>Sign out and back in before changing accounts.</p>{/if}
   {#if status.claimMismatch}
-    <p>Your sign-in suggests different accounts. Ask an administrator to check Admin → Accounts.</p>
+    <p>Your sign-in suggests different accounts. {isAdmin ? 'Check Admin → Accounts.' : 'Ask an administrator to check your links.'}</p>
   {/if}
   <div class="providers">
     {#each providers as provider (provider)}
@@ -70,7 +77,8 @@
         <h3>{label}</h3>
         {#if link?.verifiedAt}
           {#if link.needsReview}
-            <p>{link.accountId} · The mapping changed. Ask an administrator to review this account.</p>
+            <p>{link.accountId} · The linked accounts changed.
+              {isAdmin ? 'Choose Link Profiles in Admin → Accounts to check the group.' : 'Ask an administrator to check this account.'}</p>
           {:else if provider === 'steam'}
             {#each steam as account (account.steamId)}
               <p>{account.steamId === accounts?.steamId ? 'Primary' : 'Alt'} ·
@@ -80,22 +88,20 @@
               </p>
             {/each}
           {:else}
-            <p>Verified · <a href={'https://discord.com/users/' + link.accountId}
+            <p>Linked · <a href={'https://discord.com/users/' + link.accountId}
               target="_blank" rel="noopener noreferrer">{link.accountId}</a></p>
             <p><a href="/wishlists?view=alerts">Manage Discord DMs for price alerts</a></p>
           {/if}
           <button type="button" onclick={() => disconnect(link)} disabled={busy || !sessionId}>Disconnect {label}</button>
         {:else if link}
-          <p>Awaiting verification · {link.accountId}</p>
-          {#if link.code}
-            <p>Send this code privately to an administrator from that {label} account.</p>
-            <code>{link.code}</code>
-            <p class="muted">Expires {new Date(link.expiresAt!).toLocaleString()}. Refresh Links after review.</p>
+          <p role="status">Awaiting approval · {link.accountId}</p>
+          {#if isAdmin}
+            <p>Choose <strong>Review Profile Links</strong> in Admin → Accounts to approve your own request.</p>
           {:else}
-            <p>Code expired. Cancel this request and reconnect for a new code.</p>
+            <p>Your administrator can review the request now. Choose <strong>Refresh Links</strong> to check its status.</p>
           {/if}
           <button type="button" onclick={() => update('cancel', provider, link.accountId)}
-            disabled={busy || !sessionId}>Cancel {label} Verification</button>
+            disabled={busy || !sessionId}>Cancel {label} Request</button>
         {:else if connecting === provider}
           <form class="control-stack" onsubmit={event => {
             event.preventDefault()
@@ -106,18 +112,21 @@
                 bind:this={input} bind:value={accountId} disabled={busy}
                 placeholder={provider === 'steam' ? '17-digit Steam ID' : 'Numeric user ID'}>
             </label>
-            {#if hint}<small>Suggested by your sign-in. Check the ID before verifying.</small>{/if}
+            {#if hint}<small>Suggested by your sign-in. Check the number before sending.</small>{/if}
             {#if accountId && !validId(provider, accountId.trim())}
               <small class="error">Enter {provider === 'steam' ? 'a 17-digit Steam ID' : 'a numeric Discord user ID'}.</small>
             {/if}
             <div class="actions">
-              <button type="submit" class="primary" disabled={busy || !sessionId || !validId(provider, accountId.trim())}>Verify {label}</button>
+              <button type="submit" class="primary" disabled={busy || !sessionId || !validId(provider, accountId.trim())}>Request {label} Link</button>
               <button type="button" onclick={() => connecting = undefined} disabled={busy}>Cancel</button>
             </div>
           </form>
         {:else}
           {#if last === 'reject' || last === 'revoke'}
-            <p>Your {label} {last === 'reject' ? 'request was declined' : 'link was revoked'}. Contact an administrator for help.</p>
+            <p>Your {label} {last === 'reject' ? 'request was declined' : 'link was revoked'}.
+              {isAdmin ? 'Check Admin → Accounts.' : 'Contact an administrator for help.'}</p>
+          {:else}
+            <p>{provider === 'steam' ? 'Use your Steam account when adding games you own.' : 'Get private price alerts on Discord.'}</p>
           {/if}
           <button type="button" onclick={() => connect(provider, hint)} disabled={busy || !sessionId}>Connect {label}</button>
         {/if}
@@ -132,7 +141,7 @@
   {#if disconnecting}
     {@const link = disconnecting}
     <h2 id="unlink-title">Disconnect {providerName(link.provider)}?</h2>
-    <p>This removes the private profile link for {link.accountId}. Reconnecting requires verification.</p>
+    <p>This removes the private profile link for {link.accountId}. An administrator can link it again later.</p>
     {#if link.provider === 'discord'}
       <p>Discord price alerts will stop. Your targets and alerts on NerdHub stay in place.
         If you reconnect, you’ll need to opt in to DMs again.</p>
@@ -152,6 +161,5 @@
   .providers section { min-width: 0; overflow-wrap: anywhere; }
   h3 { margin-bottom: .6rem; }
   small { display: block; }
-  code { font-size: 1.15rem; user-select: all; font-weight: 700; }
   dialog { width: min(34rem, 94vw); overflow-wrap: anywhere; }
 </style>

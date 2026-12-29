@@ -2,8 +2,8 @@
   import { invalidate } from '$app/navigation'
   import { api, gameService, type GameDetails } from '#lib/services'
   import { HttpError } from '#lib/api'
-  import { catalogChanged, partyConnectionLabel } from '#lib/catalog'
-  import { editionLabel, type PartyPlay, type PartyFreeVersion, type PlayOptions } from '#lib/game-service'
+  import { catalogChanged, nativePartyModes, partyConnectionLabel } from '#lib/catalog'
+  import { editionLabel, type PartyPlay, type PartyFreeVersion } from '#lib/game-service'
   import { platforms } from '#lib/platforms'
 
   let { game, member, admin, initialEdition, editing = $bindable(false) }: {
@@ -80,22 +80,15 @@
   {/if}
 {/snippet}
 
-{#snippet nativeMode(low: number, high: number, mode: PlayOptions)}
-  <p>Without Mods · {range(low, high)} players · {partyConnectionLabel(mode.connection ?? 'online')}
-    · {mode.singleCopy ? 'one copy' : 'each player needs a copy'}
-    {@render stores(mode.stores)}</p>
-  {@render freeVersions(mode.freeVersions)}
-{/snippet}
-
 {#snippet rules(party: PartyPlay | null | undefined)}
   {#if party?.solo}
     <p>Reviewed for solo play.</p>
   {:else if party}
-    {#if party.minPlayers && party.maxPlayers}
-      {@render nativeMode(party.minPlayers, party.maxPlayers, party)}
-    {/if}
-    {#each party.additionalModes ?? [] as mode}
-      {@render nativeMode(mode.minPlayers, mode.maxPlayers, mode)}
+    {#each nativePartyModes(party) as mode}
+      <p>Without Mods · {range(mode.minPlayers, mode.maxPlayers)} players · {partyConnectionLabel(mode.connection)}
+        · {mode.singleCopy ? 'one copy' : 'each player needs a copy'}
+        {@render stores(mode.stores)}</p>
+      {@render freeVersions(mode.freeVersions)}
     {/each}
     {#if party.mod}
       {@const mod = party.mod}

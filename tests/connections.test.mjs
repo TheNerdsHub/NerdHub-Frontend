@@ -20,16 +20,27 @@ test('member writes never target another profile and approval pins the reviewed 
   const provider = 'discord'
   const accountId = '12345'
   await connections.change('session', 4, 'request', provider, accountId)
-  await connections.change('session', 5, 'disconnect', provider, accountId)
+  await connections.change('session', 5, 'cancel', provider, accountId)
+  await connections.change('session', 8, 'disconnect', provider, accountId)
   const group = ['steam:76561198000000001', 'discord:12345']
-  await connections.review('admin', { memberId: 'reviewed', revision: 8 },
-    { provider, accountId, group }, 'approve', ' 112233 ')
+  const member = { memberId: 'reviewed', login: 'reviewed-login', revision: 8 }
+  const link = { provider, accountId, group, username: 'linked-user' }
+  await connections.review('admin', member, link, 'approve')
+  await connections.review('admin', member, link, 'reject')
+  await connections.review('admin', member, link, 'revoke')
   assert.deepEqual(requests, [
     ['/api/profile/connections', { sessionId: 'session', revision: 4, action: 'request', provider, accountId, confirmed: false }],
-    ['/api/profile/connections', { sessionId: 'session', revision: 5, action: 'disconnect', provider, accountId, confirmed: true }],
+    ['/api/profile/connections', { sessionId: 'session', revision: 5, action: 'cancel', provider, accountId, confirmed: false }],
+    ['/api/profile/connections', { sessionId: 'session', revision: 8, action: 'disconnect', provider, accountId, confirmed: true }],
     ['/api/profile/connections/review', {
       sessionId: 'admin', memberId: 'reviewed', revision: 8, action: 'approve', provider,
-      accountId, confirmed: true, group, code: '112233',
+      accountId, confirmed: true, group,
+    }],
+    ['/api/profile/connections/review', {
+      sessionId: 'admin', memberId: 'reviewed', revision: 8, action: 'reject', provider, accountId, confirmed: true,
+    }],
+    ['/api/profile/connections/review', {
+      sessionId: 'admin', memberId: 'reviewed', revision: 8, action: 'revoke', provider, accountId, confirmed: true,
     }],
   ])
 })

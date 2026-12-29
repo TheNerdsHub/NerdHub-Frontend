@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { gameHref, priceText, type CatalogCard, type UserMapping } from '#lib/catalog'
+  import { freeVersionBadge, gameHref, ownerIndex, priceText, type CatalogCard, type UserMapping } from '#lib/catalog'
   import { formatDateTime } from '#lib/date-utils'
   import { fitHeader, getProxyImageUrl } from '#lib/get-proxy-image'
   import { cardLabel, platforms, steamStore } from '#lib/platforms'
@@ -10,8 +10,7 @@
   const names = $derived(game.manualOwnerNames ?? [])
   const ownerCount = $derived(game.ownerCount)
   const href = $derived(gameHref(game))
-  const nativeFree = $derived(game.partyPlay?.freeVersions?.[0])
-  const freeVersion = $derived(nativeFree ?? game.partyPlay?.mod?.freeVersions?.[0])
+  const freeVersion = $derived(freeVersionBadge(game.partyPlay))
   const sale = $derived(game.priceObservation?.status === 'priced' ? game.priceOverview?.discountPercent ?? 0 : 0)
   const platform = $derived(cardLabel($platforms.entries, game.platformName))
   const nativeStore = $derived(steamStore($platforms.entries, game.matchedAppId ?? game.appid ?? 0))
@@ -38,7 +37,7 @@
       {#if game.priceExpiry}<small>Ends {formatDateTime(game.priceExpiry)}</small>{/if}
     </div>{/if}
     {#if freeVersion}
-      <small class="free-version">{freeVersion.withAds ? 'Free with ads' : 'Free'} on {freeVersion.store}{nativeFree ? '' : ' · Mod required'}</small>
+      <small class="free-version">{freeVersion}</small>
     {/if}
   </div>
 {/snippet}
@@ -54,8 +53,8 @@
       <details ontoggle={event => { ownerListOpen = event.currentTarget.open }}>
         <summary>{ownerCount} {ownerCount === 1 ? 'Owner' : 'Owners'}</summary>
         {#if ownerListOpen}{#await owners then entries}
-          {@const labels = new Map(entries.map(entry => [entry.steamId, entry.nickname || entry.username]))}
-          <ul>{#each [...names, ...ids.map(id => labels.get(id) || id)].sort((a, b) => a.localeCompare(b)) as name}
+          {@const labels = ownerIndex(entries).labels}
+          <ul>{#each [...names, ...ids.map(id => labels.get(id) ?? id)].sort((a, b) => a.localeCompare(b)) as name}
             <li>{name}</li>
           {/each}</ul>
         {/await}{/if}

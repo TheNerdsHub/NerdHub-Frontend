@@ -2,6 +2,7 @@ import { createContext } from 'svelte'
 import { api } from '#lib/services'
 import { clearCatalog } from '#lib/catalog'
 import { forgetOwners, guestCatalogHref } from '#lib/catalog-preferences'
+import { expiredQuoteHref, QuotePreferences } from '#lib/quote-preferences'
 
 interface User {
   username: string
@@ -27,9 +28,11 @@ let initial: Promise<SessionData> | undefined
 function readSession() {
   return initial ??= api.getSession<SessionData>()
 }
-export async function ownerAccess() {
-  const data = await readSession().catch(() => null)
+function memberAccess(data: SessionData | null) {
   return data?.loginEnabled === false || !!data?.user
+}
+export async function ownerAccess() {
+  return memberAccess(await readSession().catch(() => null))
 }
 
 const logoutKey = 'nerdhub-logout'
@@ -38,20 +41,29 @@ export class BrowserSession {
   current = $state<SessionData | null>(null)
   loading = $state(true)
   logoutError = $state('')
+  readonly quotePreferences = new QuotePreferences()
 
   get user() { return this.current?.user ?? null }
-  get canViewQuotes() { return this.current?.loginEnabled === false || !!this.user }
-  get canReadOwners() { return this.current?.loginEnabled === false || !!this.user }
+  get hasMemberAccess() { return memberAccess(this.current) }
+  get canViewQuotes() { return this.hasMemberAccess }
+  get canReadOwners() { return this.hasMemberAccess }
+  get canReadAchievementProgress() { return this.hasMemberAccess }
   get canAdmin() { return this.current?.loginEnabled === false || this.user?.isAdmin === true }
   get loginEnabled() { return this.current?.loginEnabled === true }
   private readonly positions = new Map<string, unknown>()
   private ended = $state(false)
   get restarting() { return this.ended }
-  remember(key: string, value: unknown) {
+  // Only an opaque key goes into SvelteKit's persistent history snapshots.
+  remember(id: string, value: unknown) {
+    if (!this.hasMemberAccess || (this.loginEnabled && !this.current?.sessionId)) return null
+    const key = id + '-' + crypto.getRandomValues(new Uint32Array(4)).join('-')
     if (this.positions.size >= 40) this.positions.delete(this.positions.keys().next().value!)
     this.positions.set(key, value)
+    return key
   }
-  recall(key: string) { return this.positions.get(key) }
+  recall<T>(key: string | null) {
+    return key ? this.positions.get(key) as T | undefined : undefined
+  }
 
   private reset() {
     this.ended = true
@@ -61,12 +73,15 @@ export class BrowserSession {
     initial = undefined
     clearCatalog()
     forgetOwners()
+    this.quotePreferences.clear()
   }
 
   private invalidate() {
     if (this.ended) return
+    const clearQuotes = this.loading || !!this.user
     this.reset()
-    const target = guestCatalogHref(new URL(window.location.href))
+    const url = new URL(window.location.href)
+    const target = guestCatalogHref(url) ?? (clearQuotes ? expiredQuoteHref(url) : undefined)
     if (target) window.location.replace(target)
     else window.location.reload()
   }
@@ -108,6 +123,7 @@ export class BrowserSession {
     void readSession().then(data => {
       if (signal.aborted || this.ended) return
       this.current = data
+      this.quotePreferences.start(data)
       if (data.loginEnabled && !data.user) forgetOwners()
     }).catch(() => { /* The public library remains available. */ })
       .finally(() => { if (!signal.aborted && !this.ended) this.loading = false })

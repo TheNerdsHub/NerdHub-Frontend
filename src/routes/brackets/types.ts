@@ -28,6 +28,10 @@ export interface Sheet {
   matches: Match[]
 }
 
+export interface Picks extends Sheet {
+  migrationPending?: boolean
+}
+
 export interface Bracket extends Layout, Sheet {
   id: string
   teams: string[]

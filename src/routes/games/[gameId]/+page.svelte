@@ -272,9 +272,9 @@
   {/key}
 {/if}
 <Storefronts {game} />
-{#if game.id && (session.canViewQuotes || game.partyPlay || game.editions?.some(edition => edition.partyPlay))}
+{#if game.id && (session.hasMemberAccess || game.partyPlay || game.editions?.some(edition => edition.partyPlay))}
   {#key game.id}
-    <PartyInfo {game} initialEdition={partyEdition} member={session.canViewQuotes} admin={session.canAdmin && !editing} bind:editing={editingParty} />
+    <PartyInfo {game} initialEdition={partyEdition} member={session.hasMemberAccess} admin={session.canAdmin && !editing} bind:editing={editingParty} />
   {/key}
 {/if}
 {#if game.notes?.trim()}

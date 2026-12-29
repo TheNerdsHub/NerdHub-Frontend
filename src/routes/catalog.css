@@ -85,27 +85,19 @@ main { padding-block: 1.8rem 5rem; }
   width: 100%; min-height: 2.75rem; padding: .6rem .8rem; border: 1px solid var(--line);
   border-radius: .65rem; background: var(--panel); color: inherit;
 }
-.filters { border-bottom: 1px solid var(--line); padding: .6rem .2rem; }
-.filters > summary, .return { color: var(--accent); }
-.filter-options { display: flex; flex-wrap: wrap; gap: .7rem 1rem; align-items: start; padding-block: .8rem .25rem; }
-.filter-options label { display: block; color: var(--muted); }
-.filter-options label input { accent-color: var(--accent); }
 fieldset { min-width: 0; margin: 0; border: 1px solid var(--line); border-radius: .65rem; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr)); gap: .85rem; align-items: stretch; }
 .game-card, .panel, .placeholder { background: var(--panel); border: 1px solid var(--line); border-radius: .75rem; overflow: hidden; }
 .game-card { color: inherit; text-decoration: none; display: flex; flex-direction: column; }
-.game-card[href]:hover { border-color: var(--accent); }
 .card-art { width: 100%; height: auto; display: block; aspect-ratio: 460 / 215; object-fit: contain; background: var(--hover); }
 .card-body { padding: .85rem; flex: 1; display: flex; flex-direction: column; }
 .card-body h2 { font-size: var(--text-body); line-height: 1.3; }
 .card-body p { font-size: var(--text-small); color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.card-footer { margin-top: auto; display: flex; justify-content: space-between; gap: .5rem; padding-top: .55rem; color: var(--muted); font-size: var(--text-small); }
-.card-footer strong { color: var(--accent); }
 .placeholder { min-height: 13rem; }
 .pagination, .detail-links, .tag-list { display: flex; flex-wrap: wrap; align-items: center; gap: .7rem; }
 .pagination { justify-content: center; padding-block: 1.5rem; }
 .button, button { display: inline-block; padding: .55rem .85rem; border: 1px solid var(--line); border-radius: .55rem; background: var(--panel); color: inherit; text-decoration: none; }
-.return { display: inline-block; margin-bottom: .85rem; }
+.return { display: inline-block; margin-bottom: .85rem; color: var(--accent); }
 .slide-link { position: relative; padding-block-end: .2rem; text-decoration: none; }
 .slide-link::after {
   content: '';

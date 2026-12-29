@@ -59,14 +59,17 @@ export function readQuoteGroup(params: Pick<URLSearchParams, 'get'>): GroupBy {
   return group === 'channel' || group === 'submitter' ? group : 'quotedPersons'
 }
 
+export function readQuoteSort(sort: unknown): SortBy {
+  return sort === 'submitter' || sort === 'quotedPersons' || sort === 'quoteCount' ? sort : 'timestamp'
+}
+
 // URL dates are local calendar days. Convert only when building the API query.
 export function readQuoteFilters(params: Pick<URLSearchParams, 'size' | 'get' | 'getAll' | 'has'>, saved: QuoteFilters): QuoteFilters {
   if (!params.size || (params.size === 1 && params.has('view'))) return saved
-  const sort = params.get('sort')
   const list = (key: string) => [...new Set(params.getAll(key).filter(Boolean))]
   const date = (key: string) => /^\d{4}-\d\d-\d\d$/.test(params.get(key) ?? '') ? params.get(key)! : ''
   return {
-    sort: sort === 'submitter' || sort === 'quotedPersons' || sort === 'quoteCount' ? sort : 'timestamp',
+    sort: readQuoteSort(params.get('sort')),
     descending: params.get('descending') !== 'false',
     search: params.get('q') ?? '', persons: list('persons'), submitters: list('submitters'),
     channels: list('channels'), from: date('from'), through: date('through'),

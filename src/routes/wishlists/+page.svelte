@@ -42,7 +42,7 @@
     // Trusted-network installs have no personal subscriptions. A shared DM
     // link still needs to load the ordinary account view in that mode.
     if (!session.loading && !session.loginEnabled && view === 'alerts') view = 'account'
-    if (!session.canViewQuotes || view !== 'account') return
+    if (!session.hasMemberAccess || view !== 'account') return
     const account = selected
     const controller = new AbortController()
     void refresh

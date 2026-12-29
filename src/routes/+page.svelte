@@ -34,6 +34,7 @@
     }
   })
   const links = $derived([
+    [session.user ? 'https://github.com/TheNerdsHub/NerdHub-Docker/wiki/Member-guide' : null, 'Member Guide'],
     [session.current?.communityLinks?.calendar, 'Calendar'],
     [session.current?.communityLinks?.fileShare, 'File Share'],
     [session.current?.communityLinks?.knowledgeBase, 'Knowledge Base'],
@@ -50,7 +51,7 @@
     <div class="actions">
       <a class="button primary" href="/games">Browse Games</a>
       <a class="button" href="/quotes">Browse Quotes</a>
-      {#if session.canViewQuotes}<a class="button" href="/game-night">Schedule Game Night</a>{/if}
+      {#if session.hasMemberAccess}<a class="button" href="/game-night">Schedule Game Night</a>{/if}
     </div>
   </div>
 </section>

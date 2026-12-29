@@ -49,9 +49,9 @@
       {#if watch.discord.status === 'unavailable'}
         <small>Discord delivery is unavailable on this site.</small>
       {:else if !linked}
-        <small><a href="/profile">Verify your Discord account in Profile</a> to receive private messages from the NerdHub bot.</small>
+        <small><a href="/profile">Link your Discord account in Profile</a> to receive private messages from the NerdHub bot.</small>
       {:else}
-        <small>The NerdHub bot can send new matches to your verified Discord account{watch.discord.accountSuffix ? ' ending in ' + watch.discord.accountSuffix : ''}.
+        <small>The NerdHub bot can send new matches to your linked Discord account{watch.discord.accountSuffix ? ' ending in ' + watch.discord.accountSuffix : ''}.
           Matches found together arrive in one message. Turn this off and save to stop DMs.</small>
         {#if watch.discord.status === 'blocked'}
           <small role="status">Discord couldn’t deliver a message, so DMs are off. Check your Discord privacy settings before opting back in.</small>

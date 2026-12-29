@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { catalogChanged, catalogCriteria, catalogPage, gameHref, ownerLabels, readJson, ApiError } from '../src/lib/catalog.ts'
+import {
+  ApiError, catalogChanged, catalogCriteria, catalogPage, clearCatalog, freeVersionBadge, gameHref,
+  nativePartyModes, ownerIndex, ownerLabels, readJson,
+} from '../src/lib/catalog.ts'
 import { catalogHref, guestCatalogHref, restoreCatalog } from '../src/lib/catalog-preferences.ts'
+import { formatPlaytime } from '../src/lib/game-utils.ts'
 import { titleLabel } from '../src/lib/labels.ts'
 
 const criteria = page => catalogCriteria(new URL('https://test.invalid/games?page=' + page))
@@ -60,6 +64,54 @@ test('card links preserve the chosen edition while sharing canonical and manual 
   assert.equal(gameHref({ id: 'a', appid: 30 }), '/games/30')
   assert.equal(gameHref({ id: 'a', appid: null }), '/games/a')
   assert.equal(gameHref({ appid: null }), null)
+})
+
+test('cards consider every native mode before showing a mod requirement', () => {
+  const primary = { minPlayers: 2, maxPlayers: 4, singleCopy: false }
+  const local = { ...primary, connection: 'local', singleCopy: true, freeVersions: [] }
+  const lan = { ...primary, connection: 'wireless', freeVersions: [{ store: 'GOG', withAds: false }] }
+  const mod = { maxPlayers: 8, allPlayers: true, freeVersions: lan.freeVersions }
+  const party = { ...primary, additionalModes: [local, lan] }
+  assert.deepEqual(nativePartyModes(party).map(mode => mode.connection), ['online', 'local', 'wireless'])
+  assert.equal(freeVersionBadge(party), 'Free on GOG · LAN')
+  assert.equal(freeVersionBadge({ ...party, mod }), 'Free on GOG · LAN')
+  const freeVersions = [{ store: 'Google Play', withAds: true }]
+  assert.equal(freeVersionBadge({ ...primary, freeVersions }), 'Free with ads on Google Play · Online')
+  assert.equal(freeVersionBadge({ ...party, mod, freeVersions }), 'Free with ads on Google Play · Online')
+})
+
+test('mod-only badges inherit the connection unless the mod specifies its own', () => {
+  const mod = { minPlayers: 2, maxPlayers: 8, allPlayers: true, freeVersions: [{ store: 'itch', withAds: false }] }
+  const party = { singleCopy: false, connection: 'remote', mod }
+  assert.deepEqual(nativePartyModes(party), [])
+  assert.equal(freeVersionBadge(party), 'Free on itch · Remote Play · Mod required')
+  assert.equal(freeVersionBadge({ ...party, mod: { ...mod, connection: 'lan' } }), 'Free on itch · LAN · Mod required')
+  assert.equal(freeVersionBadge({ ...party, mod: { ...mod, freeVersions: [] } }), undefined)
+  assert.equal(freeVersionBadge({ solo: true, singleCopy: false }), undefined)
+  assert.equal(freeVersionBadge(null), undefined)
+})
+
+test('owner labels and duplicate counts are shared per directory and reset on session changes', async () => {
+  clearCatalog()
+  const request = async () => Response.json([
+    { steamId: '1', username: 'Alex' },
+    { steamId: '2', username: 'Jane', nickname: 'Alex' },
+    { steamId: '3', username: 'alex', nickname: '' },
+    { steamId: '4', username: '' },
+  ])
+  const entries = await ownerLabels(request)
+  const first = ownerIndex(entries)
+  assert.equal(ownerIndex(await ownerLabels(request)), first)
+  assert.deepEqual([...first.labels], [['1', 'Alex'], ['2', 'Alex'], ['3', 'alex'], ['4', '4']])
+  assert.deepEqual([...first.counts], [['Alex', 2], ['alex', 1], ['4', 1]])
+  assert.equal(ownerIndex(entries.slice(1)).counts.get('Alex'), 1)
+  clearCatalog()
+  assert.notEqual(ownerIndex(entries), first)
+  assert.equal(ownerIndex(await ownerLabels(async () => Response.json([]))).labels.size, 0)
+})
+
+test('playtime uses compact minutes and hours in game details and merge previews', () => {
+  assert.deepEqual([undefined, 0, 59, 60, 61].map(formatPlaytime), ['0m', '0m', '59m', '1h', '1h 1m'])
 })
 
 test('a single catalog change evicts aliases, owners, totals, filters and cards together', async () => {

@@ -2,7 +2,7 @@
   import { goto, afterNavigate, invalidateAll } from '$app/navigation'
   import { navigating, page } from '$app/state'
   import { onDestroy } from 'svelte'
-  import { catalogPage, partyConnectionLabel, partyConnections, partyModes, parsePartyPlayers, sortOptions, type Facets, type UserMapping } from '#lib/catalog'
+  import { catalogPage, ownerIndex, partyConnectionLabel, partyConnections, partyModes, parsePartyPlayers, sortOptions, type Facets } from '#lib/catalog'
   import { catalogHref, guestCatalogHref, saveCatalog, type CatalogCriteria } from '#lib/catalog-preferences'
   import { titleLabel } from '#lib/labels'
   import GameCard from '#lib/ui/GameCard.svelte'
@@ -18,7 +18,9 @@
   let search = $state('')
   let pendingCriteria = $state<CatalogCriteria | null>(null)
   let facets = $state.raw<Facets>()
-  let owners = $state.raw<UserMapping[]>()
+  let owners = $state.raw<ReadonlyMap<string, string>>()
+  const ownerOptions = $derived(facets?.owners?.map(value => ({ value, label: owners?.get(value) ?? value }))
+    .sort((a, b) => a.label.localeCompare(b.label)))
   let timer: ReturnType<typeof setTimeout> | undefined
   const criteria = $derived(pendingCriteria ?? data.criteria)
   const unverified = $derived(criteria.partyMode === 'unverified')
@@ -47,7 +49,7 @@
   $effect(() => {
     let current = true
     void data.facets.then(values => { if (current) facets = values })
-    void data.owners.then(values => { if (current) owners = values })
+    void data.owners.then(values => { if (current) owners = ownerIndex(values).labels })
     return () => { current = false }
   })
 
@@ -69,7 +71,7 @@
       return
     }
     pendingCriteria = next
-    void goto(destination, { replaceState: true, reset: false })
+    void goto(destination, { replace: true, reset: false })
   }
 
   function changePage(next: number) {
@@ -147,11 +149,8 @@
   {#if facets}
     <Facet label="All Tags" selected={criteria.genres} options={facets.genres.map(value => ({ value, label: titleLabel(value) }))}
       change={genres => apply({ genres })} />
-    {#if session.canReadOwners && owners && facets.owners}
-      <Facet label="All Owners" selected={criteria.owners} options={facets.owners.map(value => {
-        const user = owners?.find(entry => entry.steamId === value)
-        return { value, label: user?.nickname || user?.username || value }
-      }).sort((a, b) => a.label.localeCompare(b.label))} change={selected => apply({ owners: selected })} />
+    {#if session.canReadOwners && owners && ownerOptions}
+      <Facet label="All Owners" selected={criteria.owners} options={ownerOptions} change={selected => apply({ owners: selected })} />
     {/if}
     <Facet label="All Categories" selected={criteria.categories}
       options={facets.categories.map(value => ({ value, label: titleLabel(value) }))} change={categories => apply({ categories })} />
@@ -197,8 +196,7 @@
       {/each}
       {#if session.canReadOwners && owners}
         {#each criteria.owners as value}
-          {@const owner = owners.find(entry => entry.steamId === value)}
-          <button onclick={() => apply({ owners: criteria.owners.filter(item => item !== value) })}>{owner?.nickname || owner?.username || value} ×</button>
+          <button onclick={() => apply({ owners: criteria.owners.filter(item => item !== value) })}>{owners.get(value) ?? value} ×</button>
         {/each}
       {/if}
     </div>

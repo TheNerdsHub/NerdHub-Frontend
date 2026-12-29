@@ -8,12 +8,12 @@
     onAdded?: () => void
     kind?: 'libraries' | 'prices' | 'metadata'
   } = $props()
-  const storeLookup = $derived(kind !== 'libraries')
-  const failures = $derived(storeLookup ? result.storeLookupFailures : result.failedToFetchGameDetails)
+  const failures = $derived(result.storeLookupFailures)
   const ids = $derived(Array.isArray(failures)
     ? [...new Set(failures.filter((id): id is number => Number.isInteger(id) && id > 0))]
     : [])
-  const otherFailures = $derived(storeLookup && typeof result.failedGamesCount === 'number' ? result.failedGamesCount - ids.length : 0)
+  const otherFailures = $derived(typeof result.failedGamesCount === 'number' ? result.failedGamesCount - ids.length : 0)
+  const labels = { libraries: 'Library games', prices: 'Price checks', metadata: 'Metadata refreshes' }
   let selected = $state<number[]>([])
   let reviewing = $state(false)
   let saving = $state(false)
@@ -39,14 +39,14 @@
   {#if !Array.isArray(failures)}
     <p>This older result has no store failure details. Run the update again to review failed lookups.</p>
   {:else}
-    <p>{kind === 'prices' ? 'Price checks' : 'Metadata refreshes'} without a confirmed store lookup failure: {otherFailures}. Retry these before blacklisting.</p>
+    <p>{labels[kind]} without a clear answer from Steam · {otherFailures}. Retry these in Run History.</p>
   {/if}
 {/if}
 {#if ids.length}
   {#if notice}<p role="status">{notice}</p>{/if}
   {#if !reviewing}
-    <button onclick={() => { selected = storeLookup ? [] : [...ids]; reviewing = true; error = ''; notice = '' }}>
-      {storeLookup ? 'Review Steam Lookup Failures' : 'Review Failed App IDs'} ({ids.length})
+    <button onclick={() => { selected = []; reviewing = true; error = ''; notice = '' }}>
+      Review Steam Lookup Failures ({ids.length})
     </button>
   {:else}
     <p>Steam lookups can fail temporarily. Check the store links before selecting games. Future library syncs, game detail refreshes and price updates will skip blacklisted games.</p>

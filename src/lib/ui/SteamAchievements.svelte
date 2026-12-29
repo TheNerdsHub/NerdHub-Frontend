@@ -37,7 +37,7 @@
 
   $effect(() => {
     void progressRetry
-    if (!visible || !session.canViewQuotes || !achievements.length) {
+    if (!visible || !session.canReadAchievementProgress || !achievements.length) {
       players = null
       return
     }
@@ -58,7 +58,7 @@
     <h2 id="game-achievement-title">Steam Achievements</h2>
     {#if achievements?.length}<strong>{achievements.length} total</strong>{/if}
   </div>
-    {#if session.canViewQuotes && visible}
+    {#if session.canReadAchievementProgress && visible}
       {#if progressError}
         <p class="error" role="alert">Could not load linked player progress.</p>
         <button type="button" onclick={() => { progressRetry++ }}>Retry Progress</button>
@@ -94,7 +94,7 @@
       {:else}
         <p class="muted">No linked accounts own this game on Steam.</p>
       {/if}
-    {:else if !session.canViewQuotes && !session.loading}
+    {:else if !session.canReadAchievementProgress && !session.loading}
       <p class="muted">Sign in to see linked player progress.</p>
     {/if}
 

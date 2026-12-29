@@ -3,14 +3,18 @@
   import { SvelteSet } from 'svelte/reactivity'
   import { catalogChanged } from '#lib/catalog'
   import { HttpError } from '#lib/api'
+  import { useSession } from '#lib/session.svelte'
   import { libraryAppIds } from '#lib/jobs'
   import { gameService, hasSteamId, type AccountMapping, type UserMapping } from '#lib/game-service'
   import JobRunner from '#lib/ui/JobRunner.svelte'
   import ConnectionReviews from './ConnectionReviews.svelte'
+  import ProfileAssignments from './ProfileAssignments.svelte'
   import SyncFailures from './SyncFailures.svelte'
   import OwnerActions from '#lib/ui/OwnerActions.svelte'
 
   let { enabled }: { enabled: boolean } = $props()
+  const session = useSession()
+  let assignments = $state<ProfileAssignments>()
   let editing = $state<AccountMapping>()
   const conflictingAlt = $derived(!!editing?.primarySteamId && !!editing.discordId)
   const columns = [
@@ -35,7 +39,7 @@
   let primarySteamId = $state('')
   let updatingLink = $state(false)
   let linkError = $state('')
-  let linkNotice = $state('')
+  let linkNotice = $state<{ text: string; primaryId?: string | null }>()
   let steamIds = $state('')
   let appIds = $state('')
   const sorted = $derived([...mappings].sort((a, b) => {
@@ -44,7 +48,9 @@
     return descending ? -comparison : comparison
   }))
   const steamAccounts = $derived(sorted.filter(hasSteamId))
-  const primaries = $derived(steamAccounts.filter(item => item.discordId?.trim() && !item.primarySteamId))
+  const primaries = $derived(steamAccounts.filter(item => !item.primarySteamId))
+  const otherPrimaries = $derived(primaries.filter(item => item.steamId !== alt?.steamId))
+  const changedPrimary = $derived(primaries.find(item => item.steamId === linkNotice?.primaryId))
   const names = $derived(new Map(steamAccounts.map(item => [item.steamId, item.nickname || item.username])))
 
   async function reload() {
@@ -112,7 +118,8 @@
   async function reviewLink(item: UserMapping) {
     alt = item
     primarySteamId = ''
-    linkError = linkNotice = ''
+    linkError = ''
+    linkNotice = undefined
     await tick()
     if (linkDialog?.isConnected && !linkDialog.open) linkDialog.showModal()
   }
@@ -122,7 +129,7 @@
     const account = alt
     const primary = account.primarySteamId ? null : primarySteamId
     if (primary === '') return
-    const target = primaries.find(row => row.steamId === primary)
+    const target = otherPrimaries.find(row => row.steamId === primary)
     if (primary && !target) {
       linkError = 'Choose a current primary account.'
       return
@@ -137,7 +144,10 @@
       }
       catalogChanged()
       const name = account.nickname || account.username
-      linkNotice = primary ? `Linked ${name} as an alt of ${names.get(primary) ?? primary}.` : `Unlinked ${name}.`
+      linkNotice = {
+        text: primary ? `Linked ${name} as an alt of ${names.get(primary) ?? primary}.` : `Unlinked ${name}.`,
+        primaryId: primary ?? account.primarySteamId,
+      }
       linkDialog.close()
       await reload()
     } catch (error) {
@@ -163,11 +173,14 @@
         <label>Primary Account
           <select required bind:value={primarySteamId} disabled={updatingLink}>
             <option value="">Choose a Primary Account</option>
-            {#each primaries as item (item.steamId)}
+            {#each otherPrimaries as item (item.steamId)}
               <option value={item.steamId}>{item.nickname || item.username} (…{item.steamId.slice(-6)})</option>
             {/each}
           </select>
         </label>
+      {/if}
+      {#if session.user?.isAdmin}
+        <p>Existing profile links for this group will pause until you review the updated accounts.</p>
       {/if}
       {#if linkError}<p class="error" role="alert">{linkError}</p>{/if}
       <div class="actions">
@@ -182,7 +195,16 @@
 
 <div class="accounts">
   <section class="panel users">
-    <div class="section-heading"><h2>Linked Accounts ({mappings.length})</h2><ConnectionReviews /></div>
+    <div class="section-heading">
+      <h2>Linked Accounts ({mappings.length})</h2>
+      {#if session.user?.isAdmin}
+        <div class="actions">
+          <button onclick={() => assignments?.open()}>Link Profiles</button>
+          <ConnectionReviews />
+        </div>
+        <ProfileAssignments bind:this={assignments} />
+      {/if}
+    </div>
     <div class="actions">
       <button disabled={!steamAccounts.length} onclick={selectAll}>Select All</button>
       {#if selected.size > 0}
@@ -192,7 +214,16 @@
         </button>
       {/if}
     </div>
-    {#if linkNotice}<p role="status">{linkNotice}</p>{/if}
+    {#if linkNotice}
+      <div class="actions">
+        <p role="status">{linkNotice.text}</p>
+        {#if changedPrimary && session.user?.isAdmin}
+          <button type="button" onclick={() => { assignments?.open(changedPrimary); linkNotice = undefined }}>
+            Check Profile Links
+          </button>
+        {/if}
+      </div>
+    {/if}
     {#if loadError}<p class="error" role="alert">{loadError}</p><button onclick={() => void reload()}>Reload Accounts</button>{/if}
     <div class="table-wrap responsive-table"><table>
       <thead><tr>
@@ -225,11 +256,15 @@
               <td>
                 <div class="actions">
                   <button type="button" aria-label={`Edit ${item.nickname || item.username}`} onclick={() => edit(item)}>Edit</button>
+                  {#if session.user?.isAdmin}
+                    <button type="button" aria-label={`Link Profile for ${item.nickname || item.username}`}
+                      onclick={() => assignments?.open(item)}>Link Profile</button>
+                  {/if}
                   {#if hasSteamId(item)}
                     {#if item.primarySteamId}
                       <button type="button" aria-label={`Unlink ${item.nickname || item.username}`}
                         onclick={() => reviewLink(item)}>Unlink Alt</button>
-                    {:else if (item.canLinkAsAlt ?? !item.discordId?.trim()) && primaries.length}
+                    {:else if (item.canLinkAsAlt ?? !item.discordId?.trim()) && primaries.length > 1}
                       <button type="button" aria-label={`Link ${item.nickname || item.username} as Alt`}
                         onclick={() => reviewLink(item)}>Link as Alt</button>
                     {/if}
@@ -260,7 +295,7 @@
       <p class="error" role="alert">This alternate also has its own Discord ID. Review the account IDs and
         unlink the alternate before changing its details.</p>
     {:else if mappingForm.primarySteamId}
-      <p class="muted">Discord is linked through {names.get(mappingForm.primarySteamId) ?? mappingForm.primarySteamId}.</p>
+      <p class="muted">If this player uses Discord, add the Discord ID to {names.get(mappingForm.primarySteamId) ?? mappingForm.primarySteamId}.</p>
     {:else if editing && !editing.steamId}
       <p class="muted">Add a Steam ID to include this member in game and library tools.</p>
     {:else if !editing}

@@ -382,9 +382,6 @@ export const gameService = {
 
   createManualGame: (form: FormData) => api.post<GameDetails>('/api/Games/manual', form),
 
-  searchSteam: (title: string, signal?: AbortSignal) =>
-    api.get<{ id: number; name: string }[]>(`/api/Games/metadata/steam?${new URLSearchParams({ title })}`, signal),
-
   editDetails: (id: string, details: GameDetailsEdit, expectedRevision: number) =>
     api.postEmpty(`/api/Games/by-id/${encodeURIComponent(id)}/details`, { ...details, expectedRevision }),
 

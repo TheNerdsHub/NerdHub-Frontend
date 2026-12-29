@@ -1,10 +1,10 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte'
-  import { api, formatDateTime, type UserMapping } from '#lib/services'
+  import { api, formatDateTime } from '#lib/services'
   import type { GameOffer, PartyPlay } from '#lib/game-service'
   import PlatformField from '#lib/ui/PlatformField.svelte'
   import { rememberGameList } from '#lib/game-return'
-  import { ownerLabels } from '#lib/catalog'
+  import { ownerIndex, ownerLabels } from '#lib/catalog'
 
   type Pick = {
     id: string; name: string; owners: string[]; host: string | null; buyers: string[]
@@ -12,7 +12,9 @@
     mode: { unverified: boolean; minPlayers: number | null; maxPlayers: number | null; connection: string; edition: string | null; stores: string[]; mod: PartyPlay['mod'] }
   }
   type Results = { checkedPicks: Pick[]; items: Pick[]; total: number; page: number; last: number }
-  let labels = $state<UserMapping[]>([])
+  let owners = $state.raw(ownerIndex([]))
+  const labels = $derived(Array.from(owners.labels, ([steamId, username]) => ({ steamId, username }))
+    .sort((a, b) => a.username.localeCompare(b.username)))
   let loading = $state(true)
   let loadFailed = $state(false)
   let filter = $state('')
@@ -42,8 +44,9 @@
   let playerScroll = 0
   const stop = new AbortController()
   const plan = $derived({ players, size: size ?? players.length, mods, store, maxBuyers, allowUnknown, inPerson, status: mods === 'include' ? status : 'confirmed' })
-  const visible = $derived(labels.length > 6
-    ? labels.filter(entry => entry.username.toLowerCase().includes(filter.trim().toLowerCase()))
+  const query = $derived(filter.trim().toLowerCase())
+  const visible = $derived(labels.length > 6 && query
+    ? labels.filter(entry => entry.username.toLowerCase().includes(query))
     : labels)
   const valid = $derived(plan.size >= 2 && plan.size <= players.length && players.length <= 100)
   const group = (match: Pick) => match.mode.unverified ? 'Unverified Games' : match.unknown ? 'Unverified Crossplay' : match.buyersNeeded ? 'Needs Purchases'
@@ -84,7 +87,7 @@
   async function load() {
     loading = true
     loadFailed = false
-    try { labels = [...await ownerLabels(fetch)].sort((a, b) => a.username.localeCompare(b.username)) }
+    try { owners = ownerIndex(await ownerLabels(fetch)) }
     catch { loadFailed = true }
     finally { loading = false }
   }
@@ -174,7 +177,7 @@
           {#each visible as account (account.steamId)}
             <label><input type="checkbox" checked={players.includes(account.steamId)}
               onchange={event => selectPlayer(account.steamId, event.currentTarget.checked)}>
-              <span>{account.username}{#if labels.filter(item => item.username === account.username).length > 1}
+              <span>{account.username}{#if (owners.counts.get(account.username) ?? 0) > 1}
                 <small> · …{account.steamId.slice(-4)}</small>{/if}</span>
             </label>
           {:else}<p>No matching players.</p>{/each}

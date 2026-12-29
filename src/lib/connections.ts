@@ -3,15 +3,16 @@ import { api } from './api.ts'
 export const providers = ['steam', 'discord'] as const
 export type Provider = typeof providers[number]
 export const providerName = (provider: Provider) => provider === 'steam' ? 'Steam' : 'Discord'
+export type LinkedSteamAccount = { steamId: string; username: string; nickname?: string | null }
 export type LinkedAccounts = {
   steamId: string | null
   username: string
   discordId: string | null
-  steamAccounts?: { steamId: string; username: string }[]
+  steamAccounts?: LinkedSteamAccount[]
 }
 type Account = { provider: Provider; accountId: string }
-type Link = Account & { verifiedAt: string | null; expiresAt: string | null }
-export type PersonalLink = Link & { code: string | null; needsReview: boolean }
+type Link = Account & { verifiedAt: string | null }
+export type PersonalLink = Link & { needsReview: boolean }
 export type ConnectionStatus = {
   revision: number
   suggestedSteamId: string | null
@@ -49,10 +50,10 @@ export const connections = {
   change: (sessionId: string, revision: number, action: MemberAction, provider: Provider, accountId: string) =>
     api.postEmpty(base, { sessionId, revision, action, provider, accountId, confirmed: action === 'disconnect' }),
   reviews: (signal: AbortSignal) => api.get<ReviewMember[]>(base + '/review', signal),
-  review: (sessionId: string, member: ReviewMember, link: ReviewLink, action: ReviewAction, code: string) =>
+  review: (sessionId: string, member: ReviewMember, link: ReviewLink, action: ReviewAction) =>
     api.postEmpty(base + '/review', {
       sessionId, memberId: member.memberId, revision: member.revision, action,
       provider: link.provider, accountId: link.accountId, confirmed: true,
-      ...(action === 'approve' ? { code: code.trim(), group: link.group } : {}),
+      ...(action === 'approve' ? { group: link.group } : {}),
     }),
 }

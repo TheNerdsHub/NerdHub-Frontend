@@ -1,15 +1,20 @@
 {
   "short_name": "NerdHub",
-  "name": "NerdHub Frontend",
+  "name": "NerdHub",
   "icons": [
     {
-      "src": "favicon.ico",
+      "src": "/NerdHubIcon.webp",
+      "sizes": "96x96",
+      "type": "image/webp"
+    },
+    {
+      "src": "/TheNerdsStill.png",
       "sizes": "1024x1024",
       "type": "image/png"
     }
   ],
   "start_url": "/",
   "display": "standalone",
-  "theme_color": "#282c34",
-  "background_color": "#ffffff"
+  "theme_color": "#0c1120",
+  "background_color": "#0c1120"
 }

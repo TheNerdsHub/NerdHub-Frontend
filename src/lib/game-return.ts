@@ -28,15 +28,13 @@ export function rememberGameList<T>(
     id,
     capture: () => {
       if (!destination || !allowed()) return null
-      const key = id + '-' + crypto.getRandomValues(new Uint32Array(4)).join('-')
-      session.remember(key, { state: capture(), y: window.scrollY, target: destination, source })
-      return key
+      return session.remember(id, { state: capture(), y: window.scrollY, target: destination, source })
     },
     restore: key => {
       // The layout verifies the login before any history navigation mounts
       // the page. A fresh document has no private entries to recall.
       if (!key || !allowed()) return
-      const saved = session.recall(key) as (Position & { state: T }) | undefined
+      const saved = session.recall<Position & { state: T }>(key)
       if (!saved) return
       returning = saved
       // SvelteKit captures a Forward traversal before its navigation hook.

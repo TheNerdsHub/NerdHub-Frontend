@@ -7,9 +7,7 @@
   let dialog: HTMLDialogElement
   let members = $state<ReviewMember[]>()
   let selected = $state<{ member: ReviewMember; link: ReviewLink; action: ReviewAction }>()
-  let codeInput = $state<HTMLInputElement>()
   let confirmInput = $state<HTMLInputElement>()
-  let code = $state('')
   let confirmed = $state(false)
   let busy = $state(false)
   let error = $state('')
@@ -18,7 +16,7 @@
 
   function reset() {
     selected = undefined
-    code = error = ''
+    error = ''
     confirmed = false
   }
   function clear() {
@@ -47,7 +45,7 @@
     notice = ''
     selected = { member, link, action }
     await tick()
-    ;(action === 'approve' ? codeInput : confirmInput)?.focus()
+    confirmInput?.focus()
   }
   async function decide(event: SubmitEvent) {
     event.preventDefault()
@@ -57,7 +55,7 @@
     busy = true
     error = ''
     try {
-      await connections.review(sessionId, member, link, action, code)
+      await connections.review(sessionId, member, link, action)
       const outcome = { approve: 'approved', reject: 'declined', revoke: 'revoked' }[action]
       await load(providerName(link.provider) + ' link ' + outcome + ' for ' + member.login + '.')
     } catch (reason) {
@@ -82,47 +80,44 @@
   {#if selected}
     {@const { member, link, action } = selected}
     <h3>{member.login} · {providerName(link.provider)} {link.accountId}</h3>
-    {#if link.claimMismatch}<p>Sign-in claims conflict. Resolve this discrepancy with the member first.</p>{/if}
+    {#if link.claimMismatch}<p>This account differs from the sign-in details. Check the account number before approving.</p>{/if}
     {#if link.group.length}<p>Mapped accounts for {link.username} · {link.group.join(' · ')}</p>{/if}
     <form class="control-stack" onsubmit={decide}>
       {#if action === 'approve'}
-        <p>Check the member’s login and verify the exact sender ID in {providerName(link.provider)}.
-          Use only a code sent from that account. Check every linked account, including Steam alts.</p>
-        <label>Verification Code
-          <input required autocomplete="off" maxlength="12" bind:this={codeInput} bind:value={code} disabled={busy}>
-        </label>
+        <p>Approving links this {providerName(link.provider)} account to <strong>{member.login}</strong>.
+          All accounts in the group above will be reserved for this member.</p>
       {:else if action === 'revoke'}
         <p>Revoking this link removes it from the member’s profile. It preserves libraries, alts,
-          roles, Discord matching and audit history. Reconnecting requires a fresh review.</p>
+          roles, Discord matching and audit history. An administrator can link the account again later.</p>
         {#if link.provider === 'discord'}
           <p>Discord price alerts will stop. The member keeps their targets and alerts on NerdHub.</p>
         {/if}
       {:else}
-        <p>Rejecting this request invalidates its verification code. The member can start again.</p>
+        <p>This closes the request. The member can request a link again.</p>
       {/if}
       <label>
         <input type="checkbox" required bind:this={confirmInput} bind:checked={confirmed} disabled={busy}>
-        {action === 'approve' ? 'I verified the sender, member and mapped accounts.' : 'I reviewed the impact of this decision.'}
+        {action === 'approve' ? 'I checked the member and linked accounts.' : 'I reviewed the impact of this decision.'}
       </label>
       <div class="actions">
         <button type="button" onclick={reset} disabled={busy}>Back</button>
-        <button type="submit" class="primary"
-          disabled={busy || !confirmed || !session.current?.sessionId || (action === 'approve' && !code.trim())}>
+        <button type="submit" class="primary" disabled={busy || !confirmed || !session.current?.sessionId}>
           {action === 'approve' ? 'Approve Link' : action === 'reject' ? 'Reject Request' : 'Revoke Link'}
         </button>
       </div>
     </form>
   {:else if members}
-    <p class="muted">Pending requests appear first. If an ID is missing, check Linked Accounts before approving.</p>
+    <p class="muted">Pending requests appear first. You can approve your own requests here.
+      To connect an account without a request, use Link Profiles in Accounts.</p>
     {#if notice}<p role="status">{notice}</p>{/if}
     {#each members as member (member.memberId)}
       <section aria-label={member.login}>
         <h3>{member.login} <small class="muted">· {member.memberId.slice(0, 12)}</small></h3>
         {#each member.links as link (link.provider)}
           {@const label = providerName(link.provider)}
-          <p><strong>{label} {link.accountId}</strong> · {link.verifiedAt ? 'Verified' : 'Pending'} ·
+          <p><strong>{label} {link.accountId}</strong> · {link.verifiedAt ? 'Linked' : 'Pending'} ·
             {new Date(link.verifiedAt || link.requestedAt).toLocaleString()}</p>
-          {#if link.claimMismatch}<p>Sign-in claims conflict. Check with the member.</p>{/if}
+          {#if link.claimMismatch}<p>This account differs from the sign-in details.</p>{/if}
           {#if link.blocked}<p>{link.blocked}</p>{/if}
           <div class="actions">
             {#if link.verifiedAt}

@@ -257,7 +257,7 @@
         <div>
           <label><input type="checkbox" defaultChecked bind:checked={addMe}>Add me as an owner</label>
           {#if addMe && options?.owner}
-            <small>Other members will see {options.owner} {options.linked ? 'from your verified Steam account' : 'as a named owner'}.</small>
+            <small>Other members will see {options.owner} {options.linked ? 'from your linked Steam account' : 'as a named owner'}.</small>
           {:else if addMe && !optionsFailed}<small>Checking your account…</small>{/if}
         </div>
       {/if}

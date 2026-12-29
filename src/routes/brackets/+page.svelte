@@ -57,7 +57,7 @@
   }
 
   $effect(() => {
-    if (!session.canViewQuotes) return
+    if (!session.hasMemberAccess) return
     void refresh
     const controller = new AbortController()
     loading = true

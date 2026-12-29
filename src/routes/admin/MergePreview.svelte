@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick, onDestroy } from 'svelte'
   import { gameService, type MergePreview } from '#lib/game-service'
-  import { formatMinutes } from '#lib/catalog'
+  import { formatPlaytime } from '#lib/game-utils'
 
   let modal: HTMLDialogElement
   let preview = $state<MergePreview | null>(null)
@@ -27,11 +27,11 @@
     {#each preview?.titles ?? [] as title}
       <section class="panel">
         <h3>{title.name}</h3>
-        <p>{title.owners} {title.owners === 1 ? 'owner' : 'owners'} · {formatMinutes(title.minutes)} combined</p>
+        <p>{title.owners} {title.owners === 1 ? 'owner' : 'owners'} · {formatPlaytime(title.minutes)} combined</p>
         <ul>
           {#each title.editions as edition}
             <li>{edition.name} · {edition.stores.join(', ') || edition.librarySource || edition.platformName || 'Manual'}
-              {#if edition.appid} · Steam {edition.appid}{/if} · {formatMinutes(edition.totalPlaytimeMinutes)}</li>
+              {#if edition.appid} · Steam {edition.appid}{/if} · {formatPlaytime(edition.totalPlaytimeMinutes)}</li>
           {/each}
         </ul>
       </section>

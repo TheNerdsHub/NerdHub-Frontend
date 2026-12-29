@@ -5,7 +5,6 @@
   import { SvelteSet } from 'svelte/reactivity'
   import { useSession } from '#lib/session.svelte'
   import { quoteService, formatDateTime, type Quote, type PageResult } from '#lib/services'
-  import { getPreference, savePreference } from '#lib/preferences'
   import { groupQuotes, quoteRequest, quoteFacets, readQuoteFilters, readQuoteGroup, writeQuoteFilters, quoteSource, type GroupBy, type QuoteFilters, type SortBy } from '#lib/quotes'
   import Facet from '#lib/ui/Facet.svelte'
   import InfiniteGrid from '#lib/ui/InfiniteGrid.svelte'
@@ -21,19 +20,8 @@
   const tabs = [['cards', 'Grid'], ['table', 'Table'], ['kanban', 'Kanban']] as const
   const groups = [['quotedPersons', 'Person'], ['submitter', 'Submitter'], ['channel', 'Channel']] as const
   const sorts = [['timestamp', 'Time'], ['submitter', 'Submitter'], ['quotedPersons', 'Person'], ['quoteCount', 'Number of Quotes']] as const
-  const filtersKey = 'nerdhub-quotes'
   const uid = $props.id()
-  const savedFilters = getPreference<QuoteFilters>(filtersKey, {
-    sort: getPreference('quotesPage_sortBy', 'timestamp'),
-    descending: getPreference('quotesPage_sortDirection', 'desc') === 'desc',
-    search: getPreference('quotesPage_search', ''),
-    persons: getPreference('quotesPage_selectedPersons', []),
-    submitters: getPreference('quotesPage_selectedSubmitters', []),
-    channels: getPreference('quotesPage_selectedChannels', []),
-    from: getPreference('quotesPage_dateFrom', ''),
-    through: getPreference('quotesPage_dateTo', ''),
-  })
-  const initial = readQuoteFilters(page.url.searchParams, savedFilters)
+  const initial = readQuoteFilters(page.url.searchParams, session.quotePreferences.restore())
   let filters = $state<QuoteFilters>(initial)
   let search = $state(initial.search)
   let editing = $state(false)
@@ -57,10 +45,13 @@
   const groupBy = $derived(single || filters.sort === 'quoteCount' ? 'quotedPersons' : readQuoteGroup(page.url.searchParams))
   snapshot({
     id: 'quote-group-visibility',
-    capture: () => ({ collapsedByDefault, exceptions: [...groupExceptions] }),
-    restore: state => {
-      setAllCollapsed(state.collapsedByDefault)
-      for (const key of state.exceptions) groupExceptions.add(key)
+    // Exceptions contain speaker, channel and submitter names.
+    capture: () => collapsedByDefault || groupExceptions.size
+      ? session.remember('quote-groups', { collapsedByDefault, exceptions: [...groupExceptions] }) : null,
+    restore: key => {
+      const saved = session.recall<{ collapsedByDefault: boolean; exceptions: string[] }>(key)
+      setAllCollapsed(saved?.collapsedByDefault ?? false)
+      for (const group of saved?.exceptions ?? []) groupExceptions.add(group)
     },
   })
   let data = $state.raw<PageResult<Quote> | null>(null)
@@ -106,7 +97,7 @@
         clearSelection()
         setAllCollapsed(false)
         filters = { ...filters, persons }
-        savePreference(filtersKey, filters)
+        session.quotePreferences.save(filters)
         navigate(params => params.delete('page'))
       }
     }).catch(() => { if (current) facets = null })
@@ -116,7 +107,7 @@
     if (type === 'popstate' || type === 'link' || page.url.searchParams.has('quote')) {
       clearTimeout(timer)
       stopEditing()
-      filters = readQuoteFilters(page.url.searchParams, getPreference(filtersKey, savedFilters))
+      filters = readQuoteFilters(page.url.searchParams, session.quotePreferences.restore())
       search = filters.search
     }
   })
@@ -179,7 +170,9 @@
     writeQuoteFilters(url.searchParams, filters, groupBy)
     update(url.searchParams)
     if (url.searchParams.has('quote')) url.searchParams.delete('groupBy')
-    if (url.href !== page.url.href) void goto(url.pathname + url.search, { replaceState: replace, reset: !replace })
+    if (url.href !== page.url.href) void goto(url.pathname + url.search, {
+      replace, reset: !replace, state: session.quotePreferences.historyState, persistState: true,
+    })
   }
   function setPage(value: number, replace = false) {
     navigate(params => value === 1 ? params.delete('page') : params.set('page', String(value)), replace)
@@ -192,7 +185,7 @@
     }
     notice = confirmation = ''
     filters = { ...filters, search, ...patch }
-    if (!archived) savePreference(filtersKey, filters)
+    if (!archived) session.quotePreferences.save(filters)
     navigate(params => {
       params.delete('page')
       params.delete('quote')

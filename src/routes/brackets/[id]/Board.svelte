@@ -2,13 +2,13 @@
   import { onMount } from 'svelte'
   import { api, HttpError, formatDateTime } from '#lib/services'
   import { useSession } from '#lib/session.svelte'
-  import type { Bracket, Match, Sheet, Standing } from '../types'
+  import type { Bracket, Match, Picks, Standing } from '../types'
 
   let { id }: { id: string } = $props()
   const session = useSession()
   const path = $derived('/api/brackets/' + encodeURIComponent(id))
   let master = $state<Bracket>()
-  let picks = $state<Sheet>()
+  let picks = $state<Picks>()
   let personal = $state(false)
   let round = $state(-1)
   let manualView = false
@@ -91,13 +91,14 @@
     notice = ''
     try {
       const [response, mine] = await Promise.all([
-        api.conditional<Bracket>(path, undefined, stop.signal), api.get<Sheet>(path + '/picks', stop.signal),
+        api.conditional<Bracket>(path, undefined, stop.signal), api.get<Picks>(path + '/picks', stop.signal),
       ])
       const result = response.data!
       tag = response.tag
       if (!master && (result.size > 16 || window.innerWidth < 700)) round = 0
       master = result
       picks = mine
+      if (mine.migrationPending) personal = false
     } catch (cause) {
       if (!handleMissing(cause)) error = 'Could not load this bracket.'
     } finally { busy = false }
@@ -113,7 +114,7 @@
     notice = ''
     try {
       if (personal) {
-        picks = await api.put<Sheet>(path + '/picks', change)
+        picks = await api.put<Picks>(path + '/picks', change)
         notice = 'Picks saved'
       } else {
         const downstream = matches.find(m => m.firstFrom === match.number || m.secondFrom === match.number)
@@ -142,7 +143,7 @@
   <div class="section-heading">
     <div class="actions">
       <button aria-pressed={!personal} disabled={busy} onclick={() => { personal = false; notice = '' }}>Master Bracket</button>
-      <button aria-pressed={personal} disabled={busy} onclick={() => { personal = true; notice = '' }}>My Picks</button>
+      <button aria-pressed={personal} disabled={busy || picks?.migrationPending} onclick={() => { personal = true; notice = '' }}>My Picks</button>
     </div>
     <label>View
       <select bind:value={round} onchange={() => { manualView = true }}>
@@ -158,17 +159,20 @@
       {#if personal}
         {matches.filter(m => m.winner).length} of {matches.length} picked · {correct} correct
         {#if !session.loginEnabled} · Saved to this browser{/if}
-      {:else if master.pickDeadline && !master.picksLocked}
+      {:else if master.pickDeadline && !master.picksLocked && !picks?.migrationPending}
         Results unlock after the deadline. Standings will show your profile display name or a generated player label.
       {:else if editable}
         Select the winner of each match.
-      {:else}
+      {:else if !picks?.migrationPending}
         Open My Picks to {master.picksLocked ? 'review' : 'fill out'} your bracket.
       {/if}
     </span>
     {#if champion}<strong>{personal ? 'My Champion' : 'Champion'} · {champion}</strong>{/if}
     <span role="status">{busy ? 'Updating…' : notice}</span>
   </div>
+  {#if picks?.migrationPending}
+    <p role="status">Earlier picks are saved. Ask your administrator to verify them, then select Refresh to open My Picks.</p>
+  {/if}
 {:else if busy}
   <p role="status">Loading bracket…</p>
 {/if}

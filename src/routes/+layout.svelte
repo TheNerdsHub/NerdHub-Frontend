@@ -135,7 +135,7 @@
     <button class="mobile-nav-toggle" type="button" aria-label={navigationOpen ? 'Close Navigation' : 'Open Navigation'} aria-expanded={navigationOpen}
       aria-controls="site-nav" onclick={() => { navigationOpen = !navigationOpen }}>Menu</button>
     <nav id="site-nav" aria-label="Main Navigation" class:open={navigationOpen}>
-      {@render group('games-nav', '/games', 'Games', session.canViewQuotes ? gameLinks : [])}
+      {@render group('games-nav', '/games', 'Games', session.hasMemberAccess ? gameLinks : [])}
       {#if session.canViewQuotes}
         <a href="/quotes" aria-current={page.url.pathname === '/quotes' ? 'page' : undefined}>Quotes</a>
       {/if}

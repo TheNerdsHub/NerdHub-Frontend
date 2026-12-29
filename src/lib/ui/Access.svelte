@@ -7,7 +7,7 @@
 
 {#if session.loading}
   <p role="status" class="panel">Checking access…</p>
-{:else if admin ? session.canAdmin : session.canViewQuotes}
+{:else if admin ? session.canAdmin : session.hasMemberAccess}
   {@render children()}
 {:else}
   <section class="panel centered">

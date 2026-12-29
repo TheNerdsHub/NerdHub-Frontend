@@ -1,4 +1,4 @@
-import type { CatalogCard, GameDetails, UserMapping } from '#lib/game-service'
+import type { CatalogCard, GameDetails, PartyNativeMode, PartyPlay, UserMapping } from '#lib/game-service'
 import { request, type PageResult } from '#lib/api'
 import { nextOfferExpiry, onOfferExpiry } from '#lib/offer-expiry'
 export { HttpError as ApiError } from '#lib/api'
@@ -7,8 +7,10 @@ export type { CatalogCard, GameDetails, UserMapping }
 export type CatalogResult = PageResult<CatalogCard>
 
 export type Facets = { genres: string[]; categories: string[]; owners?: string[] }
+type OwnerIndex = { labels: ReadonlyMap<string, string>; counts: ReadonlyMap<string, number> }
 
 const staticCache = new Map<string, { expires: number; value: Promise<unknown> }>()
+let ownerIndexes = new WeakMap<readonly UserMapping[], OwnerIndex>()
 const lifetime = 60_000
 const totals = new Map<string, { total: number; unfilteredTotal: number; expires: number }>()
 let generation = 0
@@ -91,6 +93,7 @@ export function clearCatalog() {
   nextPriceChange = Infinity
   schedulePriceCheck?.()
   staticCache.clear()
+  ownerIndexes = new WeakMap()
   totals.clear()
 }
 
@@ -181,6 +184,23 @@ export function partyConnectionLabel(connection: string) {
   return partyConnections.find(([value]) => value === normalizePartyConnection(connection))?.[1] ?? connection
 }
 
+export function nativePartyModes(party: PartyPlay): PartyNativeMode[] {
+  const additional = party.additionalModes ?? []
+  const { minPlayers, maxPlayers, connection } = party
+  if (!minPlayers || !maxPlayers) return additional
+  return [{ ...party, minPlayers, maxPlayers, connection: connection ?? 'online' }, ...additional]
+}
+
+export function freeVersionBadge(party?: PartyPlay | null) {
+  if (!party || party.solo) return
+  const native = nativePartyModes(party).find(mode => mode.freeVersions?.length)
+  const mode = native ?? party.mod
+  const version = mode?.freeVersions?.[0]
+  if (!version) return
+  const connection = partyConnectionLabel(mode?.connection ?? party.connection ?? 'online')
+  return `${version.withAds ? 'Free with ads' : 'Free'} on ${version.store} · ${connection}${native ? '' : ' · Mod required'}`
+}
+
 export const partyModes = [['native', 'Native'], ['modded', 'Modded'], ['unverified', 'Unverified']] as const
 
 export function parsePartyPlayers(value: string | null) {
@@ -259,6 +279,22 @@ export function ownerLabels(fetcher: typeof fetch) {
   return readJson<UserMapping[]>(fetcher, '/api/catalog/owners')
 }
 
+// The catalog cache shares the same array across pages until the directory changes.
+export function ownerIndex(entries: readonly UserMapping[]): OwnerIndex {
+  const cached = ownerIndexes.get(entries)
+  if (cached) return cached
+  const labels = new Map<string, string>()
+  const counts = new Map<string, number>()
+  for (const entry of entries) {
+    const name = entry.nickname || entry.username || entry.steamId
+    labels.set(entry.steamId, name)
+    counts.set(name, (counts.get(name) ?? 0) + 1)
+  }
+  const index = { labels, counts }
+  ownerIndexes.set(entries, index)
+  return index
+}
+
 export function priceText(game: CatalogCard) {
   const status = game.priceObservation?.status
   const price = game.priceOverview
@@ -269,10 +305,4 @@ export function priceText(game: CatalogCard) {
   if (status === 'stale') return `${amount} · Last known`
   if (!status || status === 'unverified') return `${amount} · Unverified`
   return amount
-}
-
-export function formatMinutes(minutes: number) {
-  const hours = Math.floor(minutes / 60)
-  const remainder = minutes % 60
-  return hours ? `${hours}h${remainder ? ` ${remainder}m` : ''}` : `${remainder}m`
 }

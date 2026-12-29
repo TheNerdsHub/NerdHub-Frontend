@@ -26,8 +26,12 @@
   <p class="muted">Other stores · {result.storeConfirmedWrites} of {result.storeAttemptedWrites} writes confirmed · Conflicts · {result.storeConflicts}</p>
 {/if}
 {#if size(result.inaccessibleLibraries)}<p>Inaccessible libraries · {size(result.inaccessibleLibraries)}</p>{/if}
+{#if size(result.emptyLibraries)}<p>Empty libraries · {size(result.emptyLibraries)}</p>{/if}
 {#if size(result.partialLibraries)}<p>Incomplete libraries · {size(result.partialLibraries)}</p>{/if}
 {#if size(result.failedLibraries)}<p>Failed libraries · {size(result.failedLibraries)}</p>{/if}
+{#if !children && size(result.storeLookupFailures)}
+  <p>Steam lookup failures eligible for blacklist review · {size(result.storeLookupFailures)}</p>
+{/if}
 {#if size(result.skippedDueToBlacklist)}<p>Excluded by the blacklist · {size(result.skippedDueToBlacklist)}</p>{/if}
 {#if typeof result.storeBatchFailures === 'number' && result.storeBatchFailures > 0}
   <p>Storefront or US pricing batch failures · {result.storeBatchFailures}. Check the backend logs for details.</p>

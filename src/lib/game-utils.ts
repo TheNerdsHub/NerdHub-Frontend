@@ -1,7 +1,7 @@
 import type { GameDetails } from './game-service'
 
 export function formatPlaytime(minutes?: number) {
-  if (!minutes || minutes === 0) return '0m'
+  if (!minutes) return '0m'
   const h = Math.floor(minutes / 60)
   const m = minutes % 60
   if (h === 0) return `${m}m`
