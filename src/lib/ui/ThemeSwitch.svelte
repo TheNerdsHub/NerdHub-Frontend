@@ -1,26 +1,39 @@
 <script lang="ts">
-  let { light, toggle }: { light: boolean; toggle: () => void } = $props()
+  let { light, manual, toggle, followSystem }: {
+    light: boolean; manual: boolean; toggle: () => void; followSystem: () => void
+  } = $props()
+  let control: HTMLButtonElement
   const label = $derived(light ? 'Use Dark Theme' : 'Use Light Theme')
 </script>
 
-<button type="button" aria-label={label} title={label} onclick={toggle}>
-  <span class="sky" aria-hidden="true">
-    <svg viewBox="0 0 80 32" width="80" height="32" fill="currentColor">
-      <g class="stars">
-        <path d="M16 7q0 5 5 5-5 0-5 5 0-5-5-5 5 0 5-5M36 17q0 4 4 4-4 0-4 4 0-4-4-4 4 0 4-4Z" />
-        <circle cx="11" cy="22" r="1.1" /><circle cx="28" cy="15" r="1.4" />
-        <circle cx="43" cy="8" r="1.2" /><circle cx="23" cy="6" r=".9" />
-      </g>
-      <g class="clouds">
-        <path opacity=".45" d="M0 30Q8 19 18 24Q30 12 40 21Q48 11 59 17Q63 5 80 8V32H0Z" />
-        <path d="M0 32Q11 25 20 29Q27 21 37 25Q44 19 51 23Q57 14 68 20Q74 15 80 15V32Z" />
-      </g>
-    </svg>
-    <span class="orb"></span>
-  </span>
-</button>
+<div class="theme">
+  <button type="button" bind:this={control} aria-label={label} title={label} onclick={toggle}>
+    <span class="sky" aria-hidden="true">
+      <svg viewBox="0 0 80 32" width="80" height="32" fill="currentColor">
+        <g class="stars">
+          <path d="M16 7q0 5 5 5-5 0-5 5 0-5-5-5 5 0 5-5M36 17q0 4 4 4-4 0-4 4 0-4-4-4 4 0 4-4Z" />
+          <circle cx="11" cy="22" r="1.1" /><circle cx="28" cy="15" r="1.4" />
+          <circle cx="43" cy="8" r="1.2" /><circle cx="23" cy="6" r=".9" />
+        </g>
+        <g class="clouds">
+          <path opacity=".45" d="M0 30Q8 19 18 24Q30 12 40 21Q48 11 59 17Q63 5 80 8V32H0Z" />
+          <path d="M0 32Q11 25 20 29Q27 21 37 25Q44 19 51 23Q57 14 68 20Q74 15 80 15V32Z" />
+        </g>
+      </svg>
+      <span class="orb"></span>
+    </span>
+  </button>
+  {#if manual}
+    <button class="reset" type="button" title="Follow your device’s color scheme" onclick={() => {
+      followSystem()
+      control.focus({ preventScroll: true })
+    }}>Use System</button>
+  {/if}
+</div>
 
 <style>
+  .theme { display: flex; gap: .3rem; align-items: center; }
+  .reset { font-size: var(--text-small); color: var(--accent); text-decoration: underline; }
   button {
     display: grid; place-items: center; min-height: 2.75rem; padding: .25rem;
     background: transparent; border: 0; border-radius: 2rem;

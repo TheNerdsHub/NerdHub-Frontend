@@ -56,7 +56,7 @@
   })
   afterNavigate(() => { navigationOpen = false; dropdown = '' })
 
-  let manual = false
+  let manual = $state(false)
   function applyTheme(value: boolean) {
     light = value
     document.documentElement.classList.toggle('light', value)
@@ -68,6 +68,12 @@
     manual = true
     applyTheme(!light)
     savePreference('nerdhub-light', light)
+  }
+
+  function useSystemTheme() {
+    manual = false
+    try { localStorage.removeItem('nerdhub-light') } catch { /* Apply for this visit. */ }
+    applyTheme(window.matchMedia?.('(prefers-color-scheme: light)')?.matches === true)
   }
 </script>
 
@@ -128,7 +134,7 @@
       {:else if session.loginEnabled}
         <button type="button" onclick={session.login}>Sign In</button>
       {/if}
-      <ThemeSwitch {light} toggle={toggleTheme} />
+      <ThemeSwitch {light} {manual} toggle={toggleTheme} followSystem={useSystemTheme} />
     </nav>
   </div>
 </header>
