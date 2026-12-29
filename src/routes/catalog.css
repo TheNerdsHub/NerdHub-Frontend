@@ -242,6 +242,7 @@ button:disabled { opacity: .65; cursor: default; }
 .card-owners ul { max-block-size: 14rem; overflow: auto; margin: .35rem 0 0; padding-inline-start: 1.2rem; }
 .pricing { display: flex; gap: .45rem; flex-wrap: wrap; align-items: baseline; color: var(--accent); }
 .pricing s { color: var(--muted); font-size: var(--text-small); }
+.offer-times { display: flex; flex-wrap: wrap; gap: .1rem .9rem; color: var(--muted); }
 .sale { color: var(--gold); border-radius: .35rem; padding: .15rem .35rem; background: color-mix(in srgb, var(--gold) 12%, var(--panel)); }
 .specs { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: .4rem .7rem; }
 .specs dt { color: var(--muted); }

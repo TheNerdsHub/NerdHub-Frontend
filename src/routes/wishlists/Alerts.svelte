@@ -86,8 +86,10 @@
           <a href={`/games/${alert.appId}`}>{alert.name}</a>
           <strong>{money(alert.amount, alert.currency)} · {alert.store} · {alert.country.toUpperCase()}</strong>
         </div>
-        <small>Received {formatDateTime(alert.createdAt)} · Observed {formatDateTime(alert.observedAt)}
-          {#if alert.expiry} · Offer ends {formatDateTime(alert.expiry)}{/if}
+        <small class="offer-times">
+          <time datetime={alert.createdAt}>Received {formatDateTime(alert.createdAt)}</time>
+          <time datetime={alert.observedAt}>Observed {formatDateTime(alert.observedAt)}</time>
+          {#if alert.expiry}<time datetime={alert.expiry}>Offer ends {formatDateTime(alert.expiry)}</time>{/if}
         </small>
       </article>
     {:else}

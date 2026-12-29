@@ -211,9 +211,12 @@
                   {:else}Unavailable{/if}
                 </strong>
               </div>
-              <small>{compatible ? 'Compatible' : 'Check compatibility'}
-                {#if offer.observedAt} · Observed {formatDateTime(offer.observedAt)}{/if}
-                {#if !retryDeals && offer.expiry} · {offer.status === 'expired' ? 'Ended' : 'Ends'} {formatDateTime(offer.expiry)}{/if}
+              <small class="offer-times">
+                <span>{compatible ? 'Compatible' : 'Check compatibility'}</span>
+                {#if offer.observedAt}<time datetime={offer.observedAt}>Observed {formatDateTime(offer.observedAt)}</time>{/if}
+                {#if !retryDeals && offer.expiry}
+                  <time datetime={offer.expiry}>{offer.status === 'expired' ? 'Ended' : 'Ends'} {formatDateTime(offer.expiry)}</time>
+                {/if}
               </small>
             </div>
           {:else}
@@ -250,6 +253,5 @@
   article { align-content: start; }
   h3 { margin: 0; }
   .offer { padding-block-start: .6rem; border-top: 1px solid var(--line); }
-  .offer small { color: var(--muted); }
   .target { justify-self: start; }
 </style>

@@ -35,10 +35,10 @@
                 {:else}<small>Unavailable</small>{/if}
               </div>
               {#if offer?.observedAt || offer?.expiry}
-                <small>
-                  {#if offer.observedAt}Observed {formatDateTime(offer.observedAt)}{/if}
+                <small class="offer-times">
+                  {#if offer.observedAt}<time datetime={offer.observedAt}>Observed {formatDateTime(offer.observedAt)}</time>{/if}
                   {#if offer.expiry}
-                    {offer.observedAt ? ' · ' : ''}{offer.status === 'expired' ? 'Ended' : 'Ends'} {formatDateTime(offer.expiry)}
+                    <time datetime={offer.expiry}>{offer.status === 'expired' ? 'Ended' : 'Ends'} {formatDateTime(offer.expiry)}</time>
                   {/if}
                 </small>
               {/if}
