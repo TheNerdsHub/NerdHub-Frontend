@@ -11,19 +11,25 @@ export function rememberGameList<T>(
   const allowed = () => (id === 'manage-games' ? session.canAdmin : session.canReadOwners) &&
     (!session.loginEnabled || !!session.current?.sessionId)
   const stop = new AbortController()
-  type Position = { y: number; target: string }
+  type Position = { y: number; target: string; source?: string }
   let destination = ''
+  let source: string | undefined
   let returning: Position | undefined
   onDestroy(() => stop.abort())
-  beforeNavigate(({ to }) => {
+  beforeNavigate(navigation => {
+    const { to } = navigation
     destination = to?.route.id === '/games/[gameId]' ? to.url.pathname : ''
+    // The same title can be in both search results and the group shortlist.
+    if (navigation.type === 'link' && navigation.event.target instanceof Element) {
+      source = navigation.event.target.closest('a')?.dataset.returnSource
+    }
   })
   snapshot({
     id,
     capture: () => {
       if (!destination || !allowed()) return null
       const key = id + '-' + crypto.getRandomValues(new Uint32Array(4)).join('-')
-      session.remember(key, { state: capture(), y: window.scrollY, target: destination })
+      session.remember(key, { state: capture(), y: window.scrollY, target: destination, source })
       return key
     },
     restore: async key => {
@@ -32,6 +38,7 @@ export function rememberGameList<T>(
       if (!saved) return
       if (!await session.revalidate(stop.signal) || stop.signal.aborted || !allowed()) return
       returning = saved
+      source = saved.source
       restore(saved.state)
     },
   })
@@ -39,15 +46,18 @@ export function rememberGameList<T>(
   // Call after fetching results again with the current permissions.
   return async (fallback?: HTMLElement) => {
     if (!returning) return
-    const { y, target } = returning
+    const { y, target, source } = returning
     returning = undefined
     await tick()
     requestAnimationFrame(() => {
       if (stop.signal.aborted) return
-      const link = document.querySelector<HTMLAnchorElement>(`main a[href="${CSS.escape(target)}"]`)
+      const matchSource = source ? `[data-return-source="${CSS.escape(source)}"]` : ''
+      const link = document.querySelector<HTMLAnchorElement>(`main a[href="${CSS.escape(target)}"]${matchSource}`)
       const focus = link ?? fallback
       focus?.focus({ preventScroll: true })
       window.scrollTo({ top: y, behavior: 'instant' })
+      // A changed result may have moved in the page or its own scroll panel.
+      focus?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
     })
   }
 }

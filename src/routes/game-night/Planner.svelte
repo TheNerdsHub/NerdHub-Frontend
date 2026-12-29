@@ -36,9 +36,15 @@
   let changed = $state<string[]>([])
   let checkingPicks = $state(false)
   let heading = $state<HTMLHeadingElement>()
+  let title = $state<HTMLHeadingElement>()
+  let playerList = $state<HTMLDivElement>()
+  let initialLists: Promise<unknown>
+  let playerScroll = 0
   const stop = new AbortController()
   const plan = $derived({ players, size: size ?? players.length, mods, store, maxBuyers, allowUnknown, inPerson, status: mods === 'include' ? status : 'confirmed' })
-  const visible = $derived(labels.filter(entry => entry.username.toLowerCase().includes(filter.trim().toLowerCase())))
+  const visible = $derived(labels.length > 6
+    ? labels.filter(entry => entry.username.toLowerCase().includes(filter.trim().toLowerCase()))
+    : labels)
   const valid = $derived(plan.size >= 2 && plan.size <= players.length && players.length <= 100)
   const group = (match: Pick) => match.mode.unverified ? 'Unverified Games' : match.unknown ? 'Unverified Crossplay' : match.buyersNeeded ? 'Needs Purchases'
     : match.host ? 'Needs a Host' : 'Playable Now'
@@ -46,7 +52,7 @@
 
   const restorePosition = rememberGameList('game-night', () => ({
     players: [...players], size, filter, mods, store, status, maxBuyers, allowUnknown, inPerson,
-    page: results?.page, saved: $state.snapshot(saved),
+    page: results?.page, saved: $state.snapshot(saved), changed: [...changed], playerScroll: playerList?.scrollTop ?? 0,
   }), draft => {
     players = draft.players
     size = draft.size
@@ -58,10 +64,22 @@
     allowUnknown = draft.allowUnknown
     inPerson = draft.inPerson
     saved = draft.saved
+    changed = draft.changed
+    playerScroll = draft.playerScroll
     checkingPicks = saved.length > 0
     if (draft.page) void find(draft.page, true)
-    else void restorePosition()
+    else void finishRestore()
   })
+
+  async function finishRestore() {
+    // Both lists can change the page height. The shared list may also own
+    // the link we are returning to, even before the first search.
+    await initialLists
+    await tick()
+    if (stop.signal.aborted) return
+    if (playerList) playerList.scrollTop = playerScroll
+    await restorePosition(heading ?? title)
+  }
 
   async function load() {
     loading = true
@@ -75,8 +93,17 @@
     try { shared = await api.get<Shortlist>('/api/party/shortlists', stop.signal) }
     catch { if (!stop.signal.aborted) sharedError = true }
   }
-  onMount(() => { void loadShared(); void load(); return () => stop.abort() })
+  onMount(() => {
+    initialLists = Promise.all([loadShared(), load()])
+    return () => stop.abort()
+  })
 
+  function selectPlayer(id: string, checked: boolean) {
+    // Filtering the list unmounts checkboxes, but those players stay selected.
+    players = checked ? [...players, id] : players.filter(player => player !== id)
+    size = undefined
+    reset()
+  }
   function reset() {
     results = undefined
     saved = []
@@ -100,12 +127,12 @@
       invalid = saved.filter(item => !refreshed.has(item.id)).map(item => item.id)
       changed = saved.filter(item => {
         const current = refreshed.get(item.id)
-        return current && JSON.stringify(item) !== JSON.stringify(current)
-      }).map(item => item.name)
+        return current && (changed.includes(item.id) || JSON.stringify(item) !== JSON.stringify(current))
+      }).map(item => item.id)
       saved = saved.map(item => refreshed.get(item.id) ?? item)
       checkingPicks = false
       await tick()
-      if (restoring) await restorePosition(heading)
+      if (restoring) await finishRestore()
       else heading?.focus()
     } catch (failure) {
       error = failure instanceof Error ? failure.message : 'Could not load matches.'
@@ -114,7 +141,7 @@
   function toggle(pick: Pick) {
     published = false
     invalid = invalid.filter(id => id !== pick.id)
-    changed = changed.filter(name => name !== pick.name)
+    changed = changed.filter(id => id !== pick.id)
     saved = saved.some(item => item.id === pick.id) ? saved.filter(item => item.id !== pick.id) : [...saved, pick]
   }
   async function create() {
@@ -126,12 +153,13 @@
       shared = await api.post<Shortlist>('/api/party/shortlists',
         { plan, games: saved.map(match => match.id) })
       published = true
+      changed = []
     } catch (failure) { error = failure instanceof Error ? failure.message : 'Unable to save this shortlist.' }
     finally { busy = false }
   }
 </script>
 
-<h1>Game Night</h1>
+<h1 bind:this={title} tabindex="-1">Game Night</h1>
 <p class="muted">Pick who’s playing. We’ll check confirmed modes, compatible editions and copies before suggesting a game.</p>
 <div class="planner">
   <form class="panel control-stack" onsubmit={event => { event.preventDefault(); void find() }}>
@@ -142,9 +170,10 @@
       {:else if !labels.length}<p>No linked accounts yet.</p>
       {:else}
         {#if labels.length > 6}<input type="search" aria-label="Search Players" placeholder="Search Players" bind:value={filter}>{/if}
-        <div class="players">
+        <div class="players" bind:this={playerList}>
           {#each visible as account (account.steamId)}
-            <label><input type="checkbox" bind:group={players} value={account.steamId} onchange={() => { size = undefined; reset() }}>
+            <label><input type="checkbox" checked={players.includes(account.steamId)}
+              onchange={event => selectPlayer(account.steamId, event.currentTarget.checked)}>
               <span>{account.username}{#if labels.filter(item => item.username === account.username).length > 1}
                 <small> · …{account.steamId.slice(-4)}</small>{/if}</span>
             </label>
@@ -202,10 +231,13 @@
         </div>
         {#if checkingPicks}
           <p role="status">Run Find Games to verify these picks before sharing.</p>
-        {:else if invalid.length}
-          <p role="alert">No longer available for this group. Remove {saved.filter(item => invalid.includes(item.id)).map(item => item.name).join(', ')} before saving.</p>
-        {:else if changed.length}
-          <p role="status">Match details changed for {changed.join(', ')}. Review the updated matches before saving.</p>
+        {:else}
+          {#if invalid.length}
+            <p role="alert">No longer available for this group. Remove {saved.filter(item => invalid.includes(item.id)).map(item => item.name).join(', ')} before saving.</p>
+          {/if}
+          {#if changed.length}
+            <p role="status">Match details changed for {saved.filter(item => changed.includes(item.id)).map(item => item.name).join(', ')}. Review the updated matches before saving.</p>
+          {/if}
         {/if}
         <p class="muted">Everyone can view the saved list here or with /shortlist in Discord. Player names stay private.</p>
         <button disabled={busy || !shared || published || checkingPicks || !!invalid.length} onclick={create}>{shared?.items.length ? 'Replace Group Shortlist' : 'Save Group Shortlist'}</button>
@@ -218,7 +250,7 @@
       <section class="panel shortlist">
         <h2>Group Shortlist · {shared.players} Players</h2>
         {#each shared.items as item}
-          <p><a href={'/games/' + item.gameId}>{item.name}</a> · {item.note}</p>
+          <p><a href={'/games/' + item.gameId} data-return-source="shared">{item.name}</a> · {item.note}</p>
         {/each}
         <p class="muted">Preview with /shortlist in Discord. Choose “Post to this channel” to share.</p>
       </section>
@@ -238,7 +270,7 @@
             {@const mode = match.mode}
             <article class="panel">
               <div class="section-heading">
-                <h3><a href={`/games/${match.id}`}>{match.name}</a></h3>
+                <h3><a href={`/games/${match.id}`} data-return-source="match">{match.name}</a></h3>
                 <button disabled={busy || (!selected && saved.length === 5)} aria-pressed={selected}
                   onclick={() => toggle(match)}>{selected ? 'Shortlisted' : 'Add to Shortlist'}</button>
               </div>
