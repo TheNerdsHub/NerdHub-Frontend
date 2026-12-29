@@ -23,8 +23,18 @@
   let loading = $state(true)
   let failed = $state(false)
   let refresh = $state(0)
-  const items = $derived([...(data?.items ?? [])].sort((a, b) =>
-    a.priority - b.priority || (a.name ?? '').localeCompare(b.name ?? '') || a.appId - b.appId))
+  const items = $derived.by(() => {
+    // Older servers can return repeated Steam rows. Show and count only the
+    // highest-ranked entry for each app, keeping the table keys unique.
+    const seen = new Set<number>()
+    return [...(data?.items ?? [])].sort((a, b) =>
+      a.priority - b.priority || (a.name ?? '').localeCompare(b.name ?? '') || a.appId - b.appId)
+      .filter(item => {
+        if (seen.has(item.appId)) return false
+        seen.add(item.appId)
+        return true
+      })
+  })
 
   $effect(() => {
     if (!session.canViewQuotes || view !== 'account') return
