@@ -2,6 +2,7 @@
   import { useSession } from '#lib/session.svelte'
   import { formatDateTime } from '#lib/services'
   import { onOfferExpiry } from '#lib/offer-expiry'
+  import { onCatalogChange } from '#lib/catalog'
   import { money, wishlist, type DealPage, type PriceWatch, type PriceSettings } from '#lib/wishlist'
   import TargetForm from './TargetForm.svelte'
   import Alerts from './Alerts.svelte'
@@ -30,14 +31,18 @@
     void refresh
     const { search, store, shared, sales, page } = filters
     const params = new URLSearchParams({ search, store, shared: String(shared), sales: String(sales), page: String(page) })
-    const controller = new AbortController()
     loading = true
     failed = false
+    let active: AbortController | undefined
     let cancelExpiry: (() => void) | undefined
-    async function load(initial = false) {
+    async function load() {
+      active?.abort()
+      cancelExpiry?.()
+      const controller = active = new AbortController()
       try {
         const result = await wishlist.deals(params, controller.signal)
         if (controller.signal.aborted) return
+        failed = false
         data = result.page
         // Re-query the authoritative sale filter without reloading alert
         // settings or remounting the target editor on an unchanged row.
@@ -45,11 +50,12 @@
       } catch {
         if (!controller.signal.aborted) failed = true
       } finally {
-        if (initial && !controller.signal.aborted) loading = false
+        if (!controller.signal.aborted) loading = false
       }
     }
-    const timer = setTimeout(() => void load(true), search ? 220 : 0)
-    return () => { clearTimeout(timer); cancelExpiry?.(); controller.abort() }
+    const timer = setTimeout(() => void load(), search ? 220 : 0)
+    const stop = onCatalogChange(() => { clearTimeout(timer); void load() })
+    return () => { stop(); clearTimeout(timer); cancelExpiry?.(); active?.abort() }
   })
   $effect(() => {
     if (!session.user) return

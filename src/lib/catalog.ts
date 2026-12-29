@@ -17,6 +17,18 @@ let channel: BroadcastChannel | undefined
 const changeKey = 'nerdhub-catalog-change'
 let nextPriceChange = Infinity
 let schedulePriceCheck: (() => void) | undefined
+const subscribers = new Set<() => void>()
+
+// Member-specific views use the same revision signal without putting their
+// results in the public catalog cache.
+export function observeRevision(response: Response) {
+  revision ??= response.headers.get('X-Catalog-Revision') ?? undefined
+}
+
+export function onCatalogChange(update: () => void) {
+  subscribers.add(update)
+  return () => { subscribers.delete(update) }
+}
 
 export const emptyFacets: Facets = { genres: [], categories: [], owners: [] }
 
@@ -55,7 +67,7 @@ export function readJson<T>(fetcher: typeof fetch, path: string, ttl = lifetime)
   const started = generation
   let serverTime = NaN
   const value = request<T>(path, undefined, fetcher, response => {
-    if (started === generation) revision ??= response.headers.get('X-Catalog-Revision') ?? undefined
+    if (started === generation) observeRevision(response)
     serverTime = Date.parse(response.headers.get('Date') ?? '')
   }).then(data => {
     if (started === generation && staticCache.get(path)?.value === value) trackOffers(path, data, serverTime)
@@ -82,8 +94,13 @@ export function clearCatalog() {
   totals.clear()
 }
 
-export function catalogChanged() {
+function changedLocally() {
   clearCatalog()
+  for (const update of subscribers) update()
+}
+
+export function catalogChanged() {
+  changedLocally()
   if (channel) channel.postMessage(changeKey)
   else {
     try { window.localStorage.setItem(changeKey, String(Date.now())) }
@@ -94,7 +111,7 @@ export function catalogChanged() {
 // Cross-tab messages are hints only. Never relay a received invalidation.
 export function watchCatalog(refresh: () => void, visible: () => boolean) {
   function changed() {
-    clearCatalog()
+    changedLocally()
     refresh()
   }
   function stored(event: StorageEvent) {
@@ -108,7 +125,7 @@ export function watchCatalog(refresh: () => void, visible: () => boolean) {
   const controller = new AbortController()
   let checking = false
   async function check() {
-    if (document.hidden || !visible()) return
+    if (document.hidden || (!visible() && !subscribers.size)) return
     if (expirePrices()) { refresh(); return }
     if (!revision || checking) return
     const started = generation

@@ -1,4 +1,5 @@
 import { api, request } from '#lib/api'
+import { observeRevision } from '#lib/catalog'
 import type { GameOffer } from './game-service'
 import { nextOfferExpiry } from '#lib/offer-expiry'
 
@@ -51,6 +52,7 @@ export const wishlist = {
   async deals(params: URLSearchParams, signal: AbortSignal) {
     let serverTime = NaN
     const page = await request<DealPage>(endpoint + '?' + params, { signal }, fetch, response => {
+      if (!signal.aborted) observeRevision(response)
       serverTime = Date.parse(response.headers.get('Date') ?? '')
     })
     const expiries = page.items.flatMap(item => item.offers.map(row => row.offer.expiry))
