@@ -1,12 +1,13 @@
 <script lang="ts">
   import TargetForm from './TargetForm.svelte'
   import { untrack } from 'svelte'
-  import { clock, minutes, money, type PriceWatch, type PriceSettings } from '#lib/wishlist'
+  import { clock, minutes, money, type PriceWatch, type SaveSettings } from '#lib/wishlist'
   import { formatDateTime } from '#lib/services'
 
-  let { watch, save, saving, regionChanged }: {
+  let { watch, save, saving, regionChanged, reload }: {
     watch: PriceWatch
-    save: (edit: PriceSettings) => Promise<boolean>
+    save: SaveSettings
+    reload: () => void
     saving: boolean
     regionChanged: boolean
   } = $props()
@@ -35,11 +36,11 @@
       <label><input type="checkbox" disabled={regionChanged || saving} bind:checked={quiet}> Set Quiet Hours</label>
       {#if quiet}
         <div class="actions">
-          <label>From <input type="time" required bind:value={start}></label>
-          <label>Until <input type="time" required bind:value={end}></label>
+          <label>From <input type="time" disabled={regionChanged || saving} required bind:value={start}></label>
+          <label>Until <input type="time" disabled={regionChanged || saving} required bind:value={end}></label>
         </div>
         <label>Time Zone
-          <select bind:value={timeZone}>
+          <select disabled={regionChanged || saving} bind:value={timeZone}>
             {#each [...new Set([original.timeZoneId, zone, 'UTC'])] as option}
               <option value={option}>{option}</option>
             {/each}
@@ -57,7 +58,7 @@
             <strong>{money(target.amount, watch.settings.currency)}</strong>
           </div>
           {#if editing === target.appId && !regionChanged}
-            <TargetForm settings={watch.settings} appId={target.appId} name={target.name} {saving} {save}
+            <TargetForm settings={watch.settings} appId={target.appId} name={target.name} {saving} {save} {reload}
               close={() => editing = undefined} />
           {:else}
             <div class="actions">

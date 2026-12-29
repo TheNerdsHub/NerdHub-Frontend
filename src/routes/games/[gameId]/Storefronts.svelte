@@ -5,6 +5,8 @@
   let { game }: { game: GameDetails } = $props()
   // The server resolves the selected edition, region, aliases, order and offer status.
   const groups = $derived(Map.groupBy(game.listings ?? [], row => row.store.group))
+  const usPrices = $derived(game.usPrices?.offers.length && game.listings?.some(({ offer }) =>
+    offer?.country === 'us' && offer.price?.currency === 'USD'))
 </script>
 
 {#if groups.size}
@@ -21,6 +23,7 @@
                 {:else}<span>{store.name}</span>{/if}
                 {#if !offer}<small>Link only</small>
                 {:else if offer.status === 'free'}<strong>Free</strong>
+                {:else if offer.status === 'failed'}<small>Price check failed</small>
                 {:else if offer.status === 'expired'}<small>Expired</small>
                 {:else if offer.price}
                   <strong>
@@ -31,15 +34,20 @@
                   </strong>
                 {:else}<small>Unavailable</small>{/if}
               </div>
-              {#if offer?.expiry}
-                <small>{offer.status === 'expired' ? 'Ended' : 'Ends'} {formatDateTime(offer.expiry)}</small>
+              {#if offer?.observedAt || offer?.expiry}
+                <small>
+                  {#if offer.observedAt}Observed {formatDateTime(offer.observedAt)}{/if}
+                  {#if offer.expiry}
+                    {offer.observedAt ? ' · ' : ''}{offer.status === 'expired' ? 'Ended' : 'Ends'} {formatDateTime(offer.expiry)}
+                  {/if}
+                </small>
               {/if}
             </div>
           {/each}
         </div>
       {/each}
     </div>
-    {#if game.usPrices?.offers.length}
+    {#if usPrices}
       <small>US prices via <a href="https://isthereanydeal.com/" target="_blank" rel="noreferrer">IsThereAnyDeal</a> and Steam</small>
     {/if}
   </section>

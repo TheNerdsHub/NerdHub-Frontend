@@ -1,4 +1,4 @@
-import { api } from './api'
+import { api } from '#lib/api'
 import type { GameOffer } from './game-service'
 
 export interface WishlistDeal {
@@ -43,6 +43,7 @@ export interface PriceWatch {
     expiry: string | null
   }[]
 }
+export type SaveSettings = (settings: PriceSettings, onError?: (message: string) => void) => Promise<boolean>
 
 const endpoint = '/api/wishlist-deals'
 export const wishlist = {
@@ -51,7 +52,19 @@ export const wishlist = {
   save: (settings: PriceSettings) => api.put<PriceWatch>(endpoint + '/alerts', settings),
 }
 export function money(amount: number, currency: string) {
-  return new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(amount / 100)
+  // Steam and targets use hundredths even when the currency normally rounds
+  // to a whole unit. Keep a fractional target distinguishable from its neighbor.
+  return new Intl.NumberFormat(undefined, { style: 'currency', currency,
+    minimumFractionDigits: amount % 100 ? 2 : undefined }).format(amount / 100)
+}
+
+export function targetAmount(value: string) {
+  // Use the entered digits directly. Number inputs can otherwise round very
+  // small fractions into a valid step before the price reaches the API.
+  const parts = /^(\d*)(?:\.(\d{1,2}))?$/.exec(value)
+  if (!value || !parts) return null
+  const hundredths = Number(parts[1] + (parts[2] ?? '').padEnd(2, '0'))
+  return hundredths <= 100_000_000 ? hundredths : null
 }
 
 export function clock(minutes: number) {

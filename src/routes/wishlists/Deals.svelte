@@ -59,7 +59,16 @@
     return () => controller.abort()
   })
 
-  async function save(edit: PriceSettings) {
+  function reload() {
+    // Close any stale editor before starting the new request. A slow alert
+    // response must never attach a newer revision to an old target draft.
+    watch = undefined
+    editing = undefined
+    notice = alertError = ''
+    refresh++
+  }
+
+  async function save(edit: PriceSettings, onError?: (message: string) => void) {
     if (saving) return false
     saving = true
     notice = alertError = ''
@@ -71,7 +80,9 @@
       notice = edit.enabled ? 'Saved. Alerts are on.' : 'Saved. Turn on delivery in Price Alerts to receive matches.'
       return true
     } catch (error) {
-      alertError = error instanceof Error ? error.message : 'Could not save your price alerts.'
+      const message = error instanceof Error ? error.message : 'Could not save your price alerts.'
+      if (onError) onError(message)
+      else alertError = message
       return false
     } finally { saving = false }
   }
@@ -88,7 +99,7 @@
 </script>
 
 {#if alertError}
-  <p role="alert" class="error">{alertError} <button onclick={() => refresh++}>Reload Alerts</button></p>
+  <p role="alert" class="error">{alertError} <button disabled={saving} onclick={reload}>Reload Alerts</button></p>
 {:else if notice}
   <p role="status">{notice}</p>
 {/if}
@@ -106,7 +117,7 @@
 {#if inbox}
   {#if watch}
     {#key watchLoad}
-      <Alerts {watch} {save} {saving} {regionChanged} />
+      <Alerts {watch} {save} {saving} {regionChanged} {reload} />
     {/key}
   {:else if !alertError}
     <p role="status">Loading price alerts…</p>
@@ -134,7 +145,7 @@
   {#if loading}
     <p role="status">Comparing wishlists…</p>
   {:else if failed}
-    <p role="alert" class="error">Could not compare wishlists.</p><button onclick={() => refresh++}>Retry</button>
+    <p role="alert" class="error">Could not compare wishlists.</p><button disabled={saving} onclick={reload}>Retry</button>
   {:else if data?.items.length}
     <div class="deals">
       {#each data.items as item (item.appId)}
@@ -153,6 +164,7 @@
                 {:else}<span>{offer.store}</span>{/if}
                 <strong>
                   {#if offer.status === 'expired'}Expired
+                  {:else if offer.status === 'failed'}Price check failed
                   {:else if offer.status === 'free'}Free
                   {:else if offer.price}
                     {money(offer.price.final, data.currency)}
@@ -173,7 +185,7 @@
           {#if watch && !regionChanged && item.inCatalog}
             {#if editing === item.appId}
               <TargetForm settings={watch.settings} appId={item.appId} name={item.name}
-                {saving} {save} close={() => editing = undefined} />
+                {saving} {save} {reload} close={() => editing = undefined} />
             {:else}
               <button class="target" disabled={saving || !existing && watch.settings.targets.length >= 50} onclick={() => { editing = item.appId; notice = '' }}>
                 {existing ? `Edit Target · ${money(existing.amount, watch.settings.currency)}` : 'Set Target Price'}

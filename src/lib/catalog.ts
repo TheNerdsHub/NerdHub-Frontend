@@ -198,7 +198,8 @@ export function priceText(game: CatalogCard) {
   const status = game.priceObservation?.status
   const price = game.priceOverview
   if (status === 'free' || (!status && game.isFree)) return 'Free'
-  if (status === 'unavailable' || status === 'failed' || !price) return 'Unavailable'
+  if (status === 'failed') return 'Price check failed'
+  if (status === 'unavailable' || !price) return 'Unavailable'
   const amount = price.finalFormatted || `${(price.final / 100).toFixed(2)} ${price.currency}`
   if (status === 'stale') return `${amount} · Last known`
   if (!status || status === 'unverified') return `${amount} · Unverified`
