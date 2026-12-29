@@ -94,8 +94,8 @@
           {@const after = preview.after}
           <section class="panel">
             <h3>After</h3>
-            <p>Stored names · {after.quotedPersons.join(', ')}</p>
-            <p class="muted">Shown as {after.resolvedPersons.join(', ')}</p>
+            <p>Stored names · {after.quotedPersons.join(', ') || 'None'}</p>
+            <p class="muted">Shown as {after.resolvedPersons.join(', ') || 'Unknown'}</p>
             <blockquote>{after.quoteText}</blockquote>
             {#if speakers.length > after.quotedPersons.length}<p>Repeated names were combined.</p>{/if}
             {#if after.changedLines.length}<p>Updated dialogue labels on lines {after.changedLines.join(', ')}.</p>{/if}
@@ -133,9 +133,13 @@
             speakers.push({ name: '', sourceIndex: null })
             void focusSpeaker(speakers.length - 1)
           }}>Add Speaker</button>
-          <label class="dialogue"><input type="checkbox" bind:checked={updateDialogue}> Update matching dialogue labels</label>
+          {#if speakers.length}
+            <label class="dialogue"><input type="checkbox" bind:checked={updateDialogue}> Update matching dialogue labels</label>
+          {:else}
+            <p>This quote will appear as Unknown. All dialogue stays unchanged.</p>
+          {/if}
         </fieldset>
-        <button class="primary" disabled={!speakers.length || busy || stale}>{busy ? 'Checking…' : 'Preview Changes'}</button>
+        <button class="primary" disabled={(!speakers.length && !source.quotedPersons.length) || busy || stale}>{busy ? 'Checking…' : 'Preview Changes'}</button>
       {/if}
     </form>
   {:else if busy}

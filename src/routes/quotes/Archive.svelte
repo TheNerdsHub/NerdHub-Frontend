@@ -430,7 +430,7 @@
               <thead><tr><th>Quote</th><th>Quotee</th><th>Channel</th><th>Submitter</th><th>Timestamp</th>{#if canEdit}<th>Actions</th>{/if}</tr></thead>
               <tbody>{#each quotes as quote (quote.id)}
                 <tr class:chosen={quote.id && selected.has(quote.id)}><td data-label="Quote"><QuoteText value={quote.quoteText} />{@render links(quote)}</td>
-                  <td data-label="Quotee">{quote.quotedPersons.join(', ')}</td>
+                  <td data-label="Quotee">{quote.quotedPersons.join(', ') || 'Unknown'}</td>
                   <td data-label="Channel">{quote.channelName || '—'}</td><td data-label="Submitter">{quote.submitter}</td>
                   <td data-label="Timestamp">{formatDateTime(quote.timestamp)}</td>
                   {#if canEdit}<td data-label="Actions">{@render quoteActions(quote)}</td>{/if}</tr>
