@@ -1,5 +1,6 @@
 <script lang="ts">
   import { useSession } from '#lib/session.svelte'
+  import { HttpError } from '#lib/api'
   import { formatDateTime } from '#lib/services'
   import { onOfferExpiry } from '#lib/offer-expiry'
   import { onCatalogChange } from '#lib/catalog'
@@ -7,21 +8,21 @@
   import TargetForm from './TargetForm.svelte'
   import Alerts from './Alerts.svelte'
 
-  let { inbox, filters = $bindable(), restorePosition }: {
+  let { inbox, filters = $bindable(), saving = $bindable(), restorePosition }: {
     inbox: boolean
     filters: { search: string; shared: boolean; sales: boolean; store: string; page: number }
+    saving: boolean
     restorePosition: () => Promise<void>
   } = $props()
   const session = useSession()
   let data = $state<DealPage>()
   let loading = $state(true)
-  let failed = $state(false)
+  let retryDeals = $state<() => void>()
   let refresh = $state(0)
   let watch = $state<PriceWatch>()
   let watchLoad = $state(0)
   const regionChanged = $derived(!!watch && (watch.currentCountry !== watch.settings.country ||
     watch.currentCurrency !== watch.settings.currency))
-  let saving = $state(false)
   let alertError = $state('')
   let notice = $state('')
   let editing = $state<number>()
@@ -32,7 +33,8 @@
     const { search, store, shared, sales, page } = filters
     const params = new URLSearchParams({ search, store, shared: String(shared), sales: String(sales), page: String(page) })
     loading = true
-    failed = false
+    retryDeals = undefined
+    let loaded = false
     let active: AbortController | undefined
     let cancelExpiry: (() => void) | undefined
     async function load() {
@@ -42,16 +44,30 @@
       try {
         const result = await wishlist.deals(params, controller.signal)
         if (controller.signal.aborted) return
-        failed = false
+        // A sale can expire while this page is open or while viewing a
+        // game's details. Ask for the new last page before restoring focus.
+        const last = Math.max(1, Math.ceil(result.page.total / result.page.pageSize))
+        if (page > last) {
+          filters.page = last
+          return
+        }
+        retryDeals = undefined
+        loaded = true
         data = result.page
         // Re-query the authoritative sale filter without reloading alert
         // settings or remounting the target editor on an unchanged row.
         cancelExpiry = onOfferExpiry(result.expiry, () => void load())
-      } catch {
-        if (!controller.signal.aborted) failed = true
-      } finally {
-        if (!controller.signal.aborted) loading = false
+      } catch (error) {
+        if (controller.signal.aborted) return
+        // Keep an open target form on transient price failures, but never
+        // reuse a different query's results or a denied member response.
+        if (!loaded || error instanceof HttpError && (error.status === 401 || error.status === 403)) {
+          data = undefined
+          loaded = false
+        }
+        retryDeals = () => { loading = !loaded; void load() }
       }
+      loading = false
     }
     const timer = setTimeout(() => void load(), search ? 220 : 0)
     const stop = onCatalogChange(() => { clearTimeout(timer); void load() })
@@ -158,10 +174,14 @@
     <small>Wishlist sync updates who is interested. Prices and sale status come from the catalog.</small>
   </section>
 
+  {#if retryDeals && !loading}
+    <p role="alert" class="error">
+      {data ? 'Could not refresh wishlists. Prices and matches may be out of date.' : 'Could not compare wishlists.'}
+      <button onclick={retryDeals}>Retry</button>
+    </p>
+  {/if}
   {#if loading}
     <p role="status">Comparing wishlists…</p>
-  {:else if failed}
-    <p role="alert" class="error">Could not compare wishlists.</p><button disabled={saving} onclick={reload}>Retry</button>
   {:else if data?.items.length}
     <div class="deals">
       {#each data.items as item (item.appId)}
@@ -179,7 +199,8 @@
                 {#if offer.url?.startsWith('https://')}<a href={offer.url} target="_blank" rel="noreferrer">{offer.store}</a>
                 {:else}<span>{offer.store}</span>{/if}
                 <strong>
-                  {#if offer.status === 'expired'}Expired
+                  {#if retryDeals}Price unconfirmed
+                  {:else if offer.status === 'expired'}Expired
                   {:else if offer.status === 'failed'}Price check failed
                   {:else if offer.status === 'free'}Free
                   {:else if offer.price}
@@ -192,7 +213,7 @@
               </div>
               <small>{compatible ? 'Compatible' : 'Check compatibility'}
                 {#if offer.observedAt} · Observed {formatDateTime(offer.observedAt)}{/if}
-                {#if offer.expiry} · {offer.status === 'expired' ? 'Ended' : 'Ends'} {formatDateTime(offer.expiry)}{/if}
+                {#if !retryDeals && offer.expiry} · {offer.status === 'expired' ? 'Ended' : 'Ends'} {formatDateTime(offer.expiry)}{/if}
               </small>
             </div>
           {:else}
@@ -218,7 +239,7 @@
         <button disabled={filters.page * data.pageSize >= data.total} onclick={() => filters.page++}>Next</button>
       </div>
     {/if}
-  {:else}
+  {:else if !retryDeals}
     <p>No synced games match these filters.</p>
     <button onclick={() => { filters = { search: '', store: '', shared: false, sales: false, page: 1 } }}>Reset Filters</button>
   {/if}

@@ -10,6 +10,7 @@
 
   const session = useSession()
   let view = $state<'account' | 'deals' | 'alerts'>('account')
+  let saving = $state(false)
   let selected = $state('')
   let filters = $state({ search: '', store: '', shared: false, sales: false, page: 1 })
   const restorePosition = rememberGameList('wishlist', () => ({
@@ -61,14 +62,14 @@
 <Access>
   <h1>Steam Wishlists</h1>
   <div class="pill-bar title-row" role="group" aria-label="Wishlist Views">
-    <button aria-pressed={view === 'account'} onclick={() => view = 'account'}>By Account</button>
-    <button aria-pressed={view === 'deals'} onclick={() => view = 'deals'}>Deals &amp; Overlap</button>
+    <button disabled={saving} aria-pressed={view === 'account'} onclick={() => view = 'account'}>By Account</button>
+    <button disabled={saving} aria-pressed={view === 'deals'} onclick={() => view = 'deals'}>Deals &amp; Overlap</button>
     {#if session.user}
-      <button aria-pressed={view === 'alerts'} onclick={() => view = 'alerts'}>Price Alerts</button>
+      <button disabled={saving} aria-pressed={view === 'alerts'} onclick={() => view = 'alerts'}>Price Alerts</button>
     {/if}
   </div>
   {#if view !== 'account'}
-    <Deals inbox={view === 'alerts'} bind:filters {restorePosition} />
+    <Deals inbox={view === 'alerts'} bind:filters bind:saving {restorePosition} />
   {:else}
   <section class="panel control-stack">
     {#if data?.accounts.length}
