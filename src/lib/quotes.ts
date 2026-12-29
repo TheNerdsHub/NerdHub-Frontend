@@ -54,6 +54,11 @@ export function formatQuote(value: string) {
 
 export const quoteFacets = [['persons', 'All Quotees'], ['submitters', 'All Submitters'], ['channels', 'All Channels']] as const
 
+export function readQuoteGroup(params: Pick<URLSearchParams, 'get'>): GroupBy {
+  const group = params.get('groupBy')
+  return group === 'channel' || group === 'submitter' ? group : 'quotedPersons'
+}
+
 // URL dates are local calendar days. Convert only when building the API query.
 export function readQuoteFilters(params: Pick<URLSearchParams, 'size' | 'get' | 'getAll' | 'has'>, saved: QuoteFilters): QuoteFilters {
   if (!params.size || (params.size === 1 && params.has('view'))) return saved
@@ -68,8 +73,9 @@ export function readQuoteFilters(params: Pick<URLSearchParams, 'size' | 'get' | 
   }
 }
 
-export function writeQuoteFilters(params: URLSearchParams, filters: QuoteFilters) {
+export function writeQuoteFilters(params: URLSearchParams, filters: QuoteFilters, group?: GroupBy) {
   params.delete('guildId')
+  if (group) params.set('groupBy', filters.sort === 'quoteCount' ? 'quotedPersons' : group)
   for (const [field] of quoteFacets) {
     params.delete(field)
     for (const value of filters[field]) params.append(field, value)

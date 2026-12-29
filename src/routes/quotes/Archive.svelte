@@ -6,7 +6,7 @@
   import { useSession } from '#lib/session.svelte'
   import { quoteService, formatDateTime, type Quote, type PageResult } from '#lib/services'
   import { getPreference, savePreference } from '#lib/preferences'
-  import { groupQuotes, quoteRequest, quoteFacets, readQuoteFilters, writeQuoteFilters, quoteSource, type GroupBy, type QuoteFilters, type SortBy } from '#lib/quotes'
+  import { groupQuotes, quoteRequest, quoteFacets, readQuoteFilters, readQuoteGroup, writeQuoteFilters, quoteSource, type GroupBy, type QuoteFilters, type SortBy } from '#lib/quotes'
   import Facet from '#lib/ui/Facet.svelte'
   import InfiniteGrid from '#lib/ui/InfiniteGrid.svelte'
   import Library from '#lib/ui/Library.svelte'
@@ -50,9 +50,7 @@
   const single = $derived(page.url.searchParams.get('quote') ?? '')
   const active = $derived([filters.persons.length, filters.submitters.length, filters.channels.length,
     filters.from || filters.through].filter(Boolean).length)
-  let preferredGroup = $state<GroupBy>('quotedPersons')
-  const groupBy = $derived(filters.sort === 'quoteCount' ? 'quotedPersons' : preferredGroup)
-  snapshot({ id: 'quote-group', capture: () => preferredGroup, restore: value => { preferredGroup = value } })
+  const groupBy = $derived(single || filters.sort === 'quoteCount' ? 'quotedPersons' : readQuoteGroup(page.url.searchParams))
   snapshot({
     id: 'quote-group-visibility',
     capture: () => ({ collapsedByDefault, exceptions: [...groupExceptions] }),
@@ -111,7 +109,7 @@
     return () => { current = false }
   })
   afterNavigate(({ type }) => {
-    if (type === 'popstate' || page.url.searchParams.has('quote')) {
+    if (type === 'popstate' || type === 'link' || page.url.searchParams.has('quote')) {
       clearTimeout(timer)
       stopEditing()
       filters = readQuoteFilters(page.url.searchParams, getPreference(filtersKey, savedFilters))
@@ -174,14 +172,15 @@
 
   function navigate(update: (params: URLSearchParams) => void, replace = true) {
     const url = new URL(page.url.href)
-    writeQuoteFilters(url.searchParams, filters)
+    writeQuoteFilters(url.searchParams, filters, groupBy)
     update(url.searchParams)
+    if (url.searchParams.has('quote')) url.searchParams.delete('groupBy')
     if (url.href !== page.url.href) void goto(url.pathname + url.search, { replaceState: replace, reset: !replace })
   }
   function setPage(value: number, replace = false) {
     navigate(params => value === 1 ? params.delete('page') : params.set('page', String(value)), replace)
   }
-  function update(patch: Partial<QuoteFilters>) {
+  function update(patch: Partial<QuoteFilters>, grouping?: GroupBy) {
     clearTimeout(timer)
     if (search !== filters.search || Object.keys(patch).some(key => key !== 'sort' && key !== 'descending')) {
       clearSelection()
@@ -190,7 +189,11 @@
     notice = confirmation = ''
     filters = { ...filters, search, ...patch }
     if (!archived) savePreference(filtersKey, filters)
-    navigate(params => { params.delete('page'); params.delete('quote') })
+    navigate(params => {
+      params.delete('page')
+      params.delete('quote')
+      if (grouping) params.set('groupBy', grouping)
+    })
   }
   function reset() {
     search = ''
@@ -201,9 +204,7 @@
   }
   function group(value: GroupBy) {
     if (groupBy === value) return
-    preferredGroup = value
-    if (filters.sort === 'quoteCount') update({ sort: 'timestamp', descending: true })
-    else if (currentPage > 1) setPage(1, true)
+    update(filters.sort === 'quoteCount' ? { sort: 'timestamp', descending: true } : {}, value)
   }
   function tabKeys(event: KeyboardEvent, index: number) {
     const offset = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0

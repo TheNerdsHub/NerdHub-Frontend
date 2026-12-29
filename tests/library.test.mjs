@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { formatQuote, groupQuotes, quoteRequest, readQuoteFilters, writeQuoteFilters } from '../src/lib/quotes.ts'
+import { formatQuote, groupQuotes, quoteRequest, readQuoteFilters, readQuoteGroup, writeQuoteFilters } from '../src/lib/quotes.ts'
 import { libraryAppIds, jobPollDelay } from '../src/lib/jobs.ts'
 import { getPreference, savePreference } from '../src/lib/preferences.ts'
 
@@ -85,4 +85,24 @@ test('old server filters are ignored while channels are preserved', () => {
   writeQuoteFilters(url, filters)
   assert.equal(url.toString(), 'channels=lounge')
   assert.equal(new URLSearchParams(quoteRequest(filters, 1)).has('guildId'), false)
+})
+
+test('shared quote groups take precedence over local filters and round trip through the URL', () => {
+  const saved = readQuoteFilters(new URLSearchParams('q=local&channels=news'), {})
+  const filters = readQuoteFilters(new URLSearchParams('sort=submitter&descending=false&channels=quotes'), {})
+  for (const group of ['quotedPersons', 'submitter', 'channel']) {
+    const url = new URLSearchParams('view=kanban&groupBy=old')
+    writeQuoteFilters(url, filters, group)
+    assert.equal(url.get('view'), 'kanban')
+    assert.deepEqual(url.getAll('groupBy'), [group])
+    assert.equal(readQuoteGroup(url), group)
+    assert.deepEqual(readQuoteFilters(url, saved), filters)
+    writeQuoteFilters(url, { ...filters, sort: 'quoteCount' }, group)
+    assert.equal(readQuoteGroup(url), 'quotedPersons')
+  }
+  for (const legacy of ['', 'view=table', 'groupBy=unsupported', 'quote=abc']) {
+    assert.equal(readQuoteGroup(new URLSearchParams(legacy)), 'quotedPersons')
+  }
+  assert.equal(readQuoteFilters(new URLSearchParams('view=kanban'), saved), saved)
+  assert.equal(readQuoteFilters(new URLSearchParams('view=kanban&groupBy=channel'), saved).search, '')
 })
