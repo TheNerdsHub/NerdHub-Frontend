@@ -13,6 +13,7 @@
   let blacklist = $state<number[]>([])
   let blacklistFailed = $state(false)
   let input: HTMLInputElement
+  let list = $state<HTMLUListElement>()
   let query = $state('')
   let games = $state<CatalogCard[]>([])
   let page = $state(1)
@@ -28,9 +29,12 @@
   let mergeTarget = $state<CatalogCard | null>(null)
   let preview: MergePreview
 
-  const restorePosition = rememberGameList('manage-games', () => ({ query, page }), state => {
+  const restorePosition = rememberGameList('manage-games', () => ({ query, page, offset: list?.scrollTop ?? 0 }), async state => {
     query = state.query
-    void search(state.page).then(() => restorePosition(input))
+    await search(state.page)
+    await tick()
+    if (list && page === state.page) list.scrollTop = state.offset
+    await restorePosition(input)
   })
 
   onMount(() => {
@@ -133,11 +137,18 @@
     clear()
     busy = true
     try {
-      const [result, blocked] = await Promise.all([
+      let [result, blocked] = await Promise.all([
         gameService.searchCatalog(query.trim(), next), gameService.getBlacklist().catch(() => null),
       ])
       blacklist = blocked ?? []
       blacklistFailed = blocked === null
+      // A rename or merge can remove the entire last page. Search once from
+      // the start instead of claiming that the query has no matches.
+      if (next > 1 && !result.items.length) {
+        next = 1
+        result = await gameService.searchCatalog(query.trim(), next)
+        if (result.items.length) notice = 'Results changed. Showing the first page.'
+      }
       games = result.items
       page = next
       more = result.hasMore
@@ -218,7 +229,7 @@
     <button disabled={busy} onclick={() => search(page)}>Discard Changes and Reload Results</button>
   {/if}
   {#if games.length}
-    <ul>
+    <ul bind:this={list}>
       {#each games as game}
         {@const href = gameHref(game)}
         {#if href}
