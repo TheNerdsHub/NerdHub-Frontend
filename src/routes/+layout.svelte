@@ -107,7 +107,6 @@
       {/if}
       {#if session.user}
         {@render group('profile-nav', '/profile', 'Profile', session.canAdmin ? [['/admin', 'Admin']] : [])}
-        <button type="button" onclick={session.logout}>Sign Out</button>
       {:else if session.canAdmin}
         <a href="/admin" aria-current={page.url.pathname === '/admin' ? 'page' : undefined}>Admin</a>
       {:else if session.loginEnabled}

@@ -88,7 +88,7 @@ export class BrowserSession {
     const timer = setInterval(() => { if (!document.hidden && this.user) void refresh() }, 60_000)
     signal.addEventListener('abort', () => clearInterval(timer), { once: true })
   }
-  login = () => { window.location.assign('/api/session/login') }
+  login = () => { window.location.assign('/api/session/login?returnUrl=' + encodeURIComponent(location.pathname + location.search + location.hash)) }
   logout = async () => {
     this.logoutError = ''
     try {
