@@ -180,6 +180,7 @@
   figcaption { color: var(--muted); font-size: var(--text-small); }
   input { max-width: 100%; }
   img, .empty { width: 100%; max-width: 460px; background: var(--hover); aspect-ratio: 460 / 215; object-fit: contain; border-radius: .4rem; }
+  figure img:global(.wide-art) { object-fit: cover; }
   .empty { display: grid; place-items: center; color: var(--muted); }
   .portrait { max-width: 144px; aspect-ratio: 2/3; }
 </style>
