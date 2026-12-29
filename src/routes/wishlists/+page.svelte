@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { page } from '$app/state'
   import { gameService, type SteamWishlistPage } from '#lib/game-service'
   import { formatDate, formatDateTime } from '#lib/date-utils'
   import { useSession } from '#lib/session.svelte'
@@ -9,7 +10,7 @@
   import Deals from './Deals.svelte'
 
   const session = useSession()
-  let view = $state<'account' | 'deals' | 'alerts'>('account')
+  let view = $state<'account' | 'deals' | 'alerts'>(page.url.searchParams.get('view') === 'alerts' ? 'alerts' : 'account')
   let saving = $state(false)
   let selected = $state('')
   let filters = $state({ search: '', store: '', shared: false, sales: false, page: 1 })
@@ -38,6 +39,9 @@
   })
 
   $effect(() => {
+    // Trusted-network installs have no personal subscriptions. A shared DM
+    // link still needs to load the ordinary account view in that mode.
+    if (!session.loading && !session.loginEnabled && view === 'alerts') view = 'account'
     if (!session.canViewQuotes || view !== 'account') return
     const account = selected
     const controller = new AbortController()
@@ -68,7 +72,7 @@
       <button disabled={saving} aria-pressed={view === 'alerts'} onclick={() => view = 'alerts'}>Price Alerts</button>
     {/if}
   </div>
-  {#if view !== 'account'}
+  {#if view === 'deals' || (view === 'alerts' && session.user)}
     <Deals inbox={view === 'alerts'} bind:filters bind:saving {restorePosition} />
   {:else}
   <section class="panel control-stack">

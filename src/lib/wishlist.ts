@@ -22,6 +22,8 @@ export interface DealPage {
 export interface PriceSettings {
   revision: number
   enabled: boolean
+  discordDm: boolean
+  discordLinkRevision: number | null
   timeZoneId: string
   country: string
   currency: string
@@ -33,6 +35,11 @@ export interface PriceWatch {
   currentCountry: string
   currentCurrency: string
   settings: PriceSettings
+  discord: {
+    status: 'unavailable' | 'unlinked' | 'changed' | 'blocked' | 'retrying' | 'failed' | 'queued' | 'ready'
+    accountSuffix: string | null
+    lastSentAt: string | null
+  }
   inbox: {
     appId: number
     name: string

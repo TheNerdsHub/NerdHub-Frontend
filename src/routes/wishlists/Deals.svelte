@@ -124,7 +124,7 @@
     const reset = watch.currentCurrency !== watch.settings.currency
     if (reset && watch.settings.targets.length &&
         !confirm('Clear your existing targets to switch currencies? Your previous alerts will be kept.')) return
-    void save({ ...watch.settings, enabled: false, country: watch.currentCountry, currency: watch.currentCurrency,
+    void save({ ...watch.settings, enabled: false, discordDm: false, country: watch.currentCountry, currency: watch.currentCurrency,
       targets: reset ? [] : watch.settings.targets })
   }
 
@@ -142,7 +142,7 @@
       The current store uses {watch.currentCountry.toUpperCase()} / {watch.currentCurrency}.
       {watch.currentCurrency === watch.settings.currency
         ? 'You can keep your targets and review them before switching delivery back on.'
-        : 'Switching currencies clears your targets. Your inbox will be kept.'}</p>
+        : 'Switching currencies clears your targets. Your previous alerts will be kept.'}</p>
     <button disabled={saving} onclick={switchRegion}>Use Current Region</button>
   </section>
 {/if}

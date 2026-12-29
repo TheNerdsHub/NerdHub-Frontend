@@ -14,6 +14,8 @@
   let editing = $state<number>()
   const original = untrack(() => watch.settings)
   let enabled = $state(original.enabled)
+  let discordDm = $state(original.discordDm)
+  const linked = $derived(watch.settings.discordLinkRevision != null)
   let quiet = $state(original.quietFrom !== null)
   let start = $state(clock(original.quietFrom ?? 1320))
   let end = $state(clock(original.quietUntil ?? 480))
@@ -22,7 +24,7 @@
 
   function preferences(event: SubmitEvent) {
     event.preventDefault()
-    void save({ ...watch.settings, enabled, timeZoneId: timeZone,
+    void save({ ...watch.settings, enabled, discordDm: enabled && linked && discordDm, timeZoneId: timeZone,
       quietFrom: quiet ? minutes(start) : null, quietUntil: quiet ? minutes(end) : null })
   }
 </script>
@@ -31,8 +33,32 @@
   <div class="control-stack">
     <form class="panel control-stack" onsubmit={preferences}>
       <h2>Delivery</h2>
-      <label><input type="checkbox" disabled={regionChanged || saving} bind:checked={enabled}> Send Alerts to My NerdHub Inbox</label>
-      <small>Look for a fresh, compatible price at or below your target every 10 minutes. Alerts stay on this page.</small>
+      <label><input type="checkbox" disabled={regionChanged || saving} bind:checked={enabled}
+        onchange={event => { if (!event.currentTarget.checked) discordDm = false }}> Enable Price Alerts</label>
+      <small>New matches appear in My Price Alerts on this page. NerdHub checks for compatible offers at or below your target every 10 minutes and when you save.</small>
+      <label><input type="checkbox" disabled={regionChanged || saving || !enabled || !linked}
+        bind:checked={discordDm}> Send Discord DMs</label>
+      {#if watch.discord.status === 'unavailable'}
+        <small>Discord delivery is unavailable on this site.</small>
+      {:else if !linked}
+        <small><a href="/profile">Verify your Discord account in Profile</a> to receive private messages from the NerdHub bot.</small>
+      {:else}
+        <small>The NerdHub bot can send new matches to your verified Discord account{watch.discord.accountSuffix ? ' ending in ' + watch.discord.accountSuffix : ''}.
+          Matches found together arrive in one message. Turn this off and save to stop DMs.</small>
+        {#if watch.discord.status === 'blocked'}
+          <small role="status">Discord couldn’t deliver a message, so DMs are off. Check your Discord privacy settings before opting back in.</small>
+        {:else if watch.discord.status === 'changed'}
+          <small role="status">Your Discord link changed. Check the account before opting back in.</small>
+        {:else if watch.discord.status === 'retrying'}
+          <small role="status">Discord delivery failed. The bot will try again shortly.</small>
+        {:else if watch.discord.status === 'failed'}
+          <small role="status">The bot couldn’t deliver the last DM. Your alerts are still available here.</small>
+        {:else if watch.discord.status === 'queued'}
+          <small role="status">A Discord message is waiting for delivery.</small>
+        {:else if watch.discord.lastSentAt}
+          <small>Last DM sent <time datetime={watch.discord.lastSentAt}>{formatDateTime(watch.discord.lastSentAt)}</time></small>
+        {/if}
+      {/if}
       <label><input type="checkbox" disabled={regionChanged || saving} bind:checked={quiet}> Set Quiet Hours</label>
       {#if quiet}
         <div class="actions">
@@ -46,7 +72,7 @@
             {/each}
           </select>
         </label>
-        <small>Any matching prices will be checked again after quiet hours.</small>
+        <small>During quiet hours, both web alerts and DMs pause. NerdHub checks prices again afterward.</small>
       {/if}
       <button class="primary" disabled={saving || regionChanged}>Save Preferences</button>
     </form>
