@@ -286,6 +286,13 @@ export function hasSteamId(account: AccountMapping): account is UserMapping {
 
 const getUserMappings = () => api.get<AccountMapping[]>('/api/Games/get-all-usernames')
 
+function accountSnapshot(account: AccountMapping) {
+  return {
+    steamId: account.steamId ?? null, discordId: account.discordId ?? null, primarySteamId: account.primarySteamId ?? null,
+    username: account.username, nickname: account.nickname ?? null,
+  }
+}
+
 export interface PlayniteImportResult {
   imported: number
   skipped: number
@@ -351,11 +358,17 @@ export const gameService = {
   getUserMappings,
   getSteamMappings: async () => (await getUserMappings()).filter(hasSteamId),
 
-  addOrUpdateUserMapping: (mapping: AccountMapping) =>
-    api.post<{ message: string }>('/api/Games/add-or-update-user-mapping', mapping),
+  addOrUpdateUserMapping: (mapping: AccountMapping, original: AccountMapping | null) =>
+    api.post<{ message: string }>('/api/Games/add-or-update-user-mapping', {
+      ...mapping, ...(original ? { expected: accountSnapshot(original) } : { createOnly: true }),
+    }),
 
-  setPrimarySteamAccount: (steamId: string, primarySteamId: string | null) =>
-    api.putEmpty(`/api/Games/accounts/${encodeURIComponent(steamId)}/primary`, { primarySteamId }),
+  setPrimarySteamAccount: (steamId: string, primarySteamId: string | null, original?: AccountMapping, primary?: AccountMapping) =>
+    api.putEmpty(`/api/Games/accounts/${encodeURIComponent(steamId)}/primary`, {
+      primarySteamId,
+      ...(original && { expected: accountSnapshot(original) }),
+      ...(primary && { expectedPrimary: accountSnapshot(primary) }),
+    }),
 
   createManualGame: (form: FormData) => api.post<GameDetails>('/api/Games/manual', form),
 

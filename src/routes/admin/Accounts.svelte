@@ -2,6 +2,7 @@
   import { onMount, tick } from 'svelte'
   import { SvelteSet } from 'svelte/reactivity'
   import { catalogChanged } from '#lib/catalog'
+  import { HttpError } from '#lib/api'
   import { libraryAppIds } from '#lib/jobs'
   import { gameService, hasSteamId, type AccountMapping, type UserMapping } from '#lib/game-service'
   import JobRunner from '#lib/ui/JobRunner.svelte'
@@ -11,6 +12,7 @@
 
   let { enabled }: { enabled: boolean } = $props()
   let editing = $state<AccountMapping>()
+  const conflictingAlt = $derived(!!editing?.primarySteamId && !!editing.discordId)
   const columns = [
     ['nickname', 'Nickname'], ['username', 'Username'],
   ] as const satisfies readonly [keyof AccountMapping, string][]
@@ -27,6 +29,7 @@
   let submitting = $state(false)
   let notice = $state('')
   let submitError = $state('')
+  let conflict = $state(false)
   let linkDialog: HTMLDialogElement
   let alt = $state<UserMapping>()
   let primarySteamId = $state('')
@@ -53,23 +56,32 @@
   }
   onMount(() => { void reload() })
 
+  function resetForm() {
+    mappingForm = empty()
+    editing = undefined
+    submitError = ''
+    conflict = false
+  }
+
   async function save(event: SubmitEvent) {
     event.preventDefault()
+    if (submitting || conflictingAlt) return
     submitting = true
     submitError = ''
+    conflict = false
     notice = ''
     try {
       const { steamId, username, nickname, discordId, primarySteamId } = mappingForm
       await gameService.addOrUpdateUserMapping({
         steamId: steamId?.trim() || null, username: username.trim(), nickname: nickname?.trim(),
         discordId: primarySteamId ? null : discordId?.trim() || null,
-      })
-      mappingForm = empty()
-      editing = undefined
+      }, editing ?? null)
+      resetForm()
       catalogChanged()
       notice = 'Account saved.'
       await reload()
     } catch (error) {
+      conflict = error instanceof HttpError && error.status === 409
       submitError = error instanceof Error ? error.message : 'Could not save the account.'
     } finally { submitting = false }
   }
@@ -92,6 +104,7 @@
   function edit(item: AccountMapping) {
     editing = item
     notice = submitError = ''
+    conflict = false
     mappingForm = { ...item }
     mappingFormElement.scrollIntoView({ block: 'start' })
     mappingFormElement.querySelector('input')?.focus({ preventScroll: true })
@@ -109,11 +122,19 @@
     const account = alt
     const primary = account.primarySteamId ? null : primarySteamId
     if (primary === '') return
+    const target = primaries.find(row => row.steamId === primary)
+    if (primary && !target) {
+      linkError = 'Choose a current primary account.'
+      return
+    }
     updatingLink = true
     linkError = ''
     try {
-      await gameService.setPrimarySteamAccount(account.steamId, primary)
-      if (mappingForm.steamId === account.steamId) mappingForm.primarySteamId = primary
+      await gameService.setPrimarySteamAccount(account.steamId, primary, account, target)
+      if (editing?.steamId === account.steamId) {
+        editing = { ...editing, primarySteamId: primary }
+        mappingForm.primarySteamId = primary
+      }
       catalogChanged()
       const name = account.nickname || account.username
       linkNotice = primary ? `Linked ${name} as an alt of ${names.get(primary) ?? primary}.` : `Unlinked ${name}.`
@@ -121,6 +142,10 @@
       await reload()
     } catch (error) {
       linkError = error instanceof Error ? error.message : 'Could not update the alt account link.'
+      if (error instanceof HttpError && error.status === 409) {
+        await reload()
+        linkError += ' Close this dialog and review the latest accounts.'
+      }
     } finally { updatingLink = false }
   }
 </script>
@@ -231,7 +256,10 @@
   </section>
   <section class="panel">
     <h2>{editing ? 'Edit Linked Account' : 'Add Linked Account'}</h2>
-    {#if mappingForm.primarySteamId}
+    {#if conflictingAlt}
+      <p class="error" role="alert">This alternate also has its own Discord ID. Review the account IDs and
+        unlink the alternate before changing its details.</p>
+    {:else if mappingForm.primarySteamId}
       <p class="muted">Discord is linked through {names.get(mappingForm.primarySteamId) ?? mappingForm.primarySteamId}.</p>
     {:else if editing && !editing.steamId}
       <p class="muted">Add a Steam ID to include this member in game and library tools.</p>
@@ -249,11 +277,16 @@
             bind:value={mappingForm.discordId}>
         </label>
       {/if}
-      {#if editing}<button type="button" disabled={submitting} onclick={() => { mappingForm = empty(); editing = undefined; submitError = '' }}>Cancel</button>{/if}
-      <button type="submit" class="primary" disabled={submitting}>{submitting ? 'Saving…' : 'Save Account'}</button>
+      {#if editing}<button type="button" disabled={submitting} onclick={resetForm}>Cancel</button>{/if}
+      <button type="submit" class="primary" disabled={submitting || conflictingAlt}>{submitting ? 'Saving…' : 'Save Account'}</button>
     </form>
     {#if notice}<p role="status">{notice}</p>{/if}
     {#if submitError}<p class="error" role="alert">{submitError}</p>{/if}
+    {#if conflict}
+      <button type="button" disabled={mappingsLoading} onclick={() => { resetForm(); void reload() }}>
+        Discard Changes and Reload Accounts
+      </button>
+    {/if}
   </section>
   <section class="panel control-stack">
     <h2>Update Owned Games</h2>

@@ -157,6 +157,32 @@ test('game and quote adapters preserve string IDs, update scopes, and repeated f
   }), [{ primarySteamId: '76561198000000001' }, { primarySteamId: null }])
 })
 
+test('admin account writes preserve reviewed identifiers, empty fields and exact provider IDs', async t => {
+  const { gameService } = await import('../src/lib/game-service.ts')
+  const writes = []
+  t.mock.method(globalThis, 'fetch', async (path, options) => {
+    if (path === '/api/session') return Response.json({ csrfToken: 'token' })
+    writes.push(JSON.parse(options.body))
+    return Response.json({ message: 'Saved' })
+  })
+  const username = 'Name'
+  const steamId = '76561198000000001'
+  const discordId = '18446744073709551615'
+  const before = { steamId: null, username, discordId, canLinkAsAlt: false }
+  const edit = { steamId, username, discordId, nickname: 'Updated' }
+  await gameService.addOrUpdateUserMapping(edit, before)
+  await gameService.addOrUpdateUserMapping(edit, null)
+  const alternate = { steamId: '76561198000000002', username: 'Alt' }
+  await gameService.setPrimarySteamAccount(alternate.steamId, steamId, alternate, edit)
+  const empty = { primarySteamId: null, nickname: null }
+  assert.deepEqual(writes, [
+    { ...edit, expected: { steamId: null, username, discordId, ...empty } },
+    { ...edit, createOnly: true },
+    { primarySteamId: steamId, expected: { ...alternate, discordId: null, ...empty },
+      expectedPrimary: { ...edit, primarySteamId: null } },
+  ])
+})
+
 test('admin catalog searches include unpriced games and exclude partial ID matches', async t => {
   const games = [{ appid: 1234, name: 'Captain' }]
   const result = () => Response.json({ items: games, total: null, hasMore: true })
