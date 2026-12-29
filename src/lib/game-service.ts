@@ -163,6 +163,7 @@ export interface OwnerLink {
 }
 
 export interface GameDetails {
+  ownerCount: number
   matchedAppId?: number
   bestOffer?: GameOffer
   steamOffer?: GameOffer
@@ -234,7 +235,7 @@ export interface GameDetails {
 }
 
 export type CatalogCard = Pick<GameDetails,
-  'id' | 'editRevision' | 'appid' | 'matchedAppId' | 'priceExpiry' | 'mergedAppIds' | 'editionCount' | 'name' | 'shortDescription' |
+  'id' | 'ownerCount' | 'editRevision' | 'appid' | 'matchedAppId' | 'priceExpiry' | 'mergedAppIds' | 'editionCount' | 'name' | 'shortDescription' |
   'headerImage' | 'platformName' | 'librarySource' | 'manualOwnerNames' | 'priceStore' | 'priceOverview' |
   'priceObservation' | 'isFree' | 'genres' | 'partyPlay' | 'ownedBy'>
 

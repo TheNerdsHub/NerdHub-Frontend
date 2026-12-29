@@ -2,10 +2,12 @@
   import { gameHref, priceText, type CatalogCard, type UserMapping } from '#lib/catalog'
   import { formatDateTime } from '#lib/date-utils'
   import { getProxyImageUrl } from '#lib/get-proxy-image'
+  import { useSession } from '#lib/session.svelte'
+  const session = useSession()
   let { game, owners, priority = false }: { game: CatalogCard; owners: Promise<UserMapping[]>; priority?: boolean } = $props()
   const ids = $derived(game.ownedBy?.steamId ?? [])
   const names = $derived(game.manualOwnerNames ?? [])
-  const ownerCount = $derived(ids.length + names.length)
+  const ownerCount = $derived(game.ownerCount)
   const href = $derived(gameHref(game))
   const nativeFree = $derived(game.partyPlay?.freeVersions?.[0])
   const freeVersion = $derived(nativeFree ?? game.partyPlay?.mod?.freeVersions?.[0])
@@ -46,7 +48,7 @@
     {@render content()}
   {/if}
   <div class="card-owners">
-    {#if ownerCount}
+    {#if ownerCount && session.canReadOwners}
       <details ontoggle={event => { ownerListOpen = event.currentTarget.open }}>
         <summary>{ownerCount} {ownerCount === 1 ? 'Owner' : 'Owners'}</summary>
         {#if ownerListOpen}{#await owners then entries}
@@ -56,7 +58,7 @@
           {/each}</ul>
         {/await}{/if}
       </details>
-    {:else}<span>0 Owners</span>{/if}
+    {:else}<span>{ownerCount} {ownerCount === 1 ? 'Owner' : 'Owners'}</span>{/if}
   </div>
 </article>
 

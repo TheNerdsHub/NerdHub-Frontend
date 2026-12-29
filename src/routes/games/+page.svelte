@@ -12,6 +12,8 @@
   import Pager from '#lib/ui/Pager.svelte'
   import type { PageProps } from './$types'
 
+  import { useSession } from '#lib/session.svelte'
+  const session = useSession()
   let { data }: PageProps = $props()
   let search = $state('')
   let pendingCriteria = $state<CatalogCriteria | null>(null)
@@ -138,7 +140,7 @@
   {#if facets}
     <Facet label="All Tags" selected={criteria.genres} options={facets.genres.map(value => ({ value, label: titleLabel(value) }))}
       change={genres => apply({ genres })} />
-    {#if owners}
+    {#if session.canReadOwners && owners && facets.owners}
       <Facet label="All Owners" selected={criteria.owners} options={facets.owners.map(value => {
         const user = owners?.find(entry => entry.steamId === value)
         return { value, label: user?.nickname || user?.username || value }
@@ -183,7 +185,7 @@
           <button onclick={() => apply({ [key]: criteria[key].filter(item => item !== value) })}>{titleLabel(value)} ×</button>
         {/each}
       {/each}
-      {#if owners}
+      {#if session.canReadOwners && owners}
         {#each criteria.owners as value}
           {@const owner = owners.find(entry => entry.steamId === value)}
           <button onclick={() => apply({ owners: criteria.owners.filter(item => item !== value) })}>{owner?.nickname || owner?.username || value} ×</button>

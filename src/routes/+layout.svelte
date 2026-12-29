@@ -41,7 +41,7 @@
     light = getPreference('nerdhub-light', false)
     document.documentElement.classList.toggle('light', light)
     const controller = new AbortController()
-    void session.load(controller.signal)
+    session.watch(controller.signal)
     const stopWatching = watchCatalog(() => { void invalidate('nerdhub:catalog') },
       () => page.url.pathname === '/' || page.url.pathname.startsWith('/games'))
     return () => { controller.abort(); stopWatching() }

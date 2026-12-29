@@ -5,6 +5,16 @@ export type CatalogCriteria = ReturnType<typeof catalogCriteria>
 
 const preferenceKey = 'nerdhub-catalog'
 
+export function forgetOwners() {
+  const saved = getPreference<Partial<CatalogCriteria> & { owner?: string }>(preferenceKey, {})
+  if (saved?.owners || saved?.owner) {
+    delete saved.owners
+    delete saved.owner
+    savePreference(preferenceKey, saved)
+  }
+  try { localStorage.removeItem('gamesPage_owners') } catch { /* Storage is optional. */ }
+}
+
 export function restoreCatalog(url: URL) {
   if (url.search) return catalogCriteria(url)
 

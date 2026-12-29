@@ -147,6 +147,7 @@
       <h1>{game.name}</h1>
       {#if session.canAdmin && game.id}<button type="button" disabled={editingParty} aria-expanded={editing} onclick={() => { editing = !editing }}>Edit Game</button>{/if}
     </div>
+    <p class="muted">{game.ownerCount} {game.ownerCount === 1 ? 'Owner' : 'Owners'}</p>
     {#if platformAndSource}<p>{platformAndSource}</p>{/if}
     {#if game.matchedAppId}
       <p class="muted">Showing stores and achievements for {game.editions?.find(item => item.appid === game.matchedAppId)?.name ?? 'Steam'} · App {game.matchedAppId}</p>
@@ -231,7 +232,7 @@
         {#if game.igdbId}<p class="muted">Metadata from <a href="https://www.igdb.com/" target="_blank" rel="noreferrer">IGDB</a></p>{/if}
       </section>
     {/if}
-    {#if gameOwners.length}
+    {#if session.canReadOwners && gameOwners.length}
       <section class="panel">
         <h2>Owners</h2>
         {#if gameOwners.some(owner => owner.minutes != null)}
@@ -280,7 +281,7 @@
       </dl>
     </section>
 
-    {#if playtime.length}
+    {#if session.canReadOwners && playtime.length}
       <section class="panel">
         <h2>Playtime Statistics</h2>
         <dl class="playtime-summary">
@@ -323,7 +324,7 @@
         {/each}
       </section>
     {/if}
-    {#if otherOwners.length}
+    {#if session.canReadOwners && otherOwners.length}
       <section class="panel">
         <h2>{playtime.length ? 'Other Owners' : 'Owners'}</h2>
         {@render ownerList(otherOwners)}

@@ -5,7 +5,7 @@ export { HttpError as ApiError } from '#lib/api'
 export type { CatalogCard, GameDetails, UserMapping }
 export type CatalogResult = PageResult<CatalogCard>
 
-export type Facets = { genres: string[]; categories: string[]; owners: string[] }
+export type Facets = { genres: string[]; categories: string[]; owners?: string[] }
 
 const staticCache = new Map<string, { expires: number; value: Promise<unknown> }>()
 const lifetime = 60_000
@@ -39,7 +39,8 @@ export function readJson<T>(fetcher: typeof fetch, path: string, ttl = lifetime)
   return value
 }
 
-function clearCatalog() {
+export function clearCatalog() {
+  catalogLocation = '/games'
   generation++
   revision = undefined
   staticCache.clear()

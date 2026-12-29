@@ -48,6 +48,7 @@ function send(endpoint: string, options?: RequestInit, fetcher = fetch) {
 async function requireSuccess(response: Response, endpoint: string, method: string) {
   if (response.ok) return
   if (response.status === 401 || response.headers.has('X-NerdHub-CSRF')) csrfToken = undefined
+  if (response.status === 401 && typeof window !== 'undefined') window.dispatchEvent?.(new Event('nerdhub:unauthorized'))
   const type = response.headers.get('content-type') ?? ''
   let message: string | undefined
   if (type.includes('json')) {
