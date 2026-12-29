@@ -99,12 +99,18 @@ export function editionLabel(edition: GameEdition, entries: PlatformEntry[], rev
 export interface GameMergeSuggestion {
   source: GameEdition
   target: GameEdition
-  reason: 0 | 1 | 2
+  reason: 0 | 1 | 2 | 3
+  mod?: {
+    edition: GameEdition
+    baseEdition: GameEdition
+    evidence: 'steam' | 'igdb' | 'parentName' | 'title' | 'partyPlay'
+  }
 }
 
 export interface MergeSuggestionPage {
   items: GameMergeSuggestion[]
   total: number
+  modCount: number
   page: number
   lastPage: number
   pageSize: number
@@ -421,9 +427,10 @@ export const gameService = {
   linkIgdb: (id: string, igdbId: number, previewToken?: string) =>
     api.postEmpty(`/api/Games/metadata/by-id/${encodeURIComponent(id)}/igdb`, { igdbId, previewToken }),
 
-  getMergeSuggestions: (page: number, pageSize: number, signal?: AbortSignal) =>
+  getMergeSuggestions: (page: number, pageSize: number, signal?: AbortSignal, modsOnly = false) =>
     api.get<MergeSuggestionPage>(`/api/Games/merge-suggestions?${new URLSearchParams({
       page: String(page), pageSize: String(pageSize),
+      ...(modsOnly && { modsOnly: 'true' }),
     })}`, signal),
 
   dismissMergeSuggestion: (sourceId: string, targetId: string) =>
