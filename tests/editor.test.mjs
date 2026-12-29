@@ -31,3 +31,10 @@ test('clearing, restoring and uploading remain independent actions', () => {
   assert.deepEqual(changes, { restoreFields: ['name', 'storefronts', 'headerImage'],
     portrait: { action: 'upload', upload: 'YQ==' }, developers: [], categories: ['Action', 'Role playing'] })
 })
+
+test('only a reviewed SteamGridDB token leaves the artwork picker', () => {
+  const header = { edit: { action: 'steamgriddb', imageId: 'opaque-ticket' },
+    label: 'Reviewed by Artist', url: '/api/Games/by-id/1/steamgriddb/preview?key=opaque-ticket' }
+  assert.deepEqual(metadataEdits(new FormData(), game, [], selectedSystems(game), gameLinks(game), header),
+    { header: header.edit })
+})

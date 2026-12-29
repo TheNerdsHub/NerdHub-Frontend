@@ -201,6 +201,8 @@ export interface GameDetails {
   shortDescription?: string | null
   headerImage?: string | null
   portraitImage?: string | null
+  headerCredit?: ImageCredit
+  portraitCredit?: ImageCredit
   supportedLanguages?: string | null
   website?: string | null
   platformName?: string
@@ -257,7 +259,9 @@ export type CatalogCard = Pick<GameDetails,
   'headerImage' | 'platformName' | 'librarySource' | 'manualOwnerNames' | 'priceStore' | 'priceOverview' |
   'priceObservation' | 'isFree' | 'genres' | 'partyPlay' | 'ownedBy'>
 
+export type ImageCredit = { source: string; imageId: string | null; width: number; height: number; author?: string }
 export type ImageEdit = { action: 'remove' } | { action: 'upload'; upload: string } |
+  { action: 'steamgriddb'; imageId: string } |
   { action: 'select'; igdbId: number; imageId: string }
 export type GameDetailsEdit = Partial<Pick<GameDetails,
   'name' | 'searchAliases' | 'platformName' | 'librarySource' | 'shortDescription' | 'notes' | 'ownerLinks' |

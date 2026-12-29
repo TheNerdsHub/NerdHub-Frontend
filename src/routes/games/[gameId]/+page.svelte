@@ -228,6 +228,13 @@
       {/if}
     </div>
     <p class="muted">{game.ownerCount} {game.ownerCount === 1 ? 'Owner' : 'Owners'}</p>
+    {#each [game.headerCredit, game.portraitCredit] as credit, index}
+      {#if credit?.source === 'SteamGridDB' && credit.imageId}
+        <small class="art-credit">{index === 0 ? 'Header' : 'Portrait'} by {credit.author} on
+          <a href={'https://www.steamgriddb.com/grid/' + credit.imageId} target="_blank" rel="noreferrer">SteamGridDB</a>
+        </small>
+      {/if}
+    {/each}
     {#if platformLabel}<p>{platformLabel}</p>{/if}
     {#if edition}
       <p class="muted">Showing {edition.name || 'selected edition'}{steamId ? ' · App ' + steamId : ''}. Owners are combined for this title.</p>
@@ -419,6 +426,7 @@
 {/if}
 
 <style>
+  .art-credit { display: block; overflow-wrap: anywhere; color: var(--muted); }
   .portrait-cover { display: block; max-width: 100%; object-fit: contain; margin: 0 auto 1rem; }
   .playtime-summary {
     display: flex; flex-wrap: wrap; gap: .75rem 2rem;

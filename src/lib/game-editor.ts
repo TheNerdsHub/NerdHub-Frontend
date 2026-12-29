@@ -1,7 +1,7 @@
 import { api } from './api.ts'
-import type { GameDetails, GameDetailsEdit, ImageEdit } from './game-service.ts'
+import type { GameDetails, GameDetailsEdit, ImageEdit, ImageCredit } from './game-service.ts'
 
-export type Credit = { source: string; imageId: string | null; width: number; height: number }
+export type Credit = ImageCredit
 export type Candidate = Credit & { imageId: string; url: string; suitable: boolean }
 export type Choice = { edit: ImageEdit | 'restore'; url?: string; label: string }
 export type Editor = {
@@ -13,7 +13,23 @@ export type Editor = {
   headerArt: Credit | null
   portraitArt: Credit | null
   igdbEnabled: boolean
+  steamGridDbEnabled: boolean
 }
+export type GridMatch = {
+  game: { id: number; name: string; release_date: number | null; verified: boolean }
+  matchToken: string
+}
+export type GridImage = { id: number; author: string; previewToken: string }
+const gridPath = (id: string) => '/api/Games/by-id/' + encodeURIComponent(id) + '/steamgriddb'
+export const searchGrid = (id: string, title: string, signal: AbortSignal) =>
+  api.get<GridMatch[]>(gridPath(id) + '/search?' + new URLSearchParams({ title }), signal)
+export function gridOptions(id: string, slot: 'header' | 'portrait', signal: AbortSignal, match?: GridMatch) {
+  const params = new URLSearchParams({ slot })
+  if (match) params.set('matchToken', match.matchToken)
+  return api.get<GridImage[]>(gridPath(id) + '?' + params, signal)
+}
+export const gridPreview = (id: string, image: GridImage) =>
+  gridPath(id) + '/preview?' + new URLSearchParams({ key: image.previewToken })
 export type Preview = {
   id: number; name: string; previousId: number | null; currentName: string; previewToken: string
   releaseDate: string | null; summary: string | null; systems: string[] | null; genres: string[] | null

@@ -2,6 +2,7 @@
   import { onDestroy } from 'svelte'
   import { loadArt, type Candidate, type Choice, type Editor } from '#lib/game-editor'
   import { fitHeader, getProxyImageUrl } from '#lib/get-proxy-image'
+  import SteamGridPicker from './SteamGridPicker.svelte'
 
   let { editor, header = $bindable(), portrait = $bindable(), uploading = $bindable(false), onchange }: {
     editor: Editor; header?: Choice; portrait?: Choice; uploading: boolean; onchange: () => void
@@ -108,7 +109,9 @@
       <h3>{primary ? 'Wide Header' : 'Portrait Cover'}</h3>
       <small>
         {choice?.label ?? credit?.source ?? (saved?.startsWith('/api/') ? 'Upload' : editor.sources[field] ?? (saved ? 'Existing artwork' : 'Empty'))}
-        {#if !choice && credit?.imageId} · {credit.imageId}{/if}
+        {#if !choice && credit?.source === 'SteamGridDB' && credit.imageId}
+          · <a href={'https://www.steamgriddb.com/grid/' + credit.imageId} target="_blank" rel="noreferrer">{credit.author}</a>
+        {:else if !choice && credit?.imageId} · {credit.imageId}{/if}
         {#if !choice && credit?.width} · {credit.width} × {credit.height} {credit.source === 'Upload' ? 'stored' : 'original'}{/if}
         {#if choice} · Pending save{:else if editor.manualFields.includes(field)} · Manual{/if}
       </small>
@@ -141,6 +144,11 @@
   {/each}
 </div>
 {#if uploadError}<p class="error" role="alert">{uploadError}</p>{/if}
+{#if editor.steamGridDbEnabled}
+  {#key game.id}
+    <SteamGridPicker {game} {pick} {uploading} />
+  {/key}
+{/if}
 {#if editor.igdbEnabled && game.igdbId}
   <button type="button" disabled={loading} onclick={search}>
     {loading ? 'Loading artwork…' : 'Find Artwork for IGDB ' + game.igdbId}
