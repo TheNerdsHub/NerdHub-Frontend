@@ -39,6 +39,7 @@ export interface PriceWatch {
     status: 'unavailable' | 'unlinked' | 'changed' | 'blocked' | 'retrying' | 'failed' | 'queued' | 'ready'
     accountSuffix: string | null
     lastSentAt: string | null
+    subscribed: boolean
   }
   inbox: {
     appId: number
@@ -67,6 +68,7 @@ export const wishlist = {
   },
   read: (signal: AbortSignal) => api.get<PriceWatch>(endpoint + '/alerts', signal),
   save: (settings: PriceSettings) => api.put<PriceWatch>(endpoint + '/alerts', settings),
+  disableDiscord: () => api.delete(endpoint + '/alerts/discord'),
 }
 export function money(amount: number, currency: string) {
   // Steam and targets use hundredths even when the currency normally rounds

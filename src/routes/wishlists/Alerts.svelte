@@ -14,17 +14,23 @@
   let editing = $state<number>()
   const original = untrack(() => watch.settings)
   let enabled = $state(original.enabled)
-  let discordDm = $state(original.discordDm)
+  // Target edits can refresh the linked account without remounting this form.
+  // Only carry a pending checkbox choice over for the same connection.
+  let choice = $state({ revision: original.discordLinkRevision, checked: original.discordDm })
   const linked = $derived(watch.settings.discordLinkRevision != null)
+  const discordDm = $derived(enabled && linked && choice.revision === watch.settings.discordLinkRevision && choice.checked)
   let quiet = $state(original.quietFrom !== null)
   let start = $state(clock(original.quietFrom ?? 1320))
   let end = $state(clock(original.quietUntil ?? 480))
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
   let timeZone = $state(original.revision ? original.timeZoneId : zone)
+  const pending = $derived(enabled !== watch.settings.enabled || discordDm !== watch.settings.discordDm ||
+    quiet !== (watch.settings.quietFrom !== null) || (quiet && (timeZone !== watch.settings.timeZoneId ||
+      minutes(start) !== watch.settings.quietFrom || minutes(end) !== watch.settings.quietUntil)))
 
   function preferences(event: SubmitEvent) {
     event.preventDefault()
-    void save({ ...watch.settings, enabled, discordDm: enabled && linked && discordDm, timeZoneId: timeZone,
+    void save({ ...watch.settings, enabled, discordDm, timeZoneId: timeZone,
       quietFrom: quiet ? minutes(start) : null, quietUntil: quiet ? minutes(end) : null })
   }
 </script>
@@ -34,10 +40,12 @@
     <form class="panel control-stack" onsubmit={preferences}>
       <h2>Delivery</h2>
       <label><input type="checkbox" disabled={regionChanged || saving} bind:checked={enabled}
-        onchange={event => { if (!event.currentTarget.checked) discordDm = false }}> Enable Price Alerts</label>
+        onchange={event => { if (!event.currentTarget.checked) choice.checked = false }}> Enable Price Alerts</label>
       <small>New matches appear in My Price Alerts on this page. NerdHub checks for compatible offers at or below your target every 10 minutes and when you save.</small>
       <label><input type="checkbox" disabled={regionChanged || saving || !enabled || !linked}
-        bind:checked={discordDm}> Send Discord DMs</label>
+        checked={discordDm} onchange={event => {
+          choice = { revision: watch.settings.discordLinkRevision, checked: event.currentTarget.checked }
+        }}> Send Discord DMs</label>
       {#if watch.discord.status === 'unavailable'}
         <small>Discord delivery is unavailable on this site.</small>
       {:else if !linked}
@@ -104,6 +112,9 @@
     <div class="section-heading">
       <h2>My Price Alerts</h2>
       <span class="badge">{watch.settings.enabled && !regionChanged ? 'On' : 'Paused'}</span>
+      <button type="button" disabled={saving || !!editing} onclick={() => {
+        if (!pending || confirm('Discard your unsaved delivery preferences and refresh alerts?')) reload()
+      }}>Refresh Alerts</button>
     </div>
     <p class="muted">Your latest 100 matches. Check the current price before buying.</p>
     {#each watch.inbox as alert}

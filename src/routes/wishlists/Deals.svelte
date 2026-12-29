@@ -119,6 +119,19 @@
     } finally { saving = false }
   }
 
+  async function disableDiscord() {
+    if (saving) return
+    saving = true
+    notice = alertError = ''
+    try {
+      await wishlist.disableDiscord()
+      reload()
+      notice = 'Discord DMs are off. Your price targets are unchanged.'
+    } catch (error) {
+      alertError = error instanceof Error ? error.message : 'Could not stop Discord DMs.'
+    } finally { saving = false }
+  }
+
   function switchRegion() {
     if (!watch || !regionChanged || saving) return
     const reset = watch.currentCurrency !== watch.settings.currency
@@ -144,6 +157,12 @@
         ? 'You can keep your targets and review them before switching delivery back on.'
         : 'Switching currencies clears your targets. Your previous alerts will be kept.'}</p>
     <button disabled={saving} onclick={switchRegion}>Use Current Region</button>
+  </section>
+{/if}
+{#if watch?.discord?.subscribed && (regionChanged || !watch.settings.discordDm)}
+  <section class="panel control-stack">
+    <p>Discord delivery is paused. You can stop DMs without changing your price targets.</p>
+    <button disabled={saving} onclick={disableDiscord}>Turn Off Discord DMs</button>
   </section>
 {/if}
 {#if inbox}
