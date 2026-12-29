@@ -442,7 +442,7 @@
             <div class={kanban ? 'kanban-cards' : 'quote-grid'}
               data-column={kanban ? quotes.length < count ? 'partial' : 'complete' : undefined}
               role={kanban ? 'group' : undefined} aria-label={kanban ? label : undefined}
-              tabindex={kanban && quotes.length > 1 ? 0 : undefined}>
+              tabindex={kanban && count > 1 ? 0 : undefined}>
               {#each quotes as quote (quote.id)}
                 <article class="panel" class:chosen={quote.id && selected.has(quote.id)}>
                   <blockquote><QuoteText value={quote.quoteText} /></blockquote>
