@@ -42,6 +42,15 @@
       const value = String(form.get(field) ?? '').replace(/\r\n/g, '\n').trim()
       return value === (game[field] ?? '').replace(/\r\n/g, '\n').trim() ? [] : [[field, value]]
     }))
+    const aliases = String(form.get('searchAliases') ?? '').split(/\r?\n/).map(alias => alias.trim()).filter(Boolean)
+    const seen = new Set<string>()
+    const unique = aliases.filter(alias => {
+      const key = alias.toLowerCase()
+      if (seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
+    if (JSON.stringify(unique) !== JSON.stringify(game.searchAliases ?? [])) changes.searchAliases = unique
     const ownerLinks = links.map(({ steamId, platform }) => ({ steamId, platform: platform.trim() }))
     const original = game.ownerLinks ?? []
     if (ownerLinks.length !== original.length || ownerLinks.some((link, i) =>
@@ -75,6 +84,12 @@
       <legend>Edit Game Details</legend>
       <div class="control-stack metadata">
         <label>Game Title <input name="name" value={game.name} required maxlength="200"></label>
+        <div>
+          <label for="searchAliases">Search Aliases</label>
+          <textarea id="searchAliases" name="searchAliases" rows="2" maxlength="6431" aria-describedby="alias-help"
+            value={(game.searchAliases ?? []).join('\n')}></textarea>
+          <small id="alias-help">One alternate name or abbreviation per line. Up to 32, with 200 characters each.</small>
+        </div>
         <label>Platform <input name="platformName" value={game.platformName ?? ''} maxlength="80"></label>
         <label>Summary <textarea name="shortDescription" value={game.shortDescription ?? ''} rows="5" maxlength="4000"></textarea></label>
         <label>Game Notes

@@ -164,6 +164,7 @@ export interface OwnerLink {
 
 export interface GameDetails {
   ownerCount: number
+  searchAliases?: string[]
   matchedAppId?: number
   bestOffer?: GameOffer
   steamOffer?: GameOffer
@@ -239,7 +240,7 @@ export type CatalogCard = Pick<GameDetails,
   'headerImage' | 'platformName' | 'librarySource' | 'manualOwnerNames' | 'priceStore' | 'priceOverview' |
   'priceObservation' | 'isFree' | 'genres' | 'partyPlay' | 'ownedBy'>
 
-export type GameDetailsEdit = { removeNamedOwners?: string[] } & Partial<Pick<GameDetails, 'name' | 'platformName' | 'shortDescription' | 'notes' | 'ownerLinks'>>
+export type GameDetailsEdit = { removeNamedOwners?: string[] } & Partial<Pick<GameDetails, 'name' | 'searchAliases' | 'platformName' | 'shortDescription' | 'notes' | 'ownerLinks'>>
 
 export interface AccountMapping {
   steamId: string | null
