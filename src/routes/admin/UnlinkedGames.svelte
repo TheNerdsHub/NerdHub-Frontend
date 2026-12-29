@@ -1,10 +1,14 @@
 <script lang="ts">
-  import { tick } from 'svelte'
+  import { tick, untrack } from 'svelte'
   import { SvelteSet } from 'svelte/reactivity'
+  import { afterNavigate, goto } from '$app/navigation'
+  import { page as route } from '$app/state'
   import { catalogChanged, gameHref } from '#lib/catalog'
+  import { steamIgdbQueue, steamIgdbReview, steamIgdbStatus } from '#lib/jobs'
   import JobRunner from '#lib/ui/JobRunner.svelte'
   import { gameService, type IgdbMatch, type MetadataQueue, type SteamMatch, type UnlinkedGame, type UnlinkedGamePage } from '#lib/game-service'
   import SyncFailures from './SyncFailures.svelte'
+  import SteamIgdbMatch from './SteamIgdbMatch.svelte'
 
   let { refresh, onChanged, onBlacklisted, onSteamBlacklisted }: {
     refresh: number
@@ -13,10 +17,17 @@
     onSteamBlacklisted?: () => void
   } = $props()
 
-  let queue = $state<MetadataQueue>('all')
+  function steamQueuePage() {
+    if (route.url.searchParams.get('queue') !== 'steam-igdb') return null
+    const page = Number(route.url.searchParams.get('page'))
+    return Number.isInteger(page) && page > 0 && page <= 2147483647 ? page : 1
+  }
+
+  const initialPage = untrack(steamQueuePage)
+  let queue = $state<MetadataQueue>(initialPage ? 'steam-igdb' : 'all')
   let ignoreSort = $state('newest')
   const ignoredAtFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
-  let request = $state<{ page: number; reviewFrom?: number }>({ page: 1 })
+  let request = $state<{ page: number; reviewFrom?: number }>({ page: initialPage ?? 1 })
   let result = $state<UnlinkedGamePage>()
   let selected = $state<UnlinkedGame>()
   const steamIds = new SvelteSet<number>()
@@ -37,6 +48,13 @@
   let notice = $state('')
   const steamReview = $derived(queue === 'igdb')
   const steamIgnored = $derived(queue === 'ignored')
+  const steamIgdb = $derived(queue === 'steam-igdb')
+
+  // The Metadata Review sidebar and browser history can change the URL without remounting this tool.
+  afterNavigate(() => {
+    const page = steamQueuePage()
+    if (page !== (steamIgdb ? request.page : null)) setQueue(page ? 'steam-igdb' : 'all', page ?? 1)
+  })
 
   $effect(() => {
     const controller = new AbortController()
@@ -80,12 +98,29 @@
     actionError = ''
   }
 
-  function switchQueue(view: MetadataQueue, reviewFrom?: number) {
+  function setQueue(view: MetadataQueue, page: number, reviewFrom?: number) {
     close()
     notice = ''
     queue = view
     result = undefined
-    request = { page: 1, reviewFrom }
+    request = { page, reviewFrom }
+  }
+
+  function switchQueue(view: MetadataQueue, reviewFrom?: number) {
+    if (steamIgdb || view === 'steam-igdb') {
+      const target = view === 'steam-igdb' ? steamIgdbQueue : '/admin?section=games&tool=matches'
+      void goto(target, { replace: true, reset: false })
+    }
+    setQueue(view, 1, reviewFrom)
+  }
+
+  function goToPage(page: number) {
+    close()
+    request = { page }
+    // Preserve the queue and page when an admin returns from an edition's editor.
+    if (steamIgdb) void goto(steamIgdbQueue + (page > 1 ? '&page=' + page : ''), {
+      replace: true, reset: false,
+    })
   }
 
   async function selectAllSteam() {
@@ -208,6 +243,7 @@
 <section class="panel unlinked control-stack" id="unlinked-games" aria-labelledby="metadata-heading">
   <div class="section-heading">
     <h2 id="metadata-heading">{steamReview ? 'Find Steam Matches for IGDB Games' :
+      steamIgdb ? 'Steam Games to Review on IGDB' :
       steamIgnored ? 'Steam Match Ignore List' : 'Games Without a Metadata Source'}{result ? ` (${result.total})` : ''}</h2>
     <button type="button" disabled={loading || saving} onclick={() => { request = { page: result?.page ?? 1 } }}>Refresh</button>
   </div>
@@ -216,12 +252,17 @@
     <button type="button" aria-pressed={queue === 'all'} disabled={saving} onclick={() => switchQueue('all')}>All Unlinked Games</button>
     <button type="button" aria-pressed={queue === 'match'} disabled={saving}
       onclick={() => switchQueue('match', 0)}>Review IGDB Matches</button>
+    <button type="button" aria-pressed={steamIgdb} disabled={saving}
+      onclick={() => switchQueue('steam-igdb')}>Review Steam Games for IGDB</button>
     <button type="button" aria-pressed={steamReview} disabled={saving}
       onclick={() => switchQueue('igdb', 0)}>Review Steam Matches</button>
     <button type="button" aria-pressed={steamIgnored} disabled={saving}
       onclick={() => switchQueue('ignored')}>Steam Ignore List</button>
   </div>
 
+  {#if steamIgdb}
+    <SteamIgdbMatch inQueue igdbEnabled={result?.igdbEnabled} busy={loading} {onChanged} />
+  {/if}
   {#if steamReview || steamIgnored}
     <p class="muted">A scan ignores games that return zero Steam results. Restored games stay available for manual review.</p>
   {/if}
@@ -247,7 +288,7 @@
   {#if loadError}<p class="error" role="alert">{loadError}</p>{/if}
   {#if actionError && !selected}<p class="error" role="alert">{actionError}</p>{/if}
   {#if notice}<p role="status">{notice}</p>{/if}
-  {#if result && !result.igdbEnabled && !steamReview && !steamIgnored}
+  {#if result && !result.igdbEnabled && !steamReview && !steamIgnored && !steamIgdb}
     <p class="muted">Configure Twitch application credentials on the server to enable IGDB matching.</p>
   {/if}
 
@@ -345,7 +386,30 @@
     </JobRunner>
   </div>
 
-  {#if result?.items.length}
+  {#if result?.items.length && steamIgdb}
+    {#if result.igdbEnabled}
+      <p class="muted">Choose a title to review the suggested matches or search by IGDB ID in the game editor.</p>
+    {/if}
+    <div class="responsive-table">
+      <table aria-label="Steam games waiting for IGDB">
+        <thead><tr><th scope="col">Game</th><th scope="col">Steam App ID</th><th scope="col">IGDB Match</th></tr></thead>
+        <tbody>
+          {#each result.items as game (game.id)}
+            <tr>
+              <td data-label="Game"><a href={steamIgdbReview(game.id)}>{game.name || 'Untitled Game'}</a></td>
+              <td data-label="Steam App ID">{game.appid}</td>
+              <td data-label="IGDB Match">
+                {steamIgdbStatus(game.steamIgdbStatus)}
+                {#if game.steamIgdbCandidates?.length}
+                  <div class="muted">IGDB {game.steamIgdbCandidates.join(', ')}</div>
+                {/if}
+              </td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </div>
+  {:else if result?.items.length}
     <div class="table-wrap">
       <table>
         <thead><tr><th scope="col">Game</th><th scope="col">Platform</th><th scope="col">Source</th>
@@ -386,18 +450,19 @@
         </tbody>
       </table>
     </div>
-    {#if result.lastPage > 1}
-      <div class="actions" aria-label="Metadata Review Pages">
-        <button type="button" disabled={result.page === 1 || loading || saving}
-          onclick={() => { close(); request = { page: (result?.page ?? 1) - 1 } }}>Previous</button>
-        <span>Page {result.page} of {result.lastPage}</span>
-        <button type="button" disabled={result.page === result.lastPage || loading || saving}
-          onclick={() => { close(); request = { page: (result?.page ?? 1) + 1 } }}>Next</button>
-      </div>
-    {/if}
   {:else if result && !loading}
     <p>{steamReview ? 'No IGDB-linked games are waiting for a Steam match.' :
+      steamIgdb ? 'No Steam games need an IGDB match or correction.' :
       steamIgnored ? 'No games are on the Steam Ignore List.' : 'No unlinked games.'}</p>
+  {/if}
+  {#if result && result.lastPage > 1}
+    <div class="actions" aria-label="Metadata Review Pages">
+      <button type="button" disabled={result.page === 1 || loading || saving}
+        onclick={() => goToPage((result?.page ?? 1) - 1)}>Previous</button>
+      <span>Page {result.page} of {result.lastPage}</span>
+      <button type="button" disabled={result.page === result.lastPage || loading || saving}
+        onclick={() => goToPage((result?.page ?? 1) + 1)}>Next</button>
+    </div>
   {/if}
 </section>
 

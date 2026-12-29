@@ -125,9 +125,9 @@ export function cardLabel(entries: PlatformEntry[], name: string | null | undefi
 
 export function steamStore(entries: PlatformEntry[], appId: number) {
   const entry = entries.find(item => item.id === 'steam' && item.store)
-  if (!entry || !Number.isSafeInteger(appId) || appId <= 0) return undefined
+  if (!Number.isSafeInteger(appId) || appId <= 0) return undefined
   return {
-    storeId: entry.id, name: entry.storeLabel || entry.name, group: entry.group || '', priority: entry.order,
+    storeId: 'steam', name: entry?.storeLabel || entry?.name || 'Steam', group: entry?.group || '', priority: entry?.order ?? 0,
     url: 'https://store.steampowered.com/app/' + appId,
   }
 }

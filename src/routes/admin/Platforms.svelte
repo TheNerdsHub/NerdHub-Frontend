@@ -7,6 +7,7 @@
   import AvailabilityRefresh from '#lib/ui/AvailabilityRefresh.svelte'
   import PlatformIcon from '#lib/ui/PlatformIcon.svelte'
   import PlatformEditor from './PlatformEditor.svelte'
+  import SteamIgdbMatch from './SteamIgdbMatch.svelte'
 
   let { igdbEnabled }: { igdbEnabled?: boolean } = $props()
   let data = $state<Directory>()
@@ -179,6 +180,7 @@
     </form>
   {:else if data && !pending}
     <div class="refresh">
+      <SteamIgdbMatch {igdbEnabled} {busy} onChanged={() => void load()} />
       <AvailabilityRefresh {igdbEnabled} {busy} onrefreshed={() => void load()} />
     </div>
     <p class="muted">Review new names from imports, including skipped rows. <a href="/admin?section=imports#scan-labels">Scan labels only</a></p>
@@ -263,7 +265,10 @@
   section, [role="alert"] { scroll-margin-top: 6rem; overflow-wrap: anywhere; }
   .section-heading, .actions { flex-wrap: wrap; }
   .section-heading { gap: .8rem; }
-  .refresh { margin-block: 1rem; padding-block: 1rem; border-block: 1px solid var(--line); }
+  .refresh { display: grid; gap: 1rem 2rem; margin-block: 1rem; padding-block: 1rem; border-block: 1px solid var(--line); }
+  @media (min-width: 52rem) {
+    .refresh { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
   .search { display: flex; flex-wrap: wrap; gap: 1rem; align-items: end; margin-block: 1rem; }
   .search label { display: grid; gap: .4rem; min-width: 0; flex: 1 1 16rem; max-width: 34rem; }
   .search input, select { width: 100%; min-width: 0; }

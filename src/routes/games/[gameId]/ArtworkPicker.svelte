@@ -2,6 +2,7 @@
   import { onDestroy } from 'svelte'
   import { loadArt, type Candidate, type Choice, type Editor } from '#lib/game-editor'
   import { fitHeader, getProxyImageUrl } from '#lib/get-proxy-image'
+  import { steamGridLink } from '#lib/game-service'
   import SteamGridPicker from './SteamGridPicker.svelte'
 
   let { editor, header = $bindable(), portrait = $bindable(), uploading = $bindable(false), onchange }: {
@@ -95,25 +96,40 @@
   </figure>
 {/snippet}
 
-<p>Still JPEG, PNG or WebP, up to 8 MB per image. Wide headers fill a 460 × 215 card. Portraits keep their full proportions.</p>
+<p>Still JPEG, PNG or WebP, up to 8 MB per image.</p>
 <div class="slots">
   {#each slots as slot}
     {@const name = title[slot]}
     {@const primary = slot === 'header'}
     {@const field = primary ? 'headerImage' : 'portraitImage'}
     {@const saved = game[field]}
-    {@const credit = primary ? editor.headerArt : editor.portraitArt}
+    {@const credit = saved ? (primary ? editor.headerArt : editor.portraitArt) : null}
+    {@const manual = editor.manualFields.includes(field)}
+    {@const provider = manual ? undefined : editor.sources[field]}
+    {@const source = credit?.source ?? (!saved ? 'Empty' : saved.startsWith('/api/') ? 'Local artwork' : provider ?? 'Existing artwork')}
     {@const choice = primary ? header : portrait}
     {@const url = choice ? choice.url : saved}
     <div class="slot control-stack">
       <h3>{primary ? 'Wide Header' : 'Portrait Cover'}</h3>
+      <small>{primary ? 'Shown on catalog cards and at the top of the game page.'
+        : 'Optional vertical box art in Game Details. Discord uses it when there’s no header.'}</small>
       <small>
-        {choice?.label ?? credit?.source ?? (saved?.startsWith('/api/') ? 'Upload' : editor.sources[field] ?? (saved ? 'Existing artwork' : 'Empty'))}
+        {choice?.label ?? source}
         {#if !choice && credit?.source === 'SteamGridDB' && credit.imageId}
-          · <a href={'https://www.steamgriddb.com/grid/' + credit.imageId} target="_blank" rel="noreferrer">{credit.author}</a>
+          · <a href={steamGridLink(credit.imageId, credit.steamGridType)} target="_blank" rel="noreferrer">{credit.author}</a>
         {:else if !choice && credit?.imageId} · {credit.imageId}{/if}
-        {#if !choice && credit?.width} · {credit.width} × {credit.height} {credit.source === 'Upload' ? 'stored' : 'original'}{/if}
-        {#if choice} · Pending save{:else if editor.manualFields.includes(field)} · Manual{/if}
+        {#if !choice && source.startsWith('IGDB')}
+          {#if credit?.igdbId}
+            · From IGDB game {credit.igdbId}
+            {#if game.igdbId && game.igdbId !== credit.igdbId}
+              · <strong>Edition now linked to IGDB {game.igdbId}</strong>
+            {/if}
+          {:else}
+            · Original game ID unknown
+          {/if}
+        {/if}
+        {#if !choice && credit?.width} · {credit.width} × {credit.height} {credit.source === 'Upload' || credit.source === 'SteamGridDB' ? 'stored' : 'original'}{/if}
+        {#if choice} · Pending save{:else if manual} · Manual{/if}
       </small>
       {#key url}
         {#if url}{@render image(url, slot, name + ' preview')}

@@ -5,8 +5,8 @@
   import { platforms } from '#lib/platforms'
   import EditionForm from './EditionForm.svelte'
 
-  let { game: current, owners, onClose, onParty }: {
-    game: GameDetails; owners: UserMapping[]; onClose: () => void; onParty: (id: string) => void
+  let { game: current, owners, reviewMatch, onClose, onParty }: {
+    game: GameDetails; owners: UserMapping[]; reviewMatch: boolean; onClose: () => void; onParty: (id: string) => void
   } = $props()
   // Keep the draft attached to one record even when another tab updates the public detail.
   const title = untrack(() => current)
@@ -21,10 +21,10 @@
   let busy = $state(false)
   export function isBusy() { return busy }
   let attempt = $state(0)
-  let returnToStores = $state(false)
-  function refreshStores() {
+  let focus = $state<'provider' | 'stores' | undefined>(untrack(() => reviewMatch ? 'provider' : undefined))
+  function refresh(section: 'provider' | 'stores') {
     if (dirty || busy) return
-    returnToStores = true
+    focus = section
     attempt++
   }
   const draft = $derived.by(() => {
@@ -37,7 +37,7 @@
       return
     }
     dirty = false
-    returnToStores = false
+    focus = undefined
     selected = event.currentTarget.value
   }
 </script>
@@ -67,7 +67,7 @@
   {:then editor}
     {#if editor.rootId === title.id}
       {#key editor}
-        <EditionForm {editor} {owners} {onClose} {onParty} {returnToStores} {refreshStores} bind:dirty bind:busy />
+        <EditionForm {editor} {owners} {onClose} {onParty} {focus} {refresh} bind:dirty bind:busy />
       {/key}
     {:else}
       <p role="alert">This edition moved to another title. <a href={'/games/' + editor.rootId}>Open its current title</a></p>

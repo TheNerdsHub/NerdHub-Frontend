@@ -3,6 +3,7 @@
   import JobRunner from '#lib/ui/JobRunner.svelte'
   import AvailabilityRefresh from '#lib/ui/AvailabilityRefresh.svelte'
   import SyncFailures from './SyncFailures.svelte'
+  import SteamIgdbMatch from './SteamIgdbMatch.svelte'
 
   let { providers }: { providers: Providers | null } = $props()
   let batchSize = $state(400)
@@ -34,6 +35,7 @@
       <h3>Game Details</h3>
       <JobRunner title="Manifests" label="Refresh All Game Details" start={() => gameService.startGameInfoUpdate()} />
     </section>
+    <SteamIgdbMatch igdbEnabled={providers?.igdb} />
     <AvailabilityRefresh igdbEnabled={providers?.igdb} />
   </section>
 

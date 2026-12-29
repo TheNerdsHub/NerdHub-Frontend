@@ -1,4 +1,5 @@
 import { api } from './api.ts'
+import { steamIgdbChanges } from './jobs.ts'
 import { findPlatform, type PlatformEntry } from './platforms.ts'
 import type { GameDetails, GameDetailsEdit, ImageEdit, ImageCredit } from './game-service.ts'
 
@@ -16,6 +17,8 @@ export type Editor = {
   headerArt: Credit | null
   portraitArt: Credit | null
   igdbEnabled: boolean
+  steamIgdbStatus?: string | null
+  steamIgdbCandidates?: number[] | null
   steamGridDbEnabled: boolean
 }
 export type GridMatch = {
@@ -26,15 +29,16 @@ export type GridImage = { id: number; author: string; previewToken: string }
 const gridPath = (id: string) => '/api/Games/by-id/' + encodeURIComponent(id) + '/steamgriddb'
 export const searchGrid = (id: string, title: string, signal: AbortSignal) =>
   api.get<GridMatch[]>(gridPath(id) + '/search?' + new URLSearchParams({ title }), signal)
-export function gridOptions(id: string, slot: 'header' | 'portrait', signal: AbortSignal, match?: GridMatch, page = 0) {
+export function gridOptions(id: string, slot: 'header' | 'portrait' | 'hero', signal: AbortSignal, match?: GridMatch, page = 0) {
   const params = new URLSearchParams({ slot, page: String(page) })
   if (match) params.set('matchToken', match.matchToken)
-  return api.get<{ items: GridImage[]; hasMore: boolean }>(gridPath(id) + '?' + params, signal)
+  return api.get<{ items: GridImage[]; hasMore: boolean; filterInfo?: string }>(gridPath(id) + '?' + params, signal)
 }
 export const gridPreview = (id: string, image: GridImage) =>
   gridPath(id) + '/preview?' + new URLSearchParams({ key: image.previewToken })
 export type Preview = {
   id: number; name: string; previousId: number | null; currentName: string; previewToken: string
+  steamAppId?: number | null; steamEvidence?: 'exact' | 'unverified' | null; duplicateGameId?: string | null
   releaseDate: string | null; summary: string | null; systems: string[] | null; genres: string[] | null
   developers: string[] | null; publishers: string[] | null; stores: string[]; ambiguousStores?: string[]
   manualFields: string[]; header: Candidate | null; portrait: Candidate | null
@@ -43,9 +47,35 @@ export const loadEditor = (id: string, signal?: AbortSignal) =>
   api.get<Editor>(`/api/Games/by-id/${encodeURIComponent(id)}/editor`, signal)
 export const loadArt = (id: string, signal?: AbortSignal) =>
   api.get<{ items: { candidates: Candidate[] }[] }>(`/api/Games/metadata/artwork?id=${encodeURIComponent(id)}`, signal)
-export const previewLink = (editor: Editor, igdbId: number) =>
-  api.post<Preview>(`/api/Games/metadata/by-id/${encodeURIComponent(editor.edition.id)}/igdb-preview`,
+export function steamCandidates(editor: Editor) {
+  if (!editor.edition.appid || editor.edition.igdbId) return []
+  return [...new Set(editor.steamIgdbCandidates?.filter(id => Number.isSafeInteger(id) && id > 0))]
+}
+
+// A reopened editor may resume a job started by a previous page. Ignore
+// unrelated reports and results already present in the loaded draft.
+export function steamReviewChanged(editor: Editor, result?: Record<string, unknown> | null) {
+  const game = editor.edition
+  if (!game.appid || game.igdbId || !result) return false
+  const row = steamIgdbChanges(result).find(change => change.gameId === game.id && change.appId === game.appid)
+  if (!row || row.status === 'failed') return false
+  const ids = steamCandidates(editor)
+  return row.status !== editor.steamIgdbStatus || ids.length !== row.igdbIds.length ||
+    row.igdbIds.some((id, i) => id !== ids[i])
+}
+
+export async function previewLink(editor: Editor, igdbId: number) {
+  const preview = await api.post<Preview>(`/api/Games/metadata/by-id/${encodeURIComponent(editor.edition.id)}/igdb-preview`,
     { igdbId, expectedRootId: editor.rootId, expectedRevision: editor.edition.editRevision })
+  const { edition } = editor
+  // A Steam preview has narrower effects. Only offer confirmation for the same
+  // edition and provider identity the administrator is currently reviewing.
+  if (!preview.previewToken || preview.id !== igdbId || (preview.previousId ?? null) !== (edition.igdbId ?? null) ||
+    (preview.steamAppId ?? null) !== (edition.appid ?? null) ||
+    (edition.appid && preview.steamEvidence !== 'exact' && preview.steamEvidence !== 'unverified'))
+    throw new Error('This preview no longer matches the edition. Reopen the game and try again.')
+  return preview
+}
 
 export const requirements = [
   ['pcRequirements', 'windows'], ['macRequirements', 'mac'], ['linuxRequirements', 'linux'],

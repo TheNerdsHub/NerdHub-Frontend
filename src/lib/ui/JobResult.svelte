@@ -1,11 +1,12 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
-  import { availabilityChanges } from '#lib/jobs'
+  import { availabilityChanges, steamIgdbChanges, steamIgdbReview, steamIgdbStatus } from '#lib/jobs'
 
   let { result, children }: { result: Record<string, unknown>; children?: Snippet } = $props()
   let expanded = $state(false)
   let visible = $state(10)
   const changes = $derived(availabilityChanges(result))
+  const matches = $derived(steamIgdbChanges(result))
   const size = (value: unknown) => Array.isArray(value) ? value.length : 0
 </script>
 
@@ -16,6 +17,23 @@
     <p>{result.checked} checked · {result.matched} linked · {result.unmatched} unmatched · {result.skipped} skipped · {result.failed} failed</p>
   {:else if typeof result.matches === 'number'}
     <p>{result.checked} checked · {result.ignored} ignored · {result.matches} with results · {result.failed} failed</p>
+  {:else if matches.length}
+    <details>
+      <summary>Steam to IGDB Report ({matches.length})</summary>
+      <ul>
+        {#each matches.slice(0, visible) as match}
+          <li>
+            <a href={steamIgdbReview(match.gameId)}>{match.name || 'Untitled edition'}</a>
+            · Steam {match.appId} · {steamIgdbStatus(match.status)}
+            {#if match.igdbIds.length} · IGDB {match.igdbIds.join(', ')}{/if}
+          </li>
+        {/each}
+      </ul>
+      {#if visible < matches.length}
+        <button type="button" onclick={() => visible += 10}>Show More Editions</button>
+      {/if}
+      {#if matches.length < result.checked}<small>This report shows {matches.length} of {result.checked} editions.</small>{/if}
+    </details>
   {:else if typeof result.newStores === 'number' && changes.length}
     <details>
       <summary>Store Link Report ({changes.length})</summary>

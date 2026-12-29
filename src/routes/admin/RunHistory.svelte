@@ -3,7 +3,7 @@
   import JobResult from '#lib/ui/JobResult.svelte'
   import { onMount } from 'svelte'
   import { gameService, formatDateTime } from '#lib/services'
-  import type { Run, JobProgress } from '#lib/jobs'
+  import { matchSteamLabel, type Run, type JobProgress } from '#lib/jobs'
   import { catalogChanged } from '#lib/catalog'
 
   let runs = $state<Run[]>([])
@@ -101,7 +101,7 @@
     <article>
       <div class="section-heading">
         <div>
-          <h3>{titleLabel(run.kind.replace(/([a-z])([A-Z])/g, '$1 $2'))} · {titleLabel(run.progress.phase)}</h3>
+          <h3>{run.kind === 'SteamIgdb' ? matchSteamLabel : titleLabel(run.kind.replace(/([a-z])([A-Z])/g, '$1 $2'))} · {titleLabel(run.progress.phase)}</h3>
           <small class="muted">{formatDateTime(run.queuedAt)} · {run.attempt ? 'Attempt ' + run.attempt : 'Queued'}{run.retryOf ? ' · Retry' : ''}</small>
         </div>
         <div class="actions">

@@ -19,20 +19,60 @@ export const availabilityScopes = {
 
 export type AvailabilityScope = keyof typeof availabilityScopes
 
+export const steamIgdbScopes = {
+  all: 'All Steam games missing an IGDB match',
+  edition: 'One Steam edition',
+} as const
+
+export const steamIgdbQueue = '/admin?section=games&tool=matches&queue=steam-igdb'
+export const matchSteamLabel = 'Match Steam Games to IGDB'
+const editionId = /^[0-9a-f]{24}$/i
+
+export function steamIgdbReview(id: string) {
+  return editionId.test(id) ? '/games/' + id.toLowerCase() + '?review=igdb' : undefined
+}
+
 // A cleared edition picker must never turn a targeted refresh into a catalog-wide run.
-export function availabilityTarget(scope: AvailabilityScope, id: string) {
+export function availabilityTarget(scope: AvailabilityScope, id: string, matchSteam = false) {
   if (scope === 'all') return {}
-  if (scope === 'missing') return { missingOnly: true }
-  return /^[0-9a-f]{24}$/i.test(id) ? { gameId: id } : null
+  if (scope === 'missing') return matchSteam ? null : { missingOnly: true }
+  return editionId.test(id) ? { gameId: id } : null
 }
 
 type AvailabilityChange = { gameId: string; name: string; added: string[]; issue?: string | null }
 
 export function availabilityChanges(result: Record<string, unknown>): AvailabilityChange[] {
   if (typeof result.newStores !== 'number' || !Array.isArray(result.changes)) return []
-  return result.changes.filter(row => row && typeof row.gameId === 'string' && /^[0-9a-f]{24}$/i.test(row.gameId)
+  return result.changes.filter(row => row && typeof row.gameId === 'string' && editionId.test(row.gameId)
     && typeof row.name === 'string' && Array.isArray(row.added) && row.added.every((store: unknown) => typeof store === 'string')
     && (row.issue == null || typeof row.issue === 'string'))
+}
+
+const steamIgdbStatuses = {
+  linked: 'Linked',
+  ambiguous: 'Check possible matches',
+  duplicate: 'Another edition shares this IGDB match',
+  conflict: 'Check the saved IGDB match',
+  unmatched: 'No exact match',
+  failed: 'Check failed',
+} as const
+
+type SteamIgdbChange = {
+  gameId: string; name: string; appId: number
+  status: keyof typeof steamIgdbStatuses; igdbIds: number[]
+}
+
+export function steamIgdbStatus(status?: string | null) {
+  return status && Object.hasOwn(steamIgdbStatuses, status)
+    ? steamIgdbStatuses[status as keyof typeof steamIgdbStatuses] : 'Not checked yet'
+}
+
+export function steamIgdbChanges(result: Record<string, unknown>): SteamIgdbChange[] {
+  if (typeof result.linked !== 'number' || !Array.isArray(result.changes)) return []
+  return result.changes.filter(row => row && typeof row.gameId === 'string' && editionId.test(row.gameId)
+    && typeof row.name === 'string' && Number.isInteger(row.appId) && row.appId > 0 && row.appId <= 2147483647
+    && typeof row.status === 'string' && Object.hasOwn(steamIgdbStatuses, row.status)
+    && Array.isArray(row.igdbIds) && row.igdbIds.every((id: unknown) => typeof id === 'number' && Number.isSafeInteger(id) && id > 0))
 }
 
 export type JobProgress = {

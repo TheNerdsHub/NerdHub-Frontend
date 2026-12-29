@@ -1,7 +1,8 @@
 <script lang="ts">
   import DOMPurify from 'dompurify'
   import { tick } from 'svelte'
-  import { afterNavigate, invalidate } from '$app/navigation'
+  import { afterNavigate, invalidate, replaceState } from '$app/navigation'
+  import { page } from '$app/state'
   import { priceText } from '#lib/catalog'
   import { fitHeader } from '#lib/get-proxy-image'
   import { formatDate, formatDateTime, formatPlaytime, calculateTotalPlaytime, getLastPlayedDate, getProxyImageUrl, gameService } from '#lib/services'
@@ -11,7 +12,7 @@
   import OwnerActions from '#lib/ui/OwnerActions.svelte'
   import PartyInfo from './PartyInfo.svelte'
   import Storefronts from './Storefronts.svelte'
-  import type { SteamAchievement } from '#lib/game-service'
+  import { steamGridLink, type SteamAchievement } from '#lib/game-service'
   import type { PageProps } from './$types'
 
   let { data }: PageProps = $props()
@@ -23,11 +24,21 @@
   let sort = $state<'playtime' | 'name'>('playtime')
   let expanded = $state<string[]>([])
   let editing = $state(false)
+  let reviewMatch = $state(false)
   let editor = $state<{ isBusy: () => boolean }>()
   let editingParty = $state(false)
   let partyEdition = $state<string>()
-  async function openParty(id: string) {
+  function closeEditor() {
     editing = false
+    if (reviewMatch && page.url.searchParams.get('review') === 'igdb') {
+      const url = new URL(page.url.href)
+      url.searchParams.delete('review')
+      void replaceState(url, page.state)
+    }
+    reviewMatch = false
+  }
+  async function openParty(id: string) {
+    closeEditor()
     partyEdition = id
     editingParty = true
     await tick()
@@ -36,12 +47,18 @@
   let owners = $state<Awaited<PageProps['data']['owners']>>([])
   afterNavigate(({ from, type, to, ...navigation }) => {
     if (to?.route.id === '/games/[gameId]') {
-      if (from?.url.pathname === to.url.pathname) return
-      const label = from?.route.id && destinations.get(from.route.id)
+      const review = to.url.searchParams.get('review') === 'igdb'
+      if (from?.url.pathname === to.url.pathname) {
+        if (review && !editing && !editingParty && from.url.searchParams.get('review') !== 'igdb')
+          editing = reviewMatch = true
+        return
+      }
+      const label = from?.route.id === '/admin' && review ? 'Admin' : from?.route.id && destinations.get(from.route.id)
       origin = label && from && (type === 'link' || ('delta' in navigation && Number(navigation.delta) > 0))
         ? { href: from.url.pathname + from.url.search + from.url.hash, label } : undefined
       expanded = []
-      editing = editingParty = false
+      editing = reviewMatch = review
+      editingParty = false
       partyEdition = undefined
     }
   })
@@ -211,10 +228,15 @@
     <h2>DB Record</h2>
     <dl class="specs">
       {#if appId}<dt>Steam ID</dt><dd><a href={`https://store.steampowered.com/app/${appId}`} target="_blank" rel="noreferrer">[{appId}]</a></dd>{/if}
-      {#each igdbIds as id (id)}<dt>IGDB ID</dt><dd>[{id}]</dd>{/each}
+      {#each igdbIds as id (id)}
+        <dt>{id === game.igdbId ? 'IGDB ID' : 'Other edition IGDB ID'}</dt><dd>[{id}]</dd>
+      {/each}
       {#if game.itadId}<dt>ITAD ID</dt><dd><a href={itadUrl(game.itadId)} target="_blank" rel="noreferrer">{game.itadId}</a></dd>{/if}
       <dt>Last Modified</dt><dd>{game.lastModifiedTime ? formatDateTime(game.lastModifiedTime) : 'Not available'}</dd>
     </dl>
+    {#if steamId && game.igdbId}
+      <p class="muted">Game details from Steam. Platforms and store links from <a href="https://www.igdb.com/" target="_blank" rel="noreferrer">IGDB</a>.</p>
+    {/if}
   </section>
 {/snippet}
 
@@ -231,14 +253,14 @@
       <h1>{game.name}</h1>
       {#if session.canAdmin && game.id}
         <button type="button" disabled={editingParty || editor?.isBusy()} aria-expanded={editing}
-          onclick={() => { editing = !editing }}>Edit Game</button>
+          onclick={() => { if (editing) closeEditor(); else editing = true }}>Edit Game</button>
       {/if}
     </div>
     <p class="muted">{game.ownerCount} {game.ownerCount === 1 ? 'Owner' : 'Owners'}</p>
     {#each [game.headerCredit, game.portraitCredit] as credit, index}
       {#if credit?.source === 'SteamGridDB' && credit.imageId}
         <small class="art-credit">{index === 0 ? 'Header' : 'Portrait'} by {credit.author} on
-          <a href={'https://www.steamgriddb.com/grid/' + credit.imageId} target="_blank" rel="noreferrer">SteamGridDB</a>
+          <a href={steamGridLink(credit.imageId, credit.steamGridType)} target="_blank" rel="noreferrer">SteamGridDB</a>
         </small>
       {/if}
     {/each}
@@ -273,11 +295,11 @@
   </div>
 </section>
 {#if session.canAdmin && game.id && editing}
-  {#key game.id}
+  {#key game.matchedEditionId ?? game.id}
     {#await import('./GameEditor.svelte')}
       <p role="status">Loading editor…</p>
     {:then { default: GameEditor }}
-      <GameEditor bind:this={editor} {game} {owners} onParty={openParty} onClose={() => { editing = false }} />
+      <GameEditor bind:this={editor} {game} {owners} {reviewMatch} onParty={openParty} onClose={closeEditor} />
     {:catch}<p role="alert">Could not load the editor. Close it and try again.</p>{/await}
   {/key}
 {/if}

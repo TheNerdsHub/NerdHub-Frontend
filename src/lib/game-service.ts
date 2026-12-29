@@ -125,6 +125,8 @@ export interface UnlinkedGame {
   librarySource: string | null
   isPlayniteImport: boolean | null
   steamMatchIgnoredAt: string | null
+  steamIgdbStatus?: string | null
+  steamIgdbCandidates?: number[] | null
   canBlacklist: boolean
 }
 
@@ -136,7 +138,7 @@ export interface UnlinkedGamePage {
   igdbEnabled: boolean
 }
 
-export type MetadataQueue = 'all' | 'match' | 'igdb' | 'ignored'
+export type MetadataQueue = 'all' | 'match' | 'igdb' | 'ignored' | 'steam-igdb'
 
 export interface SteamMatch {
   appId: number
@@ -234,7 +236,7 @@ export interface GameDetails {
   developers?: string[] | null
   publishers?: string[] | null
   metacritic?: { score: number } | null
-  releaseDate?: { date: string; comingSoon: boolean } | null
+  releaseDate?: { date: string | null; comingSoon: boolean } | null
   categories?: { description: string }[] | null
   partyPlay?: PartyPlay | null
   detailedDescription?: string | null
@@ -264,7 +266,10 @@ export type CatalogCard = Pick<GameDetails,
   'headerImage' | 'platformName' | 'librarySource' | 'manualOwnerNames' | 'priceStore' | 'priceOverview' |
   'priceObservation' | 'isFree' | 'genres' | 'partyPlay' | 'ownedBy'>
 
-export type ImageCredit = { source: string; imageId: string | null; width: number; height: number; author?: string }
+export type ImageCredit = { source: string; imageId: string | null; width: number; height: number; author?: string; igdbId?: number; steamGridType?: 'hero' }
+export function steamGridLink(id: string | number, kind?: string) {
+  return 'https://www.steamgriddb.com/' + (kind === 'hero' ? 'hero/' : 'grid/') + encodeURIComponent(id)
+}
 export type ImageEdit = { action: 'remove' } | { action: 'upload'; upload: string } |
   { action: 'steamgriddb'; imageId: string } |
   { action: 'select'; igdbId: number; imageId: string }
@@ -419,6 +424,7 @@ export const gameService = {
   backfillItad: () => api.post<{ operationId: string }>('/api/update-jobs', { kind: 'itad-backfill' }),
   refreshAvailability: (options: { gameId: string } | { missingOnly?: boolean }) =>
     api.post<{ operationId: string }>('/api/update-jobs', { kind: 'availability', ...options }),
+  matchSteamIgdb: (gameId?: string) => api.post<{ operationId: string }>('/api/update-jobs', { kind: 'steam-igdb', gameId }),
   scanSteamMatches: () => api.post<{ operationId: string }>('/api/update-jobs', { kind: 'steam-match-review' }),
 
   getManualBlacklist: (signal?: AbortSignal) =>

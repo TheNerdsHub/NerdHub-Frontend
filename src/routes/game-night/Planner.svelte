@@ -7,7 +7,7 @@
   import { ownerIndex, ownerLabels } from '#lib/catalog'
 
   type Pick = {
-    id: string; name: string; owners: string[]; host: string | null; buyers: string[]
+    id: string; editionId?: string; name: string; owners: string[]; host: string | null; buyers: string[]
     buyersNeeded: number; free: boolean; unknown: boolean; reason: string; offer: GameOffer | null
     mode: { unverified: boolean; minPlayers: number | null; maxPlayers: number | null; connection: string; edition: string | null; stores: string[]; mod: PartyPlay['mod'] }
   }
@@ -273,7 +273,7 @@
             {@const mode = match.mode}
             <article class="panel">
               <div class="section-heading">
-                <h3><a href={`/games/${match.id}`} data-return-source="match">{match.name}</a></h3>
+                <h3><a href={`/games/${match.editionId ?? match.id}`} data-return-source="match">{match.name}</a></h3>
                 <button disabled={busy || (!selected && saved.length === 5)} aria-pressed={selected}
                   onclick={() => toggle(match)}>{selected ? 'Shortlisted' : 'Add to Shortlist'}</button>
               </div>

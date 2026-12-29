@@ -80,7 +80,10 @@ test('party editions distinguish the platform from the library shown in the admi
 
 test('native store links bind to the provider ID and use editable labels', () => {
   const platform = { ...library, id: 'steam', name: 'Steam renamed', store: true, group: 'Desktop' }
-  assert.equal(steamStore([], 550), undefined)
+  for (const invalid of [0, -1, NaN, 5.5]) assert.equal(steamStore([], invalid), undefined)
+  assert.deepEqual(steamStore([], 550), {
+    storeId: 'steam', name: 'Steam', group: '', priority: 0, url: 'https://store.steampowered.com/app/550',
+  })
   assert.deepEqual(steamStore([platform], 550), {
     storeId: 'steam', name: platform.name, group: 'Desktop', priority: 1, url: 'https://store.steampowered.com/app/550',
   })

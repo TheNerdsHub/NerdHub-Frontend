@@ -1,9 +1,11 @@
 import { api } from './api'
+import { matchSteamLabel } from './jobs'
 
 export const taskLabels = {
   libraries: 'Steam Library Import',
   prices: 'Store Price Update',
   availability: 'Platform & Storefront Availability',
+  'steam-igdb': matchSteamLabel,
   metadata: 'Game Detail Refresh',
   wishlists: 'Steam Wishlist Sync',
   'steam-match-review': 'Auto-Ignore Games with No Steam Matches',

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte'
-  import { availabilityScopes, availabilityTarget, libraryAppIds, type AvailabilityScope } from '#lib/jobs'
+  import { availabilityScopes, availabilityTarget, libraryAppIds, steamIgdbReview, steamIgdbScopes, type AvailabilityScope } from '#lib/jobs'
   import AvailabilityTarget from '#lib/ui/AvailabilityTarget.svelte'
   import { scheduledTasks, taskLabels, frequencyLabels, type ScheduleRequest, type ScheduledTask } from '#lib/scheduled-tasks'
   import type { UserMapping } from '#lib/game-service'
@@ -18,6 +18,9 @@
   let batchSize = $state<number | undefined>(400)
   let scope = $state<AvailabilityScope>('all')
   let editionId = $state('')
+  const matchSteam = $derived(kind === 'steam-igdb')
+  const usesIgdb = $derived(matchSteam || kind === 'availability')
+  const target = $derived(availabilityTarget(scope, editionId, matchSteam))
   let editing = $state<string | null>(null)
   let form: HTMLFormElement
   let loading = $state(true)
@@ -47,6 +50,8 @@
 
   function selectKind(event: Event & { currentTarget: HTMLSelectElement }) {
     kind = event.currentTarget.value as ScheduleRequest['task']['kind']
+    scope = 'all'
+    editionId = ''
     if (kind !== 'prices' || editing) return
     frequency = 'hours'
     intervalHours = 6
@@ -151,9 +156,9 @@
       }
       if (kind === 'metadata') request.task.appIds = libraryAppIds(appIds)
       if (kind === 'prices') request.task.batchSize = batchSize
-      if (kind === 'availability') {
-        const target = availabilityTarget(scope, editionId)
-        if (!target) throw new Error('Choose a game and an edition with an IGDB match first.')
+      if (usesIgdb) {
+        if (!target) throw new Error(matchSteam ? 'Choose a Steam edition without an IGDB match first.' :
+          'Choose a game and an edition with an IGDB match first.')
         request.task = { kind, ...target }
       }
       if (editing) await scheduledTasks.edit(editing, request)
@@ -208,12 +213,14 @@
             <input type="number" min="1" max="500" required bind:value={batchSize}>
           </label>
         {/if}
-        {#if kind === 'availability'}
-          {#key editing}
-            <AvailabilityTarget bind:scope bind:editionId />
+        {#if usesIgdb}
+          {#key kind + editing}
+            <AvailabilityTarget bind:scope bind:editionId {matchSteam} />
           {/key}
           {#if igdbEnabled === false}
-            <small>Configure IGDB before scheduling a refresh.</small>
+            <small>{matchSteam ? 'Configure IGDB before scheduling Steam matches.' : 'Configure IGDB before scheduling a refresh.'}</small>
+          {:else if matchSteam}
+            <small>New Steam imports are checked automatically. Schedule a check to look for matches that become available later.</small>
           {:else}
             <small>Price updates already check IGDB links after seven days. Schedule this task for additional checks.</small>
           {/if}
@@ -233,7 +240,7 @@
           <input type="datetime-local" required bind:value={runAt}>
         </label>
         <div class="actions">
-          <button type="submit" disabled={kind === 'availability' && (igdbEnabled === false || !availabilityTarget(scope, editionId))}>
+          <button type="submit" disabled={usesIgdb && (igdbEnabled === false || !target)}>
             {editing ? 'Save Changes' : 'Schedule Task'}
           </button>
           {#if editing}<button type="button" onclick={reset}>Cancel Edit</button>{/if}
@@ -269,7 +276,15 @@
             {/if}
             {#if task.task.appIds?.length}<p class="muted">App IDs {task.task.appIds.join(', ')}</p>{/if}
             {#if task.task.kind === 'prices'}<p class="muted">Batch Size {task.task.batchSize}</p>{/if}
-            {#if task.task.kind === 'availability'}
+            {#if task.task.kind === 'steam-igdb'}
+              <p class="muted">
+                {#if task.task.gameId}
+                  <a href={steamIgdbReview(task.task.gameId)}>Steam edition {task.task.gameId.slice(-6)}</a>
+                {:else}
+                  {steamIgdbScopes.all}
+                {/if}
+              </p>
+            {:else if task.task.kind === 'availability'}
               <p class="muted">
                 {#if task.task.gameId}
                   <a href={'/games/' + task.task.gameId}>Edition {task.task.gameId.slice(-6)}</a>

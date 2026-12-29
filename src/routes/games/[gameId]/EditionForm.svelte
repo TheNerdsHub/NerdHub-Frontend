@@ -13,11 +13,16 @@
   import StoreLinks from './StoreLinks.svelte'
   import AvailabilityRefresh from '#lib/ui/AvailabilityRefresh.svelte'
 
-  let { editor, owners, onClose, onParty, returnToStores, refreshStores, dirty = $bindable(false), busy = $bindable(false) }: {
+  let { editor, owners, onClose, onParty, focus, refresh, dirty = $bindable(false), busy = $bindable(false) }: {
     editor: Editor; owners: UserMapping[]; onClose: () => void; onParty: (id: string) => void; dirty: boolean; busy: boolean
-    returnToStores: boolean; refreshStores: () => void
+    focus?: 'provider' | 'stores'; refresh: (section: 'provider' | 'stores') => void
   } = $props()
   const game = untrack(() => editor.edition)
+  // Only set the initial state when this edition mounts. Updating a reactive
+  // open attribute on form activity would undo manual folds and Expand All.
+  function initiallyOpen(section: HTMLDetailsElement, open: boolean) {
+    section.open = open
+  }
   let platformName = $state(game.platformName ?? '')
   let source = $state(game.librarySource ?? '')
   let restoring = $state<string[]>([])
@@ -68,8 +73,10 @@
     catch { accountError = 'Could not load all Steam accounts.' }
   }
   let storeSummary: HTMLElement
+  let providerSummary: HTMLElement
   onMount(() => {
-    if (returnToStores) storeSummary.focus()
+    if (focus === 'stores') storeSummary.focus()
+    if (focus === 'provider') providerSummary.focus()
     void loadAccounts()
   })
   let disposed = false
@@ -122,12 +129,15 @@
 {/snippet}
 
 <div class="record">
-  <strong>{game.name}</strong> · {game.appid ? 'Steam ' + game.appid : game.igdbId ? 'IGDB ' + game.igdbId : game.librarySource || 'Manual entry'}
+  <strong>{game.name}</strong>
+  {#if game.appid} · Steam {game.appid}{/if}
+  {#if game.igdbId} · IGDB {game.igdbId}{/if}
+  {#if !game.appid && !game.igdbId} · {game.librarySource || 'Manual entry'}{/if}
   <small>Edition {game.id} · Revision {game.editRevision}</small>
 </div>
 <form onsubmit={save} oninput={change} oninvalidcapture={revealInvalid}>
   <fieldset class="control-stack" disabled={busy}>
-    <details open>
+    <details use:initiallyOpen={focus !== 'provider'}>
       <summary>Basic Information</summary>
       <p class="muted">Clearing a field keeps it empty on refresh. Restore uses the saved default and resumes sync for that field.</p>
       <div class="metadata">
@@ -181,7 +191,8 @@
         {/each}
         <div>
           <label>Release Date <input name="releaseDate" value={game.releaseDate?.date ?? ''} placeholder="YYYY-MM-DD"
-            disabled={restoring.includes('releaseDate')} maxlength="100"></label>
+            disabled={restoring.includes('releaseDate')} maxlength="100" aria-describedby="release-date-format"></label>
+          <small id="release-date-format">Keep the saved date when changing Coming Soon. For a new date, use YYYY-MM-DD or leave it blank.</small>
           <label><input type="checkbox" name="comingSoon" checked={game.releaseDate?.comingSoon} disabled={restoring.includes('releaseDate')}> Coming Soon</label>
           {@render origin('releaseDate', 'Release Date')}
         </div>
@@ -240,10 +251,10 @@
       {/each}
     </details>
 
-    <details open={returnToStores}>
+    <details use:initiallyOpen={focus === 'stores'}>
       <summary bind:this={storeSummary}>Store Links</summary>
       {#if editor.igdbEnabled && game.igdbId}
-        <AvailabilityRefresh gameId={game.id} {dirty} {busy} onrefreshed={refreshStores} />
+        <AvailabilityRefresh gameId={game.id} {dirty} {busy} onrefreshed={() => refresh('stores')} />
       {/if}
       <StoreLinks {editor} {busy} bind:stores {preview} resetting={restoring.includes('storefronts')}
         onchange={change} onrestore={() => restore('storefronts')} />
@@ -253,7 +264,7 @@
       <ArtworkPicker {editor} bind:header bind:portrait bind:uploading onchange={change} />
     </details>
     {#if named.length}
-      <details open>
+      <details use:initiallyOpen={focus !== 'provider'}>
         <summary>Named Owners</summary>
         <div class="control-stack owner-links">
           <p class="muted">Select an owner to remove their name and playtime from this edition when you save.</p>
@@ -265,7 +276,7 @@
         </div>
       </details>
     {/if}
-    <details open>
+    <details use:initiallyOpen={focus !== 'provider'}>
       <summary>Additional Owners</summary>
       <div class="control-stack owner-links">
         <p class="muted">Add one row per account and platform. Imported copies stay linked.</p>
@@ -317,11 +328,11 @@
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 {#if conflict}<button onclick={reload}>Discard My Changes and Reload</button>{/if}
 
-<details>
-  <summary>Provider Match</summary>
-  <ProviderMatch {editor} {dirty} bind:busy onSaved={reload} />
+<details use:initiallyOpen={focus === 'provider'}>
+  <summary bind:this={providerSummary}>Provider Match</summary>
+  <ProviderMatch {editor} {dirty} bind:busy onSaved={reload} onMatched={() => refresh('provider')} />
 </details>
-<details open>
+<details use:initiallyOpen={focus !== 'provider'}>
   <summary>Related Settings</summary>
   <nav aria-label="Related game settings" class="actions">
     <button disabled={busy} onclick={() => {

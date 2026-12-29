@@ -1,12 +1,13 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { availabilityScopes, type AvailabilityScope } from '#lib/jobs'
+  import { availabilityScopes, steamIgdbScopes, type AvailabilityScope } from '#lib/jobs'
   import { editionLabel, gameService, type CatalogCard, type GameEdition } from '#lib/game-service'
   import { platforms } from '#lib/platforms'
 
-  let { scope = $bindable('all'), editionId = $bindable(''), disabled = false }: {
-    scope: AvailabilityScope; editionId: string; disabled?: boolean
+  let { scope = $bindable('all'), editionId = $bindable(''), disabled = false, matchSteam = false }: {
+    scope: AvailabilityScope; editionId: string; disabled?: boolean; matchSteam?: boolean
   } = $props()
+  const scopes = $derived(matchSteam ? steamIgdbScopes : availabilityScopes)
   let query = $state('')
   let results = $state<CatalogCard[]>()
   let editions = $state<GameEdition[]>()
@@ -49,10 +50,12 @@
       const options = game.editions?.length ? game.editions : [{
         ...game, id, platformName: game.platformName ?? null, librarySource: game.librarySource ?? null,
       }]
-      editions = options.filter(option => option.igdbId)
+      editions = options.filter(option => matchSteam ? option.appid && !option.igdbId : option.igdbId)
       // Do not silently retarget a schedule to a different edition of a merged game.
       if (existing && editions.some(option => option.id === id)) editionId = id
-      else if (existing) error = 'The saved edition no longer has an IGDB match. Select a linked edition.'
+      else if (existing) error = matchSteam
+        ? 'The saved edition is no longer waiting for IGDB. Choose a Steam game without a match.'
+        : 'The saved edition no longer has an IGDB match. Select a linked edition.'
       else if (options.length === 1 && editions.length) editionId = id
     } catch {
       if (request === run) error = 'Could not load that edition. Search again to select a game.'
@@ -66,13 +69,13 @@
 </script>
 
 <div class="control-stack">
-  <label>Games to Refresh
+  <label>{matchSteam ? 'Games to Match' : 'Games to Refresh'}
     <select {disabled} bind:value={scope} onchange={reset}>
-      {#each Object.entries(availabilityScopes) as [value, name]}<option {value}>{name}</option>{/each}
+      {#each Object.entries(scopes) as [value, name]}<option {value}>{name}</option>{/each}
     </select>
   </label>
   {#if scope === 'missing'}
-    <small>Check games without a usable link from IGDB, even if you added a store yourself.</small>
+    <small>Check games without an extra store link from IGDB. Fixed Steam links and stores you added yourself don’t count.</small>
   {:else if scope === 'edition'}
     <div class="actions">
       <label>Game Title or Steam App ID
@@ -99,16 +102,16 @@
         </div>
       {/if}
     {:else if editions?.length}
-      <label>Edition to Refresh
+      <label>{matchSteam ? 'Edition to Match' : 'Edition to Refresh'}
         <select bind:value={editionId} required {disabled}>
-          <option value="">Choose an IGDB match</option>
+          <option value="">{matchSteam ? 'Choose a Steam edition' : 'Choose an IGDB match'}</option>
           {#each editions as edition (edition.id)}
-            <option value={edition.id}>{editionLabel(edition, $platforms.entries, true)} · IGDB {edition.igdbId} · {edition.id.slice(-6)}</option>
+            <option value={edition.id}>{editionLabel(edition, $platforms.entries, true)}{edition.igdbId ? ' · IGDB ' + edition.igdbId : ''} · {edition.id.slice(-6)}</option>
           {/each}
         </select>
       </label>
     {:else if editions && !error}
-      <small role="status">Match this game to IGDB in Edit Game first.</small>
+      <small role="status">{matchSteam ? 'No Steam editions here need an IGDB match.' : 'Match this game to IGDB in Edit Game first.'}</small>
     {/if}
   {/if}
 </div>
