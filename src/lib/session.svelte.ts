@@ -43,12 +43,19 @@ export class BrowserSession {
   get canReadOwners() { return this.current?.loginEnabled === false || !!this.user }
   get canAdmin() { return this.current?.loginEnabled === false || this.user?.isAdmin === true }
   get loginEnabled() { return this.current?.loginEnabled === true }
+  private readonly positions = new Map<string, unknown>()
+  remember(key: string, value: unknown) {
+    if (this.positions.size >= 40) this.positions.delete(this.positions.keys().next().value!)
+    this.positions.set(key, value)
+  }
+  recall(key: string) { return this.positions.get(key) }
+
   private reset() {
+    this.positions.clear()
     this.current = null
     initial = undefined
     clearCatalog()
     forgetOwners()
-    window.dispatchEvent(new Event('nerdhub:session-ended'))
   }
 
   watch(signal: AbortSignal) {

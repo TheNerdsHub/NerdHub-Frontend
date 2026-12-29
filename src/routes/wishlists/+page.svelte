@@ -5,11 +5,20 @@
   import Access from '#lib/ui/Access.svelte'
   import JobRunner from '#lib/ui/JobRunner.svelte'
 
+  import { rememberGameList } from '#lib/game-return'
   import Deals from './Deals.svelte'
 
   const session = useSession()
   let view = $state<'account' | 'deals' | 'alerts'>('account')
   let selected = $state('')
+  let filters = $state({ search: '', store: '', shared: false, sales: false, page: 1 })
+  const restorePosition = rememberGameList('wishlist', () => ({
+    view, selected: selected || data?.steamId || '', filters: $state.snapshot(filters),
+  }), state => {
+    view = state.view
+    selected = state.selected
+    filters = state.filters
+  })
   let data = $state<SteamWishlistPage | null>(null)
   let loading = $state(true)
   let failed = $state(false)
@@ -29,7 +38,10 @@
     }).catch(() => {
       if (!controller.signal.aborted) failed = true
     }).finally(() => {
-      if (!controller.signal.aborted) loading = false
+      if (!controller.signal.aborted) {
+        loading = false
+        void restorePosition()
+      }
     })
     return () => controller.abort()
   })
@@ -46,7 +58,7 @@
     {/if}
   </div>
   {#if view !== 'account'}
-    <Deals inbox={view === 'alerts'} />
+    <Deals inbox={view === 'alerts'} bind:filters {restorePosition} />
   {:else}
   <section class="panel control-stack">
     {#if data?.accounts.length}

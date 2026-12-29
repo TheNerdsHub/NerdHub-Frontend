@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { rememberGameList } from '#lib/game-return'
   import PartyEditor from './PartyEditor.svelte'
   import MergePreview from './MergePreview.svelte'
   import { tick, onMount } from 'svelte'
@@ -10,7 +11,7 @@
   let blacklist = $state<number[]>([])
   let blacklistFailed = $state(false)
   onMount(() => {
-    if (Number.isInteger(initialId) && initialId > 0) find(initialId)
+    void tick().then(() => { if (!query && Number.isInteger(initialId) && initialId > 0) find(initialId) })
   })
   let input: HTMLInputElement
   let query = $state('')
@@ -27,6 +28,11 @@
   let title = $state('')
   let mergeTarget = $state<CatalogCard | null>(null)
   let preview: MergePreview
+
+  const restorePosition = rememberGameList('manage-games', () => ({ query, page }), state => {
+    query = state.query
+    void search(state.page).then(() => restorePosition(input))
+  })
 
   function clear() {
     page = 1

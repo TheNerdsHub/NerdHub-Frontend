@@ -14,7 +14,6 @@ let generation = 0
 let revision: string | undefined
 let channel: BroadcastChannel | undefined
 const changeKey = 'nerdhub-catalog-change'
-let catalogLocation = '/games'
 
 export const emptyFacets: Facets = { genres: [], categories: [], owners: [] }
 
@@ -40,7 +39,6 @@ export function readJson<T>(fetcher: typeof fetch, path: string, ttl = lifetime)
 }
 
 export function clearCatalog() {
-  catalogLocation = '/games'
   generation++
   revision = undefined
   staticCache.clear()
@@ -194,14 +192,6 @@ export async function catalogPage(fetcher: typeof fetch, criteria: ReturnType<ty
 
 export function ownerLabels(fetcher: typeof fetch) {
   return readJson<UserMapping[]>(fetcher, '/api/catalog/owners')
-}
-
-export function setCatalogLocation(url: CatalogUrl) {
-  catalogLocation = url.pathname + url.search
-}
-
-export function getCatalogLocation() {
-  return catalogLocation
 }
 
 export function priceText(game: CatalogCard) {

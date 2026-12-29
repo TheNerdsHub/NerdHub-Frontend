@@ -2,7 +2,7 @@
   import { goto, afterNavigate, invalidateAll } from '$app/navigation'
   import { navigating, page } from '$app/state'
   import { onDestroy } from 'svelte'
-  import { catalogPage, partyConnectionLabel, partyConnections, partyModes, parsePartyPlayers, setCatalogLocation, sortOptions, type Facets, type UserMapping } from '#lib/catalog'
+  import { catalogPage, partyConnectionLabel, partyConnections, partyModes, parsePartyPlayers, sortOptions, type Facets, type UserMapping } from '#lib/catalog'
   import { catalogHref, saveCatalog, type CatalogCriteria } from '#lib/catalog-preferences'
   import { titleLabel } from '#lib/labels'
   import GameCard from '#lib/ui/GameCard.svelte'
@@ -49,7 +49,6 @@
       search = data.criteria.search
     }
     pendingCriteria = null
-    setCatalogLocation(page.url)
   })
   onDestroy(() => clearTimeout(timer))
 

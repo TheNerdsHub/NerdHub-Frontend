@@ -4,14 +4,13 @@
   import { money, wishlist, type WishlistDeal, type DealPage, type PriceWatch, type PriceSettings } from '#lib/wishlist'
   import Alerts from './Alerts.svelte'
 
-  let { inbox }: { inbox: boolean } = $props()
+  let { inbox, filters = $bindable(), restorePosition }: {
+    inbox: boolean
+    filters: { search: string; shared: boolean; sales: boolean; store: string; page: number }
+    restorePosition: () => Promise<void>
+  } = $props()
   const session = useSession()
   let data = $state<DealPage>()
-  let search = $state('')
-  let shared = $state(false)
-  let sales = $state(false)
-  let store = $state('')
-  let page = $state(1)
   let loading = $state(true)
   let failed = $state(false)
   let refresh = $state(0)
@@ -28,6 +27,7 @@
   $effect(() => {
     if (inbox) return
     void refresh
+    const { search, store, shared, sales, page } = filters
     const params = new URLSearchParams({ search, store, shared: String(shared), sales: String(sales), page: String(page) })
     const controller = new AbortController()
     loading = true
@@ -36,7 +36,12 @@
       wishlist.deals(params, controller.signal).then(result => {
         if (!controller.signal.aborted) data = result
       }).catch(() => { if (!controller.signal.aborted) failed = true })
-        .finally(() => { if (!controller.signal.aborted) loading = false })
+        .finally(() => {
+          if (!controller.signal.aborted) {
+            loading = false
+            void restorePosition()
+          }
+        })
     }, search ? 220 : 0)
     return () => { clearTimeout(timer); controller.abort() }
   })
@@ -49,6 +54,7 @@
       if (controller.signal.aborted) return
       watch = result
       watchLoad++
+      if (inbox) void restorePosition()
     }).catch(() => { if (!controller.signal.aborted) alertError = 'Could not load price alerts.' })
     return () => controller.abort()
   })
@@ -124,15 +130,15 @@
       {#if data}<span class="badge">{data.total} {data.total === 1 ? 'game' : 'games'} · {data.country.toUpperCase()} / {data.currency}</span>{/if}
     </div>
     <div class="actions">
-      <label>Game <input type="search" placeholder="Search Wishlists" maxlength="120" bind:value={search} oninput={() => page = 1}></label>
+      <label>Game <input type="search" placeholder="Search Wishlists" maxlength="120" bind:value={filters.search} oninput={() => filters.page = 1}></label>
       <label>Store
-        <select bind:value={store} onchange={() => page = 1}>
+        <select bind:value={filters.store} onchange={() => filters.page = 1}>
           <option value="">All Stores</option>
           {#each data?.stores ?? [] as option}<option value={option}>{option}</option>{/each}
         </select>
       </label>
-      <label><input type="checkbox" bind:checked={shared} onchange={() => page = 1}> Two or More People</label>
-      <label><input type="checkbox" bind:checked={sales} onchange={() => page = 1}> On Sale or Free</label>
+      <label><input type="checkbox" bind:checked={filters.shared} onchange={() => filters.page = 1}> Two or More People</label>
+      <label><input type="checkbox" bind:checked={filters.sales} onchange={() => filters.page = 1}> On Sale or Free</label>
     </div>
     <small>Includes synced lists only. Sales and alerts use prices observed within 48 hours. Other stores need confirmed Steam compatibility for alerts.</small>
   </section>
@@ -192,14 +198,14 @@
     </div>
     {#if data.total > data.pageSize}
       <div class="actions">
-        <button disabled={page === 1} onclick={() => page--}>Previous</button>
-        <span>Page {page} of {Math.ceil(data.total / data.pageSize)}</span>
-        <button disabled={page * data.pageSize >= data.total} onclick={() => page++}>Next</button>
+        <button disabled={filters.page === 1} onclick={() => filters.page--}>Previous</button>
+        <span>Page {filters.page} of {Math.ceil(data.total / data.pageSize)}</span>
+        <button disabled={filters.page * data.pageSize >= data.total} onclick={() => filters.page++}>Next</button>
       </div>
     {/if}
   {:else}
     <p>No synced games match these filters.</p>
-    <button onclick={() => { search = store = ''; shared = sales = false; page = 1 }}>Reset Filters</button>
+    <button onclick={() => { filters = { search: '', store: '', shared: false, sales: false, page: 1 } }}>Reset Filters</button>
   {/if}
 {/if}
 

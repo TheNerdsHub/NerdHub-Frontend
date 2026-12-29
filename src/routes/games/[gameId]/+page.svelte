@@ -1,7 +1,7 @@
 <script lang="ts">
   import DOMPurify from 'dompurify'
   import { afterNavigate, invalidate } from '$app/navigation'
-  import { getCatalogLocation, priceText } from '#lib/catalog'
+  import { priceText } from '#lib/catalog'
   import { formatDate, formatDateTime, formatPlaytime, calculateTotalPlaytime, getLastPlayedDate, getProxyImageUrl, gameService } from '#lib/services'
   import { useSession } from '#lib/session.svelte'
   import OwnerActions from '#lib/ui/OwnerActions.svelte'
@@ -12,15 +12,21 @@
 
   let { data }: PageProps = $props()
   const session = useSession()
-  let fromCatalog = $state(false)
+  let origin = $state<{ href: string; label: string }>()
+  const destinations = new Map([
+    ['/games', 'Catalog'], ['/wishlists', 'Wishlists'], ['/game-night', 'Game Night'], ['/admin', 'Manage Games'],
+  ])
   let sort = $state<'playtime' | 'name'>('playtime')
   let expanded = $state<string[]>([])
   let editing = $state(false)
   let editingParty = $state(false)
   let owners = $state<Awaited<PageProps['data']['owners']>>([])
-  afterNavigate(({ from, type, to }) => {
+  afterNavigate(({ from, type, to, ...navigation }) => {
     if (to?.route.id === '/games/[gameId]') {
-      fromCatalog = from?.route.id === '/games' && type === 'link'
+      if (from?.url.pathname === to.url.pathname) return
+      const label = from?.route.id && destinations.get(from.route.id)
+      origin = label && from && (type === 'link' || ('delta' in navigation && Number(navigation.delta) > 0))
+        ? { href: from.url.pathname + from.url.search + from.url.hash, label } : undefined
       expanded = []
       editing = editingParty = false
     }
@@ -94,8 +100,8 @@
     const source = game.librarySource || (game.appid ? 'Steam' : game.platformName)
     return source ? [source] : []
   }
-  function backToCatalog(event: MouseEvent) {
-    if (!fromCatalog || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+  function returnToList(event: MouseEvent) {
+    if (!origin || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
     event.preventDefault()
     history.back()
   }
@@ -135,7 +141,7 @@
 {/snippet}
 
 <svelte:head><title>{game.name} · NerdHub</title></svelte:head>
-<a class="return slide-link" href={getCatalogLocation()} onclick={backToCatalog}>← Back to Catalog</a>
+<a class="return slide-link" href={origin?.href ?? '/games'} onclick={returnToList}>← Back to {origin?.label ?? 'Catalog'}</a>
 {#await data.ownerError then failed}
   {#if failed}<p role="alert">Owner names are unavailable. <button onclick={() => invalidate('nerdhub:game-details')}>Retry</button></p>{/if}
 {/await}
@@ -164,7 +170,7 @@
     {#if steamId || game.itadId}
     <nav aria-label="Game Links" class="detail-links">
       {#if steamId}
-      {#if achievements}<a href="#achievements">Achievements</a>{/if}
+      {#if achievements}<a href="#achievements" data-sveltekit-replacestate>Achievements</a>{/if}
       <a href={`https://store.steampowered.com/app/${steamId}`} target="_blank" rel="noreferrer">Steam</a>
       <a href={`https://steamdb.info/app/${steamId}`} target="_blank" rel="noreferrer">SteamDB</a>
       <a href={`https://www.protondb.com/app/${steamId}`} target="_blank" rel="noreferrer">ProtonDB</a>
