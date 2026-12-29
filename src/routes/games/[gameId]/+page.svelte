@@ -3,6 +3,7 @@
   import { afterNavigate, invalidate } from '$app/navigation'
   import { priceText } from '#lib/catalog'
   import { formatDate, formatDateTime, formatPlaytime, calculateTotalPlaytime, getLastPlayedDate, getProxyImageUrl, gameService } from '#lib/services'
+  import { cardLabel, findPlatform, platforms as registry, steamStore } from '#lib/platforms'
   import { useSession } from '#lib/session.svelte'
   import OwnerActions from '#lib/ui/OwnerActions.svelte'
   import PartyInfo from './PartyInfo.svelte'
@@ -64,12 +65,23 @@
   const igdbIds = $derived([...new Set([game.igdbId, ...(game.editions ?? []).map(edition => edition.igdbId)])]
     .filter((id): id is number => id != null && id > 0))
   const index = $derived(new Map(owners.map(user => [user.steamId, user])))
-  const platforms = $derived([
-    game.platforms?.windows && 'Windows', game.platforms?.mac && 'Mac', game.platforms?.linux && 'Linux',
-  ].filter(Boolean))
+  const nativeStore = $derived(steamId ? steamStore($registry.entries, steamId) : undefined)
+  const systemName = (id: string) => {
+    const entry = $registry.entries.find(item => item.id === id && item.system)
+    return entry?.systemLabel || entry?.name
+  }
+  const platforms = $derived.by(() => {
+    const entries = $registry.entries
+    const selected = game.editions?.find(edition => edition.appid === game.matchedAppId)
+    const platform = findPlatform(entries, selected?.platformName ?? game.platformName, 'platform')
+    const names = Object.entries(game.platforms ?? {}).filter(([, supported]) => supported)
+      .map(([key]) => systemName(key))
+    if (platform) names.push(platform.systemLabel || platform.name)
+    return [...new Set(names.filter(Boolean))]
+  })
   const requirements = $derived([
-    ['PC', game.pcRequirements?.minimum], ['Mac', game.platforms?.mac && game.macRequirements?.minimum],
-    ['Linux', game.platforms?.linux && game.linuxRequirements?.minimum],
+    [systemName('windows'), game.pcRequirements?.minimum], [systemName('mac'), game.platforms?.mac && game.macRequirements?.minimum],
+    [systemName('linux'), game.platforms?.linux && game.linuxRequirements?.minimum],
   ].filter((entry): entry is [string, string] => typeof entry[1] === 'string' && Boolean(entry[1])))
   const playtime = $derived(Object.entries(game.playtimeByUser ?? {}).sort(([a, aTime], [b, bTime]) => sort === 'playtime'
     ? bTime.playtime_forever - aTime.playtime_forever : displayName(a).localeCompare(displayName(b))))
@@ -82,7 +94,7 @@
     })),
   ].sort((a, b) => a.name.localeCompare(b.name)))
   const otherOwners = $derived(gameOwners.filter(owner => !owner.steamId || !game.playtimeByUser?.[owner.steamId]))
-  const platformAndSource = $derived([game.platformName, game.librarySource].filter(Boolean).join(' · '))
+  const platformLabel = $derived(cardLabel($registry.entries, game.platformName))
   const lastPlayed = $derived(getLastPlayedDate(game))
   const offer = $derived(game.bestOffer ?? game.steamOffer)
   const headline = $derived(offer ? { ...game, priceOverview: offer.price ?? undefined,
@@ -95,9 +107,10 @@
     return user?.nickname || user?.username || `User ${id.slice(0, 8)}`
   }
   function ownerPlatforms(id: string) {
-    if (game.ownerPlatforms?.[id]) return game.ownerPlatforms[id]
+    if (game.ownerPlatforms?.[id]) return [...new Set(game.ownerPlatforms[id].map(name =>
+      findPlatform($registry.entries, name, 'source')?.name ?? findPlatform($registry.entries, name, 'platform')?.name ?? name))]
     if (!game.ownedBy?.steamId?.includes(id)) return []
-    const source = game.librarySource || (game.appid ? 'Steam' : game.platformName)
+    const source = findPlatform($registry.entries, game.librarySource, 'source')?.name || nativeStore?.name || platformLabel
     return source ? [source] : []
   }
   function returnToList(event: MouseEvent) {
@@ -154,7 +167,7 @@
       {#if session.canAdmin && game.id}<button type="button" disabled={editingParty} aria-expanded={editing} onclick={() => { editing = !editing }}>Edit Game</button>{/if}
     </div>
     <p class="muted">{game.ownerCount} {game.ownerCount === 1 ? 'Owner' : 'Owners'}</p>
-    {#if platformAndSource}<p>{platformAndSource}</p>{/if}
+    {#if platformLabel}<p>{platformLabel}</p>{/if}
     {#if game.matchedAppId}
       <p class="muted">Showing stores and achievements for {game.editions?.find(item => item.appid === game.matchedAppId)?.name ?? 'Steam'} · App {game.matchedAppId}</p>
     {/if}
@@ -162,7 +175,7 @@
     {#if game.appid && game.shortDescription}<p class="manual-description">{game.shortDescription}</p>{/if}
     <div class="pricing">
       {#if sale > 0}<span class="sale">−{sale}%</span>{#if headline.priceOverview?.initialFormatted}<s>{headline.priceOverview.initialFormatted}</s>{/if}{/if}
-      <strong>{priceText(headline)}</strong> <small>{offer?.store ?? 'Steam'}</small>
+      <strong>{priceText(headline)}</strong> <small>{offer?.store ?? nativeStore?.name}</small>
       {#if offer?.observedAt}<small class="muted">Observed {formatDateTime(offer.observedAt)}</small>{/if}
       {#if offer?.expiry}<small>Ends {formatDateTime(offer.expiry)}</small>{/if}
     </div>
@@ -171,7 +184,7 @@
     <nav aria-label="Game Links" class="detail-links">
       {#if steamId}
       {#if achievements}<a href="#achievements" data-sveltekit-replacestate>Achievements</a>{/if}
-      <a href={`https://store.steampowered.com/app/${steamId}`} target="_blank" rel="noreferrer">Steam</a>
+      {#if nativeStore}<a href={nativeStore.url} target="_blank" rel="noreferrer">{nativeStore.name}</a>{/if}
       <a href={`https://steamdb.info/app/${steamId}`} target="_blank" rel="noreferrer">SteamDB</a>
       <a href={`https://www.protondb.com/app/${steamId}`} target="_blank" rel="noreferrer">ProtonDB</a>
       {/if}
@@ -212,10 +225,11 @@
           {:else}
             {edition.name || game.name}
           {/if}
-          {#if edition.platformName} · {edition.platformName}{/if}
+          {#if edition.platformName} · {cardLabel($registry.entries, edition.platformName)}{/if}
           {#if edition.appid}
-            · <a href={`https://store.steampowered.com/app/${edition.appid}`} target="_blank" rel="noreferrer">Steam</a>
-          {:else if edition.librarySource} · {edition.librarySource}{/if}
+            {@const store = steamStore($registry.entries, edition.appid)}
+            {#if store} · <a href={store.url} target="_blank" rel="noreferrer">{store.name}</a>{/if}
+          {/if}
           {#if edition.itadId} · <a href={itadUrl(edition.itadId)} target="_blank" rel="noreferrer">IsThereAnyDeal</a>{/if}
         </li>
       {/each}
@@ -224,12 +238,13 @@
 {/if}
 {#if !game.appid}
   <div class="detail-panels">
-    {#if game.shortDescription || game.igdbId}
+    {#if game.shortDescription || game.igdbId || platforms.length}
       <section class="panel">
         <h2>Game Details</h2>
         {#if game.shortDescription}<p class="manual-description">{game.shortDescription}</p>{/if}
-        {#if game.releaseDate?.date || game.developers?.length || game.publishers?.length}
+        {#if platforms.length || game.releaseDate?.date || game.developers?.length || game.publishers?.length}
           <dl class="specs">
+            {#if platforms.length}<dt>Systems</dt><dd>{platforms.join(' / ')}</dd>{/if}
             {#if game.releaseDate?.date}<dt>First Release</dt><dd>{game.releaseDate.date}</dd>{/if}
             {#if game.developers?.length}<dt>Developers</dt><dd>{game.developers.join(', ')}</dd>{/if}
             {#if game.publishers?.length}<dt>Publishers</dt><dd>{game.publishers.join(', ')}</dd>{/if}
