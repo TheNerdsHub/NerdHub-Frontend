@@ -36,11 +36,11 @@
   const pastEnd = $derived(!data.result?.items.length && data.criteria.page > 1)
 
   $effect(() => {
-    // A shallow navigation while the prerendered shell is hydrating would cancel
-    // the first catalog load, leaving that shell on screen indefinitely.
+    // Wait for hydration. A shallow change leaves the private URL in page.url
+    // and history metadata, so replace the route itself.
     if ((!data.result && !data.failed) || session.loading || session.canReadOwners || navigating.to) return
     const target = guestCatalogHref(page.url)
-    if (target) void goto(target, { shallow: true, replaceState: true, state: page.state })
+    if (target) void goto(target, { replace: true, reset: false, state: page.state })
   })
 
   // Keep open menus mounted while a filter change reloads the grid.
