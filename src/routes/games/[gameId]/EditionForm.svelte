@@ -87,7 +87,7 @@
   {@const manual = editor.manualFields.includes(key)}
   {@const reset = restoring.includes(key)}
   <div class="origin">
-    <small>{manual ? 'Manual' : editor.sources[key] ?? (game[key] ? 'Existing value' : 'Empty')}</small>
+    <small>Saved · {manual ? 'Manual' : editor.sources[key] ?? (game[key] ? 'Source unrecorded' : 'Empty')}</small>
     {#if manual && Object.hasOwn(editor.defaults, key)}
       <button type="button" aria-pressed={reset} onclick={() => restore(key)}>
         {reset ? 'Keep edited ' : 'Restore '}{label}
@@ -114,7 +114,7 @@
         <label for="searchAliases">Search Aliases</label>
         <textarea id="searchAliases" name="searchAliases" rows="2" maxlength="6431" aria-describedby="alias-help"
           value={asLines(game.searchAliases)}></textarea>
-        <small id="alias-help">One alternate name or abbreviation per line. Up to 32, with 200 characters each.</small>
+        <small id="alias-help">Local to this edition. One alternate name per line, up to 32 names of 200 characters each.</small>
       </div>
       <div>
         <PlatformField label="Platform" name="platformName" role="platform" bind:value={platformName} disabled={restoring.includes('platformName')} />
@@ -133,7 +133,7 @@
       <label>Game Notes
         <textarea name="notes" value={game.notes ?? ''} rows="5" maxlength="12000"
           placeholder="Recommended settings, emulator or recomp setup, and required mods"></textarea>
-        <small>Visible to everyone on the game page.</small>
+        <small>Local notes are visible to everyone on the game page.</small>
       </label>
     </div>
 
@@ -276,7 +276,7 @@
             </label>
             <PlatformField role="copy" label={'Ownership Platform ' + (i + 1)} required bind:value={link.platform} />
             <button type="button" class="danger" aria-label={`Remove Owner ${i + 1}`}
-              onclick={() => { links = links.filter(item => item.key !== link.key) }}>Remove</button>
+              onclick={() => { links = links.filter(item => item.key !== link.key); change() }}>Remove</button>
             {#if link.steamId}
               {@const saved = game.ownerPlatforms?.[link.steamId]}
               <small class="muted" id={`account-${link.key}`}>

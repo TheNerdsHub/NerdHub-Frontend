@@ -2,7 +2,7 @@
   import { untrack } from 'svelte'
   import { gameService, type IgdbMatch } from '#lib/game-service'
   import { previewLink, type Editor, type Preview } from '#lib/game-editor'
-  import { getProxyImageUrl } from '#lib/get-proxy-image'
+  import { fitHeader, getProxyImageUrl } from '#lib/get-proxy-image'
 
   let { editor, busy = $bindable(false), dirty, onSaved }: {
     editor: Editor; busy: boolean; dirty: boolean; onSaved: () => Promise<void>
@@ -74,17 +74,28 @@
     <section aria-label="Review IGDB Match" class="review">
       <h3>{preview.name} · IGDB {preview.id}</h3>
       <p>Current edition · {preview.currentName}{preview.previousId ? ' · IGDB ' + preview.previousId : ''}</p>
-      {#if preview.header}<img src={getProxyImageUrl(preview.header.url)} alt="Proposed provider header">{/if}
+      <div class="artwork">
+        {#if preview.header}
+          <img class="header" src={getProxyImageUrl(preview.header.url)} alt="Proposed provider header"
+            onload={event => fitHeader(event.currentTarget)}>
+        {/if}
+        {#if preview.portrait}
+          <img class="portrait" src={getProxyImageUrl(preview.portrait.url)} alt="Proposed provider portrait">
+        {/if}
+      </div>
       <p>{[preview.releaseDate, preview.systems?.join(', '), preview.genres?.join(', ')].filter(Boolean).join(' · ')}</p>
       <p>{preview.summary || 'No summary supplied.'}</p>
       {#if preview.developers?.length}<p>Developed by {preview.developers.join(', ')}</p>{/if}
       {#if preview.publishers?.length}<p>Published by {preview.publishers.join(', ')}</p>{/if}
       <p>Store matches · {preview.stores.join(', ') || 'None'}</p>
       {#if preview.previousId}
-        <p>Replaces synced descriptions, title, release information, tags, credits, store links and available images.
+        <p>Updates the synced title, summary, release date, genres, developers, publishers and store links.
+          Missing values can clear synced fields. Existing artwork stays when no replacement is available.
           {#if preview.id !== preview.previousId}The previous price match and its offers will be cleared.{/if}</p>
       {:else}<p>Fills missing metadata and updates linked stores.</p>{/if}
-      {#if preview.manualFields.length}<p>Manual overrides stay in place · {preview.manualFields.join(', ')}</p>{/if}
+      {#if preview.manualFields.length}
+        <p>Manual overrides stay in place · {preview.manualFields.map(key => key.replace(/[A-Z]/g, c => ' ' + c.toLowerCase())).join(', ')}</p>
+      {/if}
       {#if dirty}<p role="status">Save or discard the draft before confirming a match.</p>{/if}
       <div class="actions">
         <button class="primary" disabled={busy || dirty} onclick={confirmMatch}>Confirm IGDB Match</button>
@@ -104,5 +115,9 @@
   li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .6rem; border-top: 1px solid var(--line); padding: .6rem 0; }
   li small { display: block; }
   .review { border-left: .2rem solid var(--accent); padding: .75rem; margin-block: .85rem; overflow-wrap: anywhere; }
-  .review img { display: block; max-width: min(100%, 460px); max-height: 215px; }
+  .artwork { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; }
+  img { background: var(--hover); border-radius: .4rem; object-fit: contain; }
+  .header { width: min(100%, 460px); aspect-ratio: 460 / 215; }
+  .header:global(.wide-art) { object-fit: cover; }
+  .portrait { width: min(100%, 144px); aspect-ratio: 2 / 3; }
 </style>

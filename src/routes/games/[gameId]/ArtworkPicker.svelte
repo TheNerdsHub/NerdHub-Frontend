@@ -109,7 +109,7 @@
       <small>
         {choice?.label ?? credit?.source ?? (saved?.startsWith('/api/') ? 'Upload' : editor.sources[field] ?? (saved ? 'Existing artwork' : 'Empty'))}
         {#if !choice && credit?.imageId} · {credit.imageId}{/if}
-        {#if !choice && credit?.width} · {credit.width} × {credit.height} original{/if}
+        {#if !choice && credit?.width} · {credit.width} × {credit.height} {credit.source === 'Upload' ? 'stored' : 'original'}{/if}
         {#if choice} · Pending save{:else if editor.manualFields.includes(field)} · Manual{/if}
       </small>
       {#key url}
