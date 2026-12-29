@@ -1,11 +1,22 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { catalogChanged, catalogCriteria, catalogPage, gameHref, ownerLabels, readJson, ApiError } from '../src/lib/catalog.ts'
-import { catalogHref, restoreCatalog } from '../src/lib/catalog-preferences.ts'
+import { catalogHref, guestCatalogHref, restoreCatalog } from '../src/lib/catalog-preferences.ts'
 import { titleLabel } from '../src/lib/labels.ts'
 
 const criteria = page => catalogCriteria(new URL('https://test.invalid/games?page=' + page))
 const response = total => Response.json({ items: [], hasMore: true, total })
+
+test('guest URLs discard every private owner key without mutating filters, position or other pages', () => {
+  const input = new URL('https://test.invalid/games?owner=1&owners=2&owners=3&OWNERS=4&owners%5B0%5D=5' +
+    '&sort=owners&multiOwner=true&genres=Art&genres=Space+Sim&page=2#game-20')
+  const safe = guestCatalogHref(input)
+  assert.equal(safe, '/games?sort=owners&multiOwner=true&genres=Art&genres=Space+Sim&page=2#game-20')
+  assert.deepEqual(catalogCriteria(input).owners, ['1', '2', '3'])
+  assert.equal(guestCatalogHref(new URL(safe, input)), undefined)
+  assert.equal(guestCatalogHref(new URL('/games?owner=1', input)), '/games')
+  assert.equal(guestCatalogHref(new URL('/brackets?owner=1', input)), undefined)
+})
 
 test('library defaults to owners descending with unpriced Steam games hidden and honors explicit choices', () => {
   const defaults = restoreCatalog(new URL('https://test.invalid/games'))

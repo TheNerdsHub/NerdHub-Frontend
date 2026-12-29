@@ -5,6 +5,17 @@ export type CatalogCriteria = ReturnType<typeof catalogCriteria>
 
 const preferenceKey = 'nerdhub-catalog'
 
+// A guest's address bar, Back target and sign-in destination must not retain a member identifier.
+// Keep public criteria (including sort=owners and multiOwner), page and fragment intact.
+export function guestCatalogHref(url: Pick<URL, 'href' | 'pathname'>) {
+  if (url.pathname !== '/games' && url.pathname !== '/games/') return
+  const safe = new URL(url.href)
+  const keys = [...safe.searchParams.keys()].filter(key => /^owners?(?:\[\d*\])?$/i.test(key))
+  if (!keys.length) return
+  for (const key of keys) safe.searchParams.delete(key)
+  return safe.pathname + safe.search + safe.hash
+}
+
 export function forgetOwners() {
   const saved = getPreference<Partial<CatalogCriteria> & { owner?: string }>(preferenceKey, {})
   if (saved?.owners || saved?.owner) {
@@ -12,7 +23,10 @@ export function forgetOwners() {
     delete saved.owner
     savePreference(preferenceKey, saved)
   }
-  try { localStorage.removeItem('gamesPage_owners') } catch { /* Storage is optional. */ }
+  try {
+    localStorage.removeItem('gamesPage_owner')
+    localStorage.removeItem('gamesPage_owners')
+  } catch { /* Storage is optional. */ }
 }
 
 export function restoreCatalog(url: URL) {

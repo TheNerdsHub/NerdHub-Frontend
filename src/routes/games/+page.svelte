@@ -3,7 +3,7 @@
   import { navigating, page } from '$app/state'
   import { onDestroy } from 'svelte'
   import { catalogPage, partyConnectionLabel, partyConnections, partyModes, parsePartyPlayers, sortOptions, type Facets, type UserMapping } from '#lib/catalog'
-  import { catalogHref, saveCatalog, type CatalogCriteria } from '#lib/catalog-preferences'
+  import { catalogHref, guestCatalogHref, saveCatalog, type CatalogCriteria } from '#lib/catalog-preferences'
   import { titleLabel } from '#lib/labels'
   import GameCard from '#lib/ui/GameCard.svelte'
   import Library from '#lib/ui/Library.svelte'
@@ -34,6 +34,12 @@
   ] as const
   const total = $derived(data.result?.total)
   const pastEnd = $derived(!data.result?.items.length && data.criteria.page > 1)
+
+  $effect(() => {
+    if (session.loading || session.canReadOwners || navigating.to) return
+    const target = guestCatalogHref(page.url)
+    if (target) void goto(target, { shallow: true, replaceState: true, state: page.state })
+  })
 
   // Keep open menus mounted while a filter change reloads the grid.
   $effect(() => {
