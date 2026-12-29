@@ -1,14 +1,16 @@
 <script lang="ts">
+  import TargetForm from './TargetForm.svelte'
   import { untrack } from 'svelte'
   import { clock, minutes, money, type PriceWatch, type PriceSettings } from '#lib/wishlist'
   import { formatDateTime } from '#lib/services'
 
   let { watch, save, saving, regionChanged }: {
     watch: PriceWatch
-    save: (edit: PriceSettings) => Promise<void>
+    save: (edit: PriceSettings) => Promise<boolean>
     saving: boolean
     regionChanged: boolean
   } = $props()
+  let editing = $state<number>()
   const original = untrack(() => watch.settings)
   let enabled = $state(original.enabled)
   let quiet = $state(original.quietFrom !== null)
@@ -54,8 +56,17 @@
           <div>{target.name || `Steam App ${target.appId}`}
             <strong>{money(target.amount, watch.settings.currency)}</strong>
           </div>
-          <button disabled={saving || regionChanged} aria-label={`Remove Target for ${target.name || target.appId}`}
-            onclick={() => save({ ...watch.settings, targets: watch.settings.targets.filter(t => t.appId !== target.appId) })}>Remove</button>
+          {#if editing === target.appId && !regionChanged}
+            <TargetForm settings={watch.settings} appId={target.appId} name={target.name} {saving} {save}
+              close={() => editing = undefined} />
+          {:else}
+            <div class="actions">
+              <button disabled={saving || regionChanged} aria-label={`Edit Target for ${target.name || target.appId}`}
+                onclick={() => editing = target.appId}>Edit</button>
+              <button disabled={saving || regionChanged} aria-label={`Remove Target for ${target.name || target.appId}`}
+                onclick={() => save({ ...watch.settings, targets: watch.settings.targets.filter(t => t.appId !== target.appId) })}>Remove</button>
+            </div>
+          {/if}
         </div>
       {:else}
         <p class="muted">Open Deals &amp; Overlap to set a target price for a game.</p>
@@ -86,6 +97,7 @@
 
 <style>
   .alerts { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 1rem; }
+  .target { flex-wrap: wrap; overflow-wrap: anywhere; }
   .target, article { padding-block: .75rem; border-top: 1px solid var(--line); }
   article small { color: var(--muted); }
   .control-stack { align-content: start; }

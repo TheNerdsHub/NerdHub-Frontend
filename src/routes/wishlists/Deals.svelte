@@ -1,7 +1,8 @@
 <script lang="ts">
   import { useSession } from '#lib/session.svelte'
   import { formatDateTime } from '#lib/services'
-  import { money, wishlist, type WishlistDeal, type DealPage, type PriceWatch, type PriceSettings } from '#lib/wishlist'
+  import { money, wishlist, type DealPage, type PriceWatch, type PriceSettings } from '#lib/wishlist'
+  import TargetForm from './TargetForm.svelte'
   import Alerts from './Alerts.svelte'
 
   let { inbox, filters = $bindable(), restorePosition }: {
@@ -22,7 +23,6 @@
   let alertError = $state('')
   let notice = $state('')
   let editing = $state<number>()
-  let target = $state<number>()
 
   $effect(() => {
     if (inbox) return
@@ -60,7 +60,7 @@
   })
 
   async function save(edit: PriceSettings) {
-    if (saving) return
+    if (saving) return false
     saving = true
     notice = alertError = ''
     try {
@@ -69,8 +69,10 @@
       if (changedRegion) watchLoad++
       editing = undefined
       notice = edit.enabled ? 'Saved. Alerts are on.' : 'Saved. Turn on delivery in Price Alerts to receive matches.'
+      return true
     } catch (error) {
       alertError = error instanceof Error ? error.message : 'Could not save your price alerts.'
+      return false
     } finally { saving = false }
   }
 
@@ -83,20 +85,6 @@
       targets: reset ? [] : watch.settings.targets })
   }
 
-  function edit(game: WishlistDeal) {
-    const saved = watch?.settings.targets.find(t => t.appId === game.appId)
-    editing = game.appId
-    target = saved ? saved.amount / 100 : undefined
-    notice = ''
-  }
-  function saveTarget(event: SubmitEvent, game: WishlistDeal) {
-    event.preventDefault()
-    if (!watch || !data || target == null) return
-    const other = watch.settings.targets.filter(t => t.appId !== game.appId)
-    void save({ ...watch.settings, targets: [...other, {
-      appId: game.appId, name: game.name.slice(0, 200), amount: Math.round(target * 100),
-    }] })
-  }
 </script>
 
 {#if alertError}
@@ -184,17 +172,10 @@
           {/each}
           {#if watch && !regionChanged && item.inCatalog}
             {#if editing === item.appId}
-              <form class="control-stack" onsubmit={event => saveTarget(event, item)}>
-                <label>Target Price ({data.currency})
-                  <input type="number" inputmode="decimal" required min="0" max="1000000" step="0.01" bind:value={target}>
-                </label>
-                <div class="actions">
-                  <button class="primary" disabled={saving}>Save Target</button>
-                  <button type="button" disabled={saving} onclick={() => editing = undefined}>Cancel</button>
-                </div>
-              </form>
+              <TargetForm settings={watch.settings} appId={item.appId} name={item.name}
+                {saving} {save} close={() => editing = undefined} />
             {:else}
-              <button class="target" disabled={saving || !existing && watch.settings.targets.length >= 50} onclick={() => edit(item)}>
+              <button class="target" disabled={saving || !existing && watch.settings.targets.length >= 50} onclick={() => { editing = item.appId; notice = '' }}>
                 {existing ? `Edit Target · ${money(existing.amount, watch.settings.currency)}` : 'Set Target Price'}
               </button>
             {/if}
