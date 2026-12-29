@@ -36,7 +36,7 @@
       {:then quote}
         {#if quote}
           <blockquote><QuoteText value={quote.quoteText} /></blockquote>
-          <p>— {quote.quotedPersons.join(', ')}</p><p class="muted">Logged By: {quote.submitter}</p>
+          <p>— {quote.quotedPersons.join(', ') || 'Unknown'}</p><p class="muted">Logged By: {quote.submitter}</p>
           <p class="muted">
             <time datetime={quote.timestamp}>{formatDateTime(quote.timestamp)}</time>{#if quote.channelName} · #{quote.channelName}{/if}
           </p>
