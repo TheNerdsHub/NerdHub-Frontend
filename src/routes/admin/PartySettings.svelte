@@ -125,7 +125,7 @@
             values.editionIds = event.currentTarget.checked
               ? [...values.editionIds, edition.id] : values.editionIds.filter(id => id !== edition.id)
           }}>
-          {editionLabel(edition)}
+          {editionLabel(edition, $platforms.entries, true)}
         </label>
       {/each}
     </fieldset>

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import { editionLabel, type GameDetails, type PartyPlay } from '#lib/game-service'
+  import { platforms } from '#lib/platforms'
   import PartySettings from './PartySettings.svelte'
 
   let { game: current, busy, save, cancel }: {
@@ -16,7 +17,7 @@
   let selected = $state(matched ? matched.id : game.id)
   const edition = $derived(game.editions?.find(item => item.id === selected))
   const target = $derived(edition ? {
-    ...game, id: edition.id, name: editionLabel(edition),
+    ...game, id: edition.id, name: editionLabel(edition, $platforms.entries, true),
     editRevision: edition.editRevision, partyPlay: edition.partyPlay ?? null,
   } : game)
 </script>
@@ -25,7 +26,7 @@
   <label>Edition to Review
     <select disabled={busy} bind:value={selected}>
       {#each game.editions as item}
-        <option value={item.id}>{editionLabel(item)}</option>
+        <option value={item.id}>{editionLabel(item, $platforms.entries, true)}</option>
       {/each}
     </select>
   </label>

@@ -5,6 +5,7 @@
   import { tick, onMount } from 'svelte'
   import { catalogChanged, gameHref } from '#lib/catalog'
   import { editionLabel, type PartyPlay, type CatalogCard } from '#lib/game-service'
+  import { platforms } from '#lib/platforms'
   import { gameService, HttpError, type GameDetails } from '#lib/services'
 
   let { initialId, onRenamed }: { initialId: number; onRenamed: () => void } = $props()
@@ -91,7 +92,7 @@
   async function updatePartyPlay(partyPlay: PartyPlay | null, id: string, editRevision: number) {
     if (busy || !editing?.id) return
     const edition = editing.editions?.find(item => item.id === id)
-    const name = edition ? editionLabel(edition) : editing.name
+    const name = edition ? editionLabel(edition, $platforms.entries, true) : editing.name
     busy = true
     notice = error = ''
     try {

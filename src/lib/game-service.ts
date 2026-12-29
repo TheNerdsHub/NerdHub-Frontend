@@ -1,5 +1,6 @@
 import type { Run, JobProgress } from './jobs.ts'
 import { api, type PageResult } from './api.ts'
+import { cardLabel, findPlatform, type PlatformEntry } from './platforms.ts'
 
 export interface PartyFreeVersion {
   store: string
@@ -86,9 +87,13 @@ export interface GameEdition {
   librarySource: string | null
 }
 
-export function editionLabel(edition: GameEdition): string {
-  const source = edition.appid ? 'Steam ' + edition.appid : edition.librarySource || edition.platformName
-  return [edition.name || 'Untitled edition', source].filter(Boolean).join(' · ')
+export function editionLabel(edition: GameEdition, entries: PlatformEntry[], review = false): string {
+  const provider = edition.appid ? entries.find(entry => entry.id === 'steam') : null
+  const platform = edition.appid ? (provider?.name ?? 'App') + ' ' + edition.appid : cardLabel(entries, edition.platformName)
+  const source = review && !edition.appid && edition.librarySource
+    ? findPlatform(entries, edition.librarySource, 'source')?.name ?? edition.librarySource : null
+  return [edition.name || 'Untitled edition', platform, source && source !== platform ? 'From ' + source : null]
+    .filter(Boolean).join(' · ')
 }
 
 export interface GameMergeSuggestion {

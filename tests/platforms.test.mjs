@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { aliases, cardLabel, choices, findPlatform, spelling, steamStore } from '../src/lib/platforms.ts'
 import { draft, linkError } from '../src/lib/profile.ts'
+import { editionLabel } from '../src/lib/game-service.ts'
 
 const entry = { id: 'pc', name: 'Windows', aliases: ['PC (Windows)'], rules: [], platform: true, system: true, cardLabel: 'PC', order: 2 }
 const library = { id: 'xbox', name: 'Xbox', source: true, aliases: ['Xbox app'], rules: [], order: 1 }
@@ -17,6 +18,13 @@ test('card labels, ordered choices, aliases and services use the current registr
   assert.deepEqual(choices(entries, 'profile'), [social])
   assert.deepEqual(choices([{ ...social, retired: true }], 'profile'), [])
   assert.deepEqual(choices([], 'system'), [])
+})
+
+test('party editions distinguish the platform from the library shown in the admin review', () => {
+  const edition = { name: 'Imported', platformName: 'PC (Windows)', librarySource: 'Xbox app' }
+  assert.equal(editionLabel(edition, [entry, library]), 'Imported · PC')
+  assert.equal(editionLabel(edition, [entry, library], true), 'Imported · PC · From Xbox')
+  assert.equal(editionLabel({ ...edition, appid: 42 }, [{ id: 'steam', name: 'Renamed' }]), 'Imported · Renamed 42')
 })
 
 test('native store links bind to the provider ID and use editable labels', () => {

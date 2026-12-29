@@ -4,6 +4,7 @@
   import { HttpError } from '#lib/api'
   import { catalogChanged, partyConnectionLabel } from '#lib/catalog'
   import { editionLabel, type PartyPlay, type PartyFreeVersion, type PlayOptions } from '#lib/game-service'
+  import { platforms } from '#lib/platforms'
 
   let { game, member, admin, editing = $bindable(false) }: {
     game: GameDetails; member: boolean; admin: boolean; editing?: boolean
@@ -135,7 +136,7 @@
     {#if conflict}<button disabled={publishing} onclick={reload}>Discard Changes and Reload</button>{/if}
   {:else if reviewed.length}
     {#each reviewed as item}
-      <h3>{editionLabel(item)}</h3>
+      <h3>{editionLabel(item, $platforms.entries)}</h3>
       {@render rules(item.partyPlay)}
     {/each}
   {:else}
