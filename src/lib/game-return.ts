@@ -38,6 +38,9 @@ export function rememberGameList<T>(
       if (!saved) return
       if (!await session.revalidate(stop.signal) || stop.signal.aborted || !allowed()) return
       returning = saved
+      // SvelteKit captures a Forward traversal before its navigation hook.
+      // Keep the origin so a second Back retains this draft and link.
+      destination = saved.target
       source = saved.source
       restore(saved.state)
     },

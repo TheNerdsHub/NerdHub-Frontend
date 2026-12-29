@@ -44,7 +44,12 @@
       depth, y: window.scrollY, target, x: board?.scrollLeft,
       columns: board && Array.from(board.children, group => scrollPort(group)?.scrollTop ?? 0),
     }),
-    restore: position => { returning = position },
+    restore: position => {
+      // Forward captures this grid before beforeNavigate fires. Preserve the
+      // opened card for another Back traversal through the same history entry.
+      target = position.target
+      returning = position
+    },
   })
 
   async function append() {
