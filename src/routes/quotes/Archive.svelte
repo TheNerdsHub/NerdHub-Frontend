@@ -309,7 +309,7 @@
     </div>
   {/if}
   {#if session.canAdmin}
-    <div class="actions">
+    <div class="actions quote-admin">
       <a class="button" href={archived ? '/quotes' : '/quotes?archived=true'}>{archived ? 'Active Quotes' : 'Archived Quotes'}</a>
       <button type="button" aria-pressed={editing} onclick={() => editing ? stopEditing() : (editing = true)}>
         {editing ? 'Done Editing' : 'Edit Quotes'}
@@ -426,7 +426,12 @@
               {/each}</tbody>
             </table></div>
           {:else}
-            <div class={activeTab === 'kanban' ? 'kanban-cards' : 'quote-grid'}>
+            {@const kanban = activeTab === 'kanban'}
+            <!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users scroll each column independently.) -->
+            <div class={kanban ? 'kanban-cards' : 'quote-grid'}
+              data-column={kanban ? quotes.length < count ? 'partial' : 'complete' : undefined}
+              role={kanban ? 'group' : undefined} aria-label={kanban ? label : undefined}
+              tabindex={kanban && quotes.length > 1 ? 0 : undefined}>
               {#each quotes as quote (quote.id)}
                 <article class="panel" class:chosen={quote.id && selected.has(quote.id)}>
                   <blockquote><QuoteText value={quote.quoteText} /></blockquote>
@@ -498,7 +503,7 @@
   {#if confirmation}<p role="status">{confirmation}</p>{/if}
   {#if notice}<p role="alert" class="error">{notice}</p>{/if}
   <div role="tabpanel" id={`${uid}-panel`} aria-label={tabs.find(([value]) => value === activeTab)?.[1]}
-    aria-busy={loading} class:kanban={activeTab === 'kanban'}>
+    aria-busy={loading} class:kanban={activeTab === 'kanban' && !!single}>
     {#if error}
       <p role="alert">Quotes could not be loaded.</p>
       <button onclick={() => { revision++ }}>Try Again</button>
@@ -507,22 +512,23 @@
     {:else if !data.items.length}
       <p>{currentPage > 1 ? 'This page is outside the available results.' : single ? 'Quote unavailable.' : 'No matching quotes.'}</p>
       {#if active || search}<button onclick={reset}>Reset Filters</button>{/if}
-    {:else if activeTab === 'cards' && !single}
+    {:else if activeTab !== 'table' && !single}
       {#key data}
         <InfiniteGrid first={data} start={currentPage} label="quotes" load={loadMore} goFirst={() => setPage(1)}
           identify={quote => quote.id && quote.id + '/' + (quote.group?.label ?? '')}
-          autoLoad={canAutoLoad} children={results} />
+          kanban={activeTab === 'kanban'} autoLoad={canAutoLoad} children={results} />
       {/key}
     {:else}
       {@render results(data.items)}
     {/if}
   </div>
-  {#if data && (activeTab !== 'cards' || !data.items.length)}
+  {#if data && (activeTab === 'table' || !data.items.length)}
     <Pager page={currentPage} total={groupedTotal} hasMore={data.hasMore} change={setPage} />
   {/if}
 </Library>
 
 <style>
+  .kanban-cards:focus-visible { outline-offset: -3px; }
   .quote-group-toggle {
     background: none;
     border: 0;
@@ -557,6 +563,9 @@
     .selection strong { margin-right: auto; }
     .selection button { padding-inline: .55rem; }
     .quote-toolbar :global(button), .quote-toolbar select, .quote-toolbar strong { font-size: var(--text-small); }
+  }
+  @media (max-width: 359px) {
+    .quote-admin > *, .picker :global(button) { font-size: var(--text-small); padding-inline: .5rem; min-height: 2.75rem; }
   }
   @media (max-height: 420px) { .quote-toolbar, .selection { position: static; } }
 </style>

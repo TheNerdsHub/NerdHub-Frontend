@@ -4,7 +4,7 @@
   import type { PageResult } from '#lib/api'
 
   // Key this component by the first result so a new query owns a new request lifetime.
-  let { first, start, label, identify, load, goFirst, autoLoad, children }: {
+  let { first, start, label, identify, load, goFirst, autoLoad, kanban = false, children }: {
     first: PageResult<T>
     start: number
     label: 'games' | 'quotes'
@@ -12,6 +12,7 @@
     load: (page: number, signal: AbortSignal) => Promise<PageResult<T>>
     goFirst: () => void
     autoLoad?: (items: T[]) => boolean
+    kanban?: boolean
     children: Snippet<[T[]]>
   } = $props()
 
@@ -24,18 +25,27 @@
   let loading = $state(false)
   let failed = $state(false)
   let zone = $state<HTMLDivElement>()
-  let returning = $state<{ depth: number; y: number } | null>(null)
+  let board = $state<HTMLDivElement>()
+  let lastEdge: Element | null = null
+  type Position = { depth: number; y: number; x?: number; columns?: number[] }
+  let returning = $state<Position | null>(null)
+
+  const scrollPort = (group: Element) => group.querySelector<HTMLElement>('[data-column]')
 
   onDestroy(() => controller.abort())
   // Keep only the position in history. Refetch quotes with the current permissions on Back.
   snapshot({
     id: untrack(() => label + '-grid'),
-    capture: () => ({ depth, y: window.scrollY }),
+    capture: (): Position => ({
+      depth, y: window.scrollY, x: board?.scrollLeft,
+      columns: board && Array.from(board.children, group => scrollPort(group)?.scrollTop ?? 0),
+    }),
     restore: position => { returning = position },
   })
 
   async function append() {
     if (loading || !hasMore || controller.signal.aborted) return
+    lastEdge = board?.lastElementChild ?? null
     loading = true
     failed = false
     try {
@@ -58,33 +68,77 @@
     }
   }
 
+  function watchBoard(root: HTMLElement) {
+    const edge = root.lastElementChild
+    const column = edge && scrollPort(edge)
+    if (!edge || !column) return
+
+    // A long final column can span many batches without moving the right edge.
+    // Fetch once for that edge. Further batches require scrolling down the column.
+    let active = true
+    const across = new IntersectionObserver(entries => {
+      if (active && root.scrollWidth > root.clientWidth && entries.some(entry => entry.intersectionRatio >= .5)) {
+        void append()
+      }
+    }, { root, threshold: .5 })
+    if (edge !== lastEdge) across.observe(edge)
+    // The viewport also clips against the board, so offscreen columns stay idle.
+    const down = new IntersectionObserver(entries => {
+      if (active && entries.some(entry => entry.isIntersecting)) void append()
+    }, { rootMargin: '0px 0px 400px' })
+    if (column.dataset.column === 'partial' && column.lastElementChild) down.observe(column.lastElementChild)
+    return () => {
+      active = false
+      across.disconnect()
+      down.disconnect()
+    }
+  }
+
   $effect(() => {
     if (loading || failed) return
     if (returning) {
-      const { y } = returning
+      const { y, x, columns } = returning
       if (depth < returning.depth && hasMore) {
         void append()
         return
       }
       const frame = requestAnimationFrame(() => {
+        if (board && columns) {
+          board.scrollLeft = x ?? 0
+          lastEdge = board.lastElementChild
+          Array.from(board.children).forEach((group, index) => {
+            const column = scrollPort(group)
+            if (column && columns[index]) column.scrollTop = columns[index]
+          })
+        }
         window.scrollTo(0, y)
         returning = null
       })
       return () => cancelAnimationFrame(frame)
     }
     if (!zone || !hasMore || autoLoad?.(items) === false || typeof IntersectionObserver === 'undefined') return
+    if (kanban) return board && watchBoard(board)
+    lastEdge = null
+    let active = true
     const observer = new IntersectionObserver(entries => {
-      if (entries.some(entry => entry.isIntersecting) && !failed && !returning && autoLoad?.(items) !== false) void append()
+      if (active && entries.some(entry => entry.isIntersecting)) void append()
     }, { rootMargin: '0px 0px 600px' })
     observer.observe(zone)
-    return () => observer.disconnect()
+    return () => { active = false; observer.disconnect() }
   })
 </script>
 
 {#if start > 1}
   <div class="actions earlier"><button onclick={goFirst}>First Page</button><span class="muted">Showing results from page {start}</span></div>
 {/if}
-{@render children(items)}
+{#if kanban}
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex (Arrow keys scroll the board horizontally.) -->
+  <div class="kanban" bind:this={board} role="region" aria-label="Quote Columns" tabindex="0">
+    {@render children(items)}
+  </div>
+{:else}
+  {@render children(items)}
+{/if}
 {#if hasMore || depth > 1}
   <div class="load-zone" bind:this={zone}>
     <span role="status" class="muted">
