@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
+  import { HttpError } from '#lib/api'
   import { catalogChanged, gameHref } from '#lib/catalog'
   import { gameService, type UserMapping } from '#lib/game-service'
   import { submissions, suggestionQuery, type Source, type SubmissionOptions, type Suggestion } from '#lib/game-submissions'
@@ -55,7 +56,7 @@
   let refresh = $state(0)
   const duplicate = $derived(suggestions.some(match => match.duplicate))
   const blocked = $derived((source !== 'manual' && !providerId) ||
-    (!managing && duplicate) || (!!session.user && addMe && !options?.owner))
+    (!managing && duplicate) || (!!session.user && addMe && (!options?.owner || !options.ownerRevision)))
 
   $effect(() => {
     void refresh
@@ -124,6 +125,7 @@
     if (cover instanceof File && !cover.size && !cover.name) data.delete('Cover')
     // Unchecked HTML checkboxes are omitted. Always send the member's choice.
     data.set('AddMe', String(!!session.user && addMe))
+    if (session.user && addMe && options?.ownerRevision) data.set('ExpectedOwner', options.ownerRevision)
     error = ''
     created = null
     if (cover instanceof File && cover.size > 8 * 1024 * 1024) {
@@ -145,6 +147,10 @@
       onSaved?.()
     } catch (failure) {
       error = failure instanceof Error ? failure.message : 'Could not add the game.'
+      if (failure instanceof HttpError && failure.status === 409 && data.has('ExpectedOwner')) {
+        options = undefined
+        retry++
+      }
       refresh++
     } finally {
       saving = false

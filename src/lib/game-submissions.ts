@@ -3,7 +3,7 @@ import type { GameDetails } from './game-service.ts'
 
 const endpoint = '/api/Games/submissions'
 export type Source = 'manual' | 'steam' | 'igdb'
-export type SubmissionOptions = { igdb: boolean; owner: string | null; linked: boolean }
+export type SubmissionOptions = { igdb: boolean; owner: string | null; linked: boolean; ownerRevision: string | null }
 export type Suggestion = {
   id: string
   name: string
