@@ -3,7 +3,7 @@
   import { onMount, tick } from 'svelte'
   import ThemeSwitch from '#lib/ui/ThemeSwitch.svelte'
   import { watchCatalog } from '#lib/catalog'
-  import { afterNavigate, invalidate, onNavigate } from '$app/navigation'
+  import { afterNavigate, beforeNavigate, invalidate, onNavigate, type Navigation } from '$app/navigation'
   import { page } from '$app/state'
   import { BrowserSession, provideSession } from '#lib/session.svelte'
   import { getPreference, savePreference } from '#lib/preferences'
@@ -54,8 +54,16 @@
       system?.removeEventListener?.('change', follow)
     }
   })
-  onNavigate(({ type }) => {
-    if (type === 'popstate') return session.checkHistory()
+  function checkSession({ type, from, to, willUnload }: Navigation) {
+    // Quote filters always request a fresh member page. Catalog filters can
+    // reuse the entire result, including the owner directory and facets.
+    return !willUnload && !(type === 'goto' && from?.route.id === '/quotes' && to?.route.id === '/quotes')
+  }
+  beforeNavigate(navigation => {
+    if (checkSession(navigation)) session.prepareNavigation(navigation.complete)
+  })
+  onNavigate(navigation => {
+    if (checkSession(navigation)) return session.checkNavigation(navigation.complete)
   })
   afterNavigate(() => { navigationOpen = false; dropdown = '' })
 

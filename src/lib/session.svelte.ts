@@ -71,27 +71,29 @@ export class BrowserSession {
     else window.location.reload()
   }
 
-  // A history traversal can follow a silent cookie change without a focus,
-  // visibility or storage event. Only replay private state after a fresh check.
-  async revalidate(signal: AbortSignal) {
-    if (this.loading || this.ended || signal.aborted || !this.current) return false
+  private async sameSession(signal = AbortSignal.timeout(5_000)) {
+    if (this.loading || this.ended || signal.aborted || !this.current) return
     try {
       const data = await api.getSession<SessionData>(signal)
-      if (signal.aborted || this.ended) return false
-      if (this.current.loginEnabled !== data.loginEnabled || this.current.sessionId !== data.sessionId ||
-        this.user?.username !== data.user?.username || this.user?.isAdmin !== data.user?.isAdmin) {
-        this.invalidate()
-        return false
-      }
-      return true
-    } catch { return false } // An outage cannot verify identity or prove a sign-out.
+      if (signal.aborted || this.ended) return
+      return this.current.loginEnabled === data.loginEnabled && this.current.sessionId === data.sessionId &&
+        this.user?.username === data.user?.username && this.user?.isAdmin === data.user?.isAdmin
+    } catch { return undefined } // An outage cannot verify identity or prove a sign-out.
   }
 
-  async checkHistory() {
+  // Run alongside route loading, never on hover. A cancelled or superseded
+  // navigation must not authorize a later visit, even to the same URL.
+  private readonly checks = new WeakMap<Promise<void>, Promise<boolean | undefined>>()
+  prepareNavigation(complete: Promise<void>) {
+    if (this.user && !this.ended) this.checks.set(complete, this.sameSession())
+  }
+
+  async checkNavigation(complete: Promise<void>) {
     if (!this.user || this.ended) return
-    // History can restore a draft or reuse a cached page without a single
-    // member request. Never replay that state for an unverified session.
-    if (!await this.revalidate(AbortSignal.timeout(5_000))) this.invalidate()
+    // Links and filters can reuse private preloads just like history can
+    // restore drafts. Redirects can reach this hook without beforeNavigate.
+    // History now points at the destination, so a reset keeps that URL.
+    if (!await (this.checks.get(complete) ?? this.sameSession())) this.invalidate()
   }
 
   watch(signal: AbortSignal) {
@@ -99,7 +101,8 @@ export class BrowserSession {
     const refresh = async () => {
       if (this.loading || checking || this.ended || signal.aborted || !this.current?.loginEnabled) return
       checking = true
-      await this.revalidate(signal)
+      // Keep the active form during a transient outage on a background poll.
+      if (await this.sameSession(signal) === false) this.invalidate()
       checking = false
     }
     void readSession().then(data => {
