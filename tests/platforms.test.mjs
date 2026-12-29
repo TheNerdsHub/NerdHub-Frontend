@@ -27,6 +27,16 @@ test('native store links bind to the provider ID and use editable labels', () =>
   })
 })
 
+test('generic searches ignore platform-specific rules and match the configured role labels', () => {
+  const custom = { ...entry, store: true, storeLabel: 'Site', systemLabel: 'Device',
+    rules: [{ role: 'store', alias: 'Scoped', platformId: 'xbox' }, { role: 'source', alias: 'Other' }] }
+  assert.deepEqual(aliases(custom, 'store'), ['PC (Windows)', 'Site'])
+  assert.equal(findPlatform([custom], 'Scoped', 'store'), undefined)
+  assert.equal(findPlatform([custom], 'Site', 'store'), custom)
+  assert.equal(findPlatform([custom], 'Device', 'system'), custom)
+  assert.equal(findPlatform([custom], 'Site', 'platform'), undefined)
+})
+
 test('profile drafts preserve leading zeros, punctuation and separate URL validation', () => {
   const profile = { displayName: 'Player', platforms: { service: { username: '0001-01#42' } } }
   const form = draft(profile, [social], 42)
@@ -51,6 +61,8 @@ test('remapping an imported alias preserves other roles and never changes an imp
   const [original, scoped] = remap([shared, copy], imported, 'copy', 'pc')
   assert.deepEqual(original.aliases, ['Source'])
   assert.equal(scoped.rules[0].platformId, 'pc')
+  assert.throws(() => remap([shared, copy], imported, '', 'pc'), /every platform/)
+  assert.deepEqual(remap([original, scoped], { ...imported, entryId: 'copy' }, '', 'pc')[1].rules, [])
   assert.throws(() => remap([shared, copy], { ...imported, label: 'Original Store' }, 'copy', null))
   assert.equal(stableId(' An Example (Store) '), 'an-example-store')
   assert.deepEqual(list('  one\n\ntwo\none'), ['one', 'two'])

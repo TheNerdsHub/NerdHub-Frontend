@@ -64,17 +64,23 @@ export function choices(entries: PlatformEntry[], role: PickerRole) {
 }
 
 export function aliases(entry: PlatformEntry, role: PickerRole): string[] {
-  return [...new Set([...entry.aliases, ...entry.rules
-    .filter(rule => role === rule.role || (role === 'copy' && rule.role !== 'system'))
-    .map(rule => rule.alias)])]
+  const values = [...entry.aliases]
+  if (entry.store && entry.storeLabel && (role === 'store' || role === 'copy')) values.push(entry.storeLabel)
+  if (entry.system && entry.systemLabel && role === 'system') values.push(entry.systemLabel)
+  // Generic pickers have no edition context. A scoped spelling on another platform
+  // would offer a different seller for the same search.
+  for (const rule of entry.rules) {
+    if (!rule.platformId && (role === rule.role || (role === 'copy' && rule.role !== 'system')))
+      values.push(rule.alias)
+  }
+  return [...new Set(values)]
 }
 
 // Presentation only. The API resolves provider product identities and compatibility using its configuration revision.
 export function findPlatform(entries: PlatformEntry[], value: string | null | undefined, role: PlatformRole) {
   if (!value) return undefined
   const key = spelling(value)
-  return entries.find(entry => entry[role] && [entry.name, ...entry.aliases,
-    ...entry.rules.filter(rule => rule.role === role && !rule.platformId).map(rule => rule.alias)]
+  return entries.find(entry => entry[role] && [entry.name, ...aliases(entry, role)]
     .some(alias => spelling(alias) === key))
 }
 

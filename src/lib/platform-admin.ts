@@ -69,6 +69,9 @@ export function remap(entries: Entry[], label: ImportedLabel, target: string, pl
     ? (['source', 'platform', 'store'] as const).find(key => (next ?? previous)?.[key]) ?? 'source'
     : label.role
   const key = spelling(label.label)
+  if (platformId && !target && !previous?.rules.some(rule =>
+    rule.role === role && rule.platformId === platformId && spelling(rule.alias) === key))
+    throw new Error('This mapping applies to every platform. Uncheck the platform option to remove it.')
   return entries.map(entry => {
     const rules = entry.rules.filter(rule =>
       rule.role !== role || rule.platformId !== platformId || spelling(rule.alias) !== key)

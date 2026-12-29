@@ -71,7 +71,10 @@
     reset()
     mapping = item
     target = item.entryId ?? ''
-    scoped = !!findPlatform(entries, item.platform, 'platform') && item.role === 'source'
+    const platform = findPlatform(entries, item.platform, 'platform')
+    scoped = !!platform && (item.role === 'source' || item.role === 'store') &&
+      (!item.entryId || entries.some(entry => entry.id === item.entryId && entry.rules.some(rule =>
+        rule.platformId === platform.id && rule.role === item.role && spelling(rule.alias) === spelling(item.label))))
   }
   async function preview(next: Entry[] | undefined, title: string) {
     if (!data || busy) return
@@ -152,7 +155,7 @@
   {:else if mapping && !pending}
     <form class="panel control-stack" onsubmit={event => { event.preventDefault(); mapSpelling() }}>
       <h3>Map {mapping.label}</h3>
-      <p>{mapping.games} games · {mapping.examples.join(' · ')}</p>
+      <p>{mapping.games} {mapping.games === 1 ? 'game' : 'games'} · {mapping.examples.join(' · ')}</p>
       <label>Map To
         <select bind:value={target} required>
           <option value="">Choose an Entry</option>
@@ -161,7 +164,7 @@
           {/each}
         </select>
       </label>
-      {#if context && mapping.role === 'source'}
+      {#if context && (mapping.role === 'source' || mapping.role === 'store')}
         <label><input type="checkbox" bind:checked={scoped}> Only for {context.name}</label>
         <small>Leave this unchecked to change the general mapping. Platform-specific rules take precedence.</small>
       {/if}
