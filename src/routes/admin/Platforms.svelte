@@ -134,7 +134,9 @@
   {#if pending}
     <section class="panel" aria-label="Preview Changes">
       <h3>{pending.title}</h3>
-      <p>{pending.games} games affected · {pending.compatibility} potential compatibility changes · {pending.handles} profile fields affected</p>
+      <p>{pending.games} {pending.games === 1 ? 'game' : 'games'} affected ·
+        {pending.compatibility} potential compatibility {pending.compatibility === 1 ? 'change' : 'changes'} ·
+        {pending.handles} profile {pending.handles === 1 ? 'field' : 'fields'} affected</p>
       {#if pending.examples.length}<p>{pending.examples.join(' · ')}</p>{/if}
       <p class="muted">Original import IDs, ownership, playtime and prices stay unchanged. Only the previous configuration can be restored.</p>
       <div class="actions">
