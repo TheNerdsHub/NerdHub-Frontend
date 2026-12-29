@@ -284,7 +284,11 @@ pre { max-height: 15rem; overflow: auto; padding: .65rem; background: var(--surf
   .library-mobile .catalog-controls input { font-size: var(--text-body); }
   .back-top { position: static; display: block; margin: -4rem auto 1rem; }
   .filter-sheet[open] { display: flex; flex-direction: column; overflow: hidden; }
-  .filter-sheet .control-stack { overflow-y: auto; overscroll-behavior: contain; padding: .25rem; }
+  .filter-sheet > .control-stack {
+    min-block-size: 0; grid-auto-rows: max-content; overflow-y: auto;
+    overscroll-behavior: contain; padding: .25rem; scroll-padding-block: .5rem;
+  }
+  .filter-sheet fieldset.control-stack { min-inline-size: 0; margin-inline: 0; }
   .filter-sheet header { flex: none; }
   .pagination { gap: .4rem; }
   .pagination span { order: -1; flex-basis: 100%; text-align: center; }
