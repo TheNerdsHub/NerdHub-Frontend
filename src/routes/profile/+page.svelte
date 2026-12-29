@@ -3,6 +3,7 @@
   import { useSession } from '#lib/session.svelte'
   import { choices, loadPlatforms, platforms } from '#lib/platforms'
   import { copyHandle, draft, linkError, profiles, type Profile } from '#lib/profile'
+  import ProfileConnections from './ProfileConnections.svelte'
   import MemberDirectory from './MemberDirectory.svelte'
   import Access from '#lib/ui/Access.svelte'
   import { HttpError } from '#lib/api'
@@ -115,20 +116,8 @@
           <button class="primary" bind:this={editButton} onclick={startEdit}>Edit Profile</button>
         {/if}
       </section>
-      {#if current?.accounts}
-        <section class="panel">
-          <h2>Linked Accounts</h2>
-          {#each current.accounts.steamAccounts ?? [current.accounts] as account (account.steamId)}
-            <p>
-              {account.steamId === current.accounts.steamId ? 'Steam' : 'Steam Alt'} ·
-              <a href={'https://steamcommunity.com/profiles/' + account.steamId} target="_blank" rel="noopener noreferrer">{account.username}</a>
-            </p>
-          {/each}
-          {#if current.accounts.discordId}
-            <p>Discord · <a href={'https://discord.com/users/' + current.accounts.discordId} target="_blank" rel="noopener noreferrer">{current.accounts.discordId}</a></p>
-          {/if}
-          <small class="muted">Managed in Admin → Accounts. You can leave these profile fields blank.</small>
-        </section>
+      {#if current?.connections && !editing}
+        <ProfileConnections status={current.connections} accounts={current.accounts} refresh={() => reload++} />
       {/if}
       {#if $platforms.error}
         <p class="error" role="alert">{$platforms.error} <button type="button" onclick={loadPlatforms}>Retry</button></p>

@@ -5,6 +5,7 @@
   import { libraryAppIds } from '#lib/jobs'
   import { gameService, hasSteamId, type AccountMapping, type UserMapping } from '#lib/game-service'
   import JobRunner from '#lib/ui/JobRunner.svelte'
+  import ConnectionReviews from './ConnectionReviews.svelte'
   import SyncFailures from './SyncFailures.svelte'
   import OwnerActions from '#lib/ui/OwnerActions.svelte'
 
@@ -156,7 +157,7 @@
 
 <div class="accounts">
   <section class="panel users">
-    <div class="section-heading"><h2>Linked Accounts ({mappings.length})</h2></div>
+    <div class="section-heading"><h2>Linked Accounts ({mappings.length})</h2><ConnectionReviews /></div>
     <div class="actions">
       <button disabled={!steamAccounts.length} onclick={selectAll}>Select All</button>
       {#if selected.size > 0}

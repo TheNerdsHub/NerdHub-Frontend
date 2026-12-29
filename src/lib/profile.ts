@@ -1,7 +1,7 @@
 import { api } from './api.ts'
 import type { PlatformEntry } from './platforms.ts'
+import type { ConnectionStatus, LinkedAccounts } from './connections.ts'
 
-type SteamAccount = { steamId: string; username: string }
 type Handle = { username?: string | null; url?: string | null }
 export type MemberSearch = {
   members: { displayName: string; platforms: Partial<Record<string, Handle>> }[]
@@ -10,7 +10,8 @@ export type MemberSearch = {
 export type Profile = {
   displayName: string
   revision: number
-  accounts?: SteamAccount & { discordId?: string | null; steamAccounts?: SteamAccount[] | null }
+  accounts?: LinkedAccounts
+  connections?: ConnectionStatus
   platforms: Partial<Record<string, Handle & { shared?: boolean }>>
 }
 
