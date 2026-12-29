@@ -26,4 +26,12 @@ test('only explicit visibility choices travel with trimmed display handles', asy
     },
   })
   assert.equal(source.platforms.steam.shared, true)
+  form.makeAllPrivate = true
+  form.platforms.forEach(field => field.shared = false)
+  assert.equal((await profiles.save(1, form)).makeAllPrivate, true)
+  form.platforms[1].shared = true
+  const reselected = await profiles.save(1, form)
+  assert.equal(reselected.clearHiddenShares, true)
+  assert.equal(reselected.makeAllPrivate, undefined)
+  assert.equal(reselected.platforms.discord.shared, true)
 })

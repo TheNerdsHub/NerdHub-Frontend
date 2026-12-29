@@ -52,7 +52,9 @@ export const profiles = {
     api.get<MemberSearch>('/api/profile/members?' + new URLSearchParams({ name, page: String(page) }), signal),
   save: (revision: number, form: ReturnType<typeof draft>) => api.put<Profile>('/api/profile', {
     revision, platformRevision: form.platformRevision, displayName: form.displayName.trim(),
-    makeAllPrivate: form.makeAllPrivate,
+    // An explicit opt-in after Make All Private must not restore hidden shares.
+    ...(form.makeAllPrivate && form.platforms.some(item => item.shared)
+      ? { clearHiddenShares: true } : { makeAllPrivate: form.makeAllPrivate }),
     platforms: Object.fromEntries(form.platforms.map(({ key, username, url, shared }) =>
       [key, { username: username.trim() || null, url: url.trim() || null, shared }])),
   }),

@@ -155,8 +155,7 @@
                   <small class="error" id={item.key + '-error'}>{error}</small>
                 </label>
                 <label class="share">
-                  <input type="checkbox" checked={item.shared}
-                    onchange={event => { item.shared = event.currentTarget.checked; form.makeAllPrivate = false }}>
+                  <input type="checkbox" bind:checked={item.shared}>
                   Share with signed-in members
                 </label>
               </fieldset>
@@ -173,7 +172,7 @@
             {:else}
               <p>Your profile will stay out of member search.</p>
             {/if}
-            <button type="button" disabled={saving || form.makeAllPrivate}
+            <button type="button" disabled={saving || (form.makeAllPrivate && !form.platforms.some(item => item.shared))}
               onclick={() => { form.platforms.forEach(item => item.shared = false); form.makeAllPrivate = true }}>
               Make All Private
             </button>
