@@ -5,24 +5,26 @@
   import { choices, platforms } from '#lib/platforms'
   import PlatformField from '#lib/ui/PlatformField.svelte'
 
-  let { game, busy, save, cancel }: {
+  let { game, busy, save, cancel, suggestedMod }: {
     game: GameDetails; busy: boolean; save: (profile: PartyPlay | null) => Promise<void>; cancel: () => void
+    suggestedMod?: string
   } = $props()
   const original = untrack(() => game.partyPlay)
+  const suggestion = untrack(() => suggestedMod?.trim())
   const systems = $derived(choices($platforms.entries, 'system'))
   const modes = ['Native', 'Mod Only', 'Native and Mod', 'Solo'] as const
   let type = $state<typeof modes[number]>(original?.solo ? 'Solo' : original?.mod
     ? original.minPlayers ? 'Native and Mod' : 'Mod Only' : 'Native')
   let nativeMin = $state(original?.minPlayers ?? 2)
   let nativeMax = $state(original?.maxPlayers ?? 4)
-  let modMin = $state(original?.mod?.minPlayers ?? (original?.mod ? (original.maxPlayers ?? 4) + 1 : 2))
-  let modMax = $state(original?.mod?.maxPlayers ?? 4)
-  let name = $state(original?.mod?.name ?? '')
+  let modMin = $state(original?.mod?.minPlayers ?? (original?.mod ? (original.maxPlayers ?? 4) + 1 : suggestion ? undefined : 2))
+  let modMax = $state(original?.mod?.maxPlayers ?? (suggestion ? undefined : 4))
+  let name = $state(original?.mod?.name ?? (suggestion && suggestion.length <= 100 && !original?.mod ? suggestion : ''))
   let version = $state(original?.mod?.version ?? '')
   let setupUrl = $state(original?.mod?.setupUrl ?? '')
   let allPlayers = $state(original?.mod?.allPlayers ?? true)
-  const native = $derived(type === 'Native' || type === 'Native and Mod')
-  const modded = $derived(type === 'Mod Only' || type === 'Native and Mod')
+  const native = $derived(!suggestion && (type === 'Native' || type === 'Native and Mod'))
+  const modded = $derived(!!suggestion || type === 'Mod Only' || type === 'Native and Mod')
   const freeVersion = () => ({ store: '', withAds: false, adFreePrice: '', systems: [] as string[] })
   const options = (spec?: Partial<PlayOptions>, defaults?: PartyPlay | null) => ({
     connection: normalizePartyConnection(spec?.connection ?? defaults?.connection ?? 'online'),
@@ -35,7 +37,8 @@
       .filter(id => game.editions?.some(item => item.id === id && id !== game.id)),
   })
   const base = $state(options(original ?? undefined))
-  const mod = $state(options(original?.mod ? { ...original.mod, singleCopy: original.mod.singleCopy ?? undefined } : undefined, original))
+  const mod = $state(options(original?.mod ? { ...original.mod, singleCopy: original.mod.singleCopy ?? undefined } : undefined,
+    suggestion && !original?.mod ? undefined : original))
   let additionalModes = $state((original?.additionalModes ?? []).map(mode => ({
     minPlayers: mode.minPlayers, maxPlayers: mode.maxPlayers, options: options(mode),
   })))
@@ -51,7 +54,14 @@
   }
   function submit(event: SubmitEvent) {
     event.preventDefault()
-    if (type === 'Solo') return void save({ solo: true, singleCopy: false })
+    if (!suggestion && type === 'Solo') return void save({ solo: true, singleCopy: false })
+    const settings = modded && modMin != null && modMax != null ? {
+      minPlayers: modMin, maxPlayers: modMax, allPlayers, name: name.trim(),
+      version: version.trim() || undefined, setupUrl: setupUrl.trim() || undefined, ...fields(mod),
+    } : undefined
+    if (modded && !settings) return
+    // The duplicate-review shortcut edits only the chosen edition's mod.
+    if (suggestion) return void save({ singleCopy: false, ...original, solo: false, mod: settings })
     void save({
       ...(native ? { minPlayers: nativeMin, maxPlayers: nativeMax, ...fields(base) } : { singleCopy: false }),
       ...(native && additionalModes.length > 0 && {
@@ -59,8 +69,7 @@
           ...fields(mode.options), connection: mode.options.connection, minPlayers: mode.minPlayers, maxPlayers: mode.maxPlayers,
         })) satisfies PartyNativeMode[],
       }),
-      ...(modded && { mod: { minPlayers: modMin, maxPlayers: modMax, allPlayers,
-        name: name.trim(), version: version.trim() || undefined, setupUrl: setupUrl.trim() || undefined, ...fields(mod) } }),
+      ...(settings && { mod: settings }),
     })
   }
 </script>
@@ -136,9 +145,22 @@
   <fieldset class="control-stack" disabled={busy} aria-label={`Party Settings for ${game.name}`}>
     <legend>Party Settings</legend>
     <strong>{game.name}</strong>
-    <label>How Can People Play?
-      <select bind:value={type}>{#each modes as mode}<option value={mode}>{mode}</option>{/each}</select>
-    </label>
+    {#if suggestion}
+      <p>Suggested mod <strong>{suggestion}</strong>. Verify how it works before saving.</p>
+      {#if original?.solo}
+        <label><input type="checkbox" required> Replace Solo with Mod Only</label>
+      {:else if original?.mod}
+        <p>This edition already has a mod. Only one can be saved. Check the current settings before making a change.</p>
+      {:else if original?.minPlayers}
+        <p>Native multiplayer settings will stay unchanged.</p>
+      {:else}
+        <p>Saving will mark this edition as Mod Only.</p>
+      {/if}
+    {:else}
+      <label>How Can People Play?
+        <select bind:value={type}>{#each modes as mode}<option value={mode}>{mode}</option>{/each}</select>
+      </label>
+    {/if}
     {#if native}
       <h3>Without Mods</h3>
       <div class="range">
@@ -166,7 +188,7 @@
       <h3>With a Mod</h3>
       <div class="range">
         <label>Mod Minimum<input required min="2" max="2147483647" type="number" bind:value={modMin}></label>
-        <label>Mod Maximum<input required min={modMin} max="2147483647" type="number" bind:value={modMax}></label>
+        <label>Mod Maximum<input required min={modMin ?? 2} max="2147483647" type="number" bind:value={modMax}></label>
       </div>
       <label>Mod Name<input required maxlength="100" bind:value={name}></label>
       <label>Tested Version<input maxlength="80" bind:value={version}></label>
@@ -179,7 +201,7 @@
     <p class="muted">Discord suggests confirmed Online and Remote Play modes.</p>
     <div class="actions">
       <button type="submit" class="primary">Save Party Settings</button>
-      {#if original}<button type="button" onclick={() => save(null)}>Mark Unreviewed</button>{/if}
+      {#if original && !suggestion}<button type="button" onclick={() => save(null)}>Mark Unreviewed</button>{/if}
       <button type="button" onclick={cancel}>Cancel</button>
     </div>
   </fieldset>

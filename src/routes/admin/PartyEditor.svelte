@@ -4,9 +4,10 @@
   import { platforms } from '#lib/platforms'
   import PartySettings from './PartySettings.svelte'
 
-  let { game: current, busy, save, cancel, initialEdition }: {
+  let { game: current, busy, save, cancel, initialEdition, suggestedMod }: {
     game: GameDetails
     initialEdition?: string
+    suggestedMod?: string
     busy: boolean
     save: (profile: PartyPlay | null, id: string, revision: number) => Promise<void>
     cancel: () => void
@@ -23,7 +24,7 @@
   } : game)
 </script>
 
-{#if game.editions?.length}
+{#if game.editions?.length && !suggestedMod}
   <label>Edition to Review
     <select disabled={busy} bind:value={selected}>
       {#each game.editions as item}
@@ -34,7 +35,7 @@
   <p class="muted">{target.partyPlay ? 'Reviewed' : 'Unreviewed'} · Switching editions discards unsaved edits.</p>
 {/if}
 {#key target.id}
-  <PartySettings game={target} {busy} {cancel} save={profile => save(profile, target.id!, target.editRevision)} />
+  <PartySettings game={target} {busy} {cancel} {suggestedMod} save={profile => save(profile, target.id!, target.editRevision)} />
 {/key}
 
 <style>
