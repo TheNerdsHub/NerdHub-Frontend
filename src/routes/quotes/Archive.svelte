@@ -13,6 +13,7 @@
   import Pager from '#lib/ui/Pager.svelte'
   import QuoteText from '#lib/ui/QuoteText.svelte'
   import MergeSpeakers from './MergeSpeakers.svelte'
+  import ReassignSpeakers from './ReassignSpeakers.svelte'
 
   let { archived }: { archived: boolean } = $props()
   const session = useSession()
@@ -36,6 +37,7 @@
   let search = $state(initial.search)
   let editing = $state(false)
   let deleting = $state('')
+  let reassigning = $state('')
   let saving = $state(false)
   let selecting = $state<AbortController | null>(null)
   const selected = new SvelteSet<string>()
@@ -227,7 +229,15 @@
   }
   function stopEditing() {
     clearSelection()
+    reassigning = ''
     editing = false
+  }
+  function reassigned() {
+    reassigning = ''
+    clearSelection()
+    notice = ''
+    confirmation = 'Updated speakers for one quote.'
+    revision++
   }
   async function selectQuotes(scope: 'visible' | { person: string }) {
     if (!canEdit || busy) return
@@ -380,6 +390,7 @@
           onchange={event => event.currentTarget.checked ? selected.add(id) : selected.delete(id)}>
         Select
       </label>
+      <button type="button" disabled={busy} onclick={() => { reassigning = id }}>Reassign Speakers</button>
       <button class="danger" type="button" disabled={busy} title="Delete Quote" aria-label="Delete Quote" onclick={() => void remove(quote)}>Delete</button>
     </div>
   {/if}
@@ -526,6 +537,10 @@
     <Pager page={currentPage} total={groupedTotal} hasMore={data.hasMore} change={setPage} />
   {/if}
 </Library>
+
+{#if canEdit && reassigning}
+  <ReassignSpeakers id={reassigning} close={() => { reassigning = '' }} saved={reassigned} />
+{/if}
 
 <style>
   .kanban-cards:focus-visible { outline-offset: -3px; }

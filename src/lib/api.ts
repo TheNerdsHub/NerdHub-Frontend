@@ -90,6 +90,11 @@ export const api = {
     await requireSuccess(response, endpoint, 'PUT')
     return response.json()
   },
+  async patch<T>(endpoint: string, data: unknown): Promise<T> {
+    const response = await write(endpoint, { method: 'PATCH', body: JSON.stringify(data) })
+    await requireSuccess(response, endpoint, 'PATCH')
+    return response.json()
+  },
   async postEmpty(endpoint: string, data?: unknown): Promise<void> {
     const response = await write(endpoint, { method: 'POST', body: JSON.stringify(data) })
     await requireSuccess(response, endpoint, 'POST')

@@ -20,6 +20,28 @@ export interface SpeakerList {
   rules: { source: string; target: string }[]
 }
 
+export interface SpeakerSource {
+  revision: number
+  aliasRevision: number
+  archived: boolean
+  quoteText: string
+  quotedPersons: string[]
+  resolvedPersons: string[]
+}
+
+export interface SpeakerAssignment {
+  sourceIndex: number | null
+  name: string
+}
+
+export interface ReassignmentPreview {
+  token: string
+  after: Pick<SpeakerSource, 'quotedPersons' | 'resolvedPersons' | 'quoteText'> & {
+    changedLines: number[]
+    reviewLines: number[]
+  }
+}
+
 export const quoteService = {
   getPage: (params: URLSearchParams, signal?: AbortSignal, archived = false) =>
     api.get<PageResult<Quote> & { groupedTotal?: number | null }>(`/api/Quotes/${archived ? 'archived/' : ''}page?${params}`, signal),
@@ -40,6 +62,16 @@ export const quoteService = {
 
   changeSpeaker: (source: string, target: string | null, revision: number) =>
     api.put<{ revision: number }>('/api/Quotes/speakers', { source, target, revision }),
+
+  speakerSource: (id: string) => api.get<SpeakerSource>(`/api/Quotes/${id}/speakers`),
+
+  previewReassignment: (id: string, source: SpeakerSource, speakers: SpeakerAssignment[], updateDialogue: boolean) =>
+    api.post<ReassignmentPreview>(`/api/Quotes/${id}/speakers/preview`, {
+      revision: source.revision, aliasRevision: source.aliasRevision, speakers, updateDialogue,
+    }),
+
+  reassignSpeakers: (id: string, revision: number, token: string) =>
+    api.patch<{ revision: number }>(`/api/Quotes/${id}/speakers`, { revision, token }),
 
   getQuoteOfTheDay: () => api.get<Quote>('/api/Quotes/daily'),
 
