@@ -1,5 +1,5 @@
 <script lang="ts" generics="T">
-  import { snapshot } from '$app/navigation'
+  import { beforeNavigate, snapshot } from '$app/navigation'
   import { onDestroy, untrack, type Snippet } from 'svelte'
   import type { PageResult } from '#lib/api'
 
@@ -27,17 +27,21 @@
   let zone = $state<HTMLDivElement>()
   let board = $state<HTMLDivElement>()
   let lastEdge: Element | null = null
-  type Position = { depth: number; y: number; x?: number; columns?: number[] }
+  type Position = { depth: number; y: number; x?: number; columns?: number[]; target?: string }
   let returning = $state<Position | null>(null)
+  let target: string | undefined
 
   const scrollPort = (group: Element) => group.querySelector<HTMLElement>('[data-column]')
 
   onDestroy(() => controller.abort())
+  beforeNavigate(({ to }) => {
+    target = label === 'games' && to?.route.id === '/games/[gameId]' ? to.url.pathname : undefined
+  })
   // Keep only the position in history. Refetch quotes with the current permissions on Back.
   snapshot({
     id: untrack(() => label + '-grid'),
     capture: (): Position => ({
-      depth, y: window.scrollY, x: board?.scrollLeft,
+      depth, y: window.scrollY, target, x: board?.scrollLeft,
       columns: board && Array.from(board.children, group => scrollPort(group)?.scrollTop ?? 0),
     }),
     restore: position => { returning = position },
@@ -97,7 +101,7 @@
   $effect(() => {
     if (loading || failed) return
     if (returning) {
-      const { y, x, columns } = returning
+      const { y, x, columns, target } = returning
       if (depth < returning.depth && hasMore) {
         void append()
         return
@@ -110,6 +114,10 @@
             const column = scrollPort(group)
             if (column && columns[index]) column.scrollTop = columns[index]
           })
+        }
+        if (target && label === 'games') {
+          document.querySelector<HTMLAnchorElement>(`.games-grid a[href="${CSS.escape(target)}"]`)
+            ?.focus({ preventScroll: true })
         }
         window.scrollTo(0, y)
         returning = null
