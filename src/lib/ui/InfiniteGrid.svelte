@@ -4,13 +4,14 @@
   import type { PageResult } from '#lib/api'
 
   // Key this component by the first result so a new query owns a new request lifetime.
-  let { first, start, label, identify, load, goFirst, children }: {
+  let { first, start, label, identify, load, goFirst, autoLoad, children }: {
     first: PageResult<T>
     start: number
     label: 'games' | 'quotes'
     identify: (item: T) => string | number | undefined
     load: (page: number, signal: AbortSignal) => Promise<PageResult<T>>
     goFirst: () => void
+    autoLoad?: (items: T[]) => boolean
     children: Snippet<[T[]]>
   } = $props()
 
@@ -71,9 +72,9 @@
       })
       return () => cancelAnimationFrame(frame)
     }
-    if (!zone || !hasMore || typeof IntersectionObserver === 'undefined') return
+    if (!zone || !hasMore || autoLoad?.(items) === false || typeof IntersectionObserver === 'undefined') return
     const observer = new IntersectionObserver(entries => {
-      if (entries.some(entry => entry.isIntersecting) && !failed && !returning) void append()
+      if (entries.some(entry => entry.isIntersecting) && !failed && !returning && autoLoad?.(items) !== false) void append()
     }, { rootMargin: '0px 0px 600px' })
     observer.observe(zone)
     return () => observer.disconnect()

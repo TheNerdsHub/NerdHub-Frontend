@@ -39,7 +39,8 @@
   let saving = $state(false)
   let selecting = $state<AbortController | null>(null)
   const selected = new SvelteSet<string>()
-  const collapsedGroups = new SvelteSet<string>()
+  let collapsedByDefault = $state(false)
+  const groupExceptions = new SvelteSet<string>()
   let counted = ''
   const canEdit = $derived(editing && session.canAdmin)
   const busy = $derived(!!deleting || saving || !!selecting)
@@ -53,11 +54,11 @@
   const groupBy = $derived(filters.sort === 'quoteCount' ? 'quotedPersons' : preferredGroup)
   snapshot({ id: 'quote-group', capture: () => preferredGroup, restore: value => { preferredGroup = value } })
   snapshot({
-    id: 'quote-collapsed-groups',
-    capture: () => [...collapsedGroups],
-    restore: keys => {
-      collapsedGroups.clear()
-      for (const key of keys) collapsedGroups.add(key)
+    id: 'quote-group-visibility',
+    capture: () => ({ collapsedByDefault, exceptions: [...groupExceptions] }),
+    restore: state => {
+      setAllCollapsed(state.collapsedByDefault)
+      for (const key of state.exceptions) groupExceptions.add(key)
     },
   })
   let data = $state.raw<PageResult<Quote> | null>(null)
@@ -101,6 +102,7 @@
       previousPeople = people
       if (persons.length !== filters.persons.length) {
         clearSelection()
+        setAllCollapsed(false)
         filters = { ...filters, persons }
         savePreference(filtersKey, filters)
         navigate(params => params.delete('page'))
@@ -155,6 +157,21 @@
     return quoteService.getPage(request, signal, archived)
   }
 
+  function setAllCollapsed(value: boolean) {
+    collapsedByDefault = value
+    groupExceptions.clear()
+  }
+  function groupKey(label: string) {
+    return groupBy + '/' + label.toLowerCase()
+  }
+  function isCollapsed(key: string) {
+    return collapsedByDefault !== groupExceptions.has(key)
+  }
+  function canAutoLoad(items: Quote[]) {
+    const last = items.at(-1)?.group
+    return last ? !isCollapsed(groupKey(last.label)) : !collapsedByDefault
+  }
+
   function navigate(update: (params: URLSearchParams) => void, replace = true) {
     const url = new URL(page.url.href)
     writeQuoteFilters(url.searchParams, filters)
@@ -166,7 +183,10 @@
   }
   function update(patch: Partial<QuoteFilters>) {
     clearTimeout(timer)
-    clearSelection()
+    if (search !== filters.search || Object.keys(patch).some(key => key !== 'sort' && key !== 'descending')) {
+      clearSelection()
+      setAllCollapsed(false)
+    }
     notice = confirmation = ''
     filters = { ...filters, search, ...patch }
     if (!archived) savePreference(filtersKey, filters)
@@ -281,6 +301,12 @@
 }} />
 
 {#snippet actions()}
+  {#if !single && data?.items.length}
+    <div class="actions" role="group" aria-label="Quote Groups">
+      <button type="button" aria-controls={uid + '-panel'} onclick={() => setAllCollapsed(true)}>Collapse All</button>
+      <button type="button" aria-controls={uid + '-panel'} onclick={() => setAllCollapsed(false)}>Expand All</button>
+    </div>
+  {/if}
   {#if session.canAdmin}
     <div class="actions">
       <a class="button" href={archived ? '/quotes' : '/quotes?archived=true'}>{archived ? 'Active Quotes' : 'Archived Quotes'}</a>
@@ -361,8 +387,8 @@
 {#snippet results(items: Quote[])}
   {#each groupQuotes(items, groupBy, !!single) as [label, quotes] (label)}
     {@const count = quotes[0].group?.total ?? quotes.length}
-    {@const key = groupBy + '/' + label.toLowerCase()}
-    {@const collapsed = !single && collapsedGroups.has(key)}
+    {@const key = groupKey(label)}
+    {@const collapsed = !single && isCollapsed(key)}
     {@const groupId = uid + '-group-' + encodeURIComponent(key)}
     <section class="quote-group">
       <div class="section-heading">
@@ -370,7 +396,7 @@
           <h2>
             {#if !single}
               <button class="quote-group-toggle" type="button" aria-expanded={!collapsed} aria-controls={groupId}
-                onclick={() => collapsed ? collapsedGroups.delete(key) : collapsedGroups.add(key)}>
+                onclick={() => groupExceptions.has(key) ? groupExceptions.delete(key) : groupExceptions.add(key)}>
                 <span aria-hidden="true">{collapsed ? '▸' : '▾'}</span> {label}
               </button>
             {:else}
@@ -483,7 +509,8 @@
     {:else if activeTab === 'cards' && !single}
       {#key data}
         <InfiniteGrid first={data} start={currentPage} label="quotes" load={loadMore} goFirst={() => setPage(1)}
-          identify={quote => quote.id && quote.id + '/' + (quote.group?.label ?? '')} children={results} />
+          identify={quote => quote.id && quote.id + '/' + (quote.group?.label ?? '')}
+          autoLoad={canAutoLoad} children={results} />
       {/key}
     {:else}
       {@render results(data.items)}
