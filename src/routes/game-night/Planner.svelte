@@ -3,6 +3,7 @@
   import { api, formatDateTime, type UserMapping } from '#lib/services'
   import type { GameOffer, PartyPlay } from '#lib/game-service'
   import PlatformField from '#lib/ui/PlatformField.svelte'
+  import { rememberGameList } from '#lib/game-return'
   import { ownerLabels } from '#lib/catalog'
 
   type Pick = {
@@ -10,7 +11,7 @@
     buyersNeeded: number; free: boolean; unknown: boolean; reason: string; offer: GameOffer | null
     mode: { unverified: boolean; minPlayers: number | null; maxPlayers: number | null; connection: string; edition: string | null; stores: string[]; mod: PartyPlay['mod'] }
   }
-  type Results = { items: Pick[]; total: number; page: number; last: number }
+  type Results = { checkedPicks: Pick[]; items: Pick[]; total: number; page: number; last: number }
   let labels = $state<UserMapping[]>([])
   let loading = $state(true)
   let loadFailed = $state(false)
@@ -31,6 +32,9 @@
   let busy = $state(false)
   let error = $state('')
   let published = $state(false)
+  let invalid = $state<string[]>([])
+  let changed = $state<string[]>([])
+  let checkingPicks = $state(false)
   let heading = $state<HTMLHeadingElement>()
   const stop = new AbortController()
   const plan = $derived({ players, size: size ?? players.length, mods, store, maxBuyers, allowUnknown, inPerson, status: mods === 'include' ? status : 'confirmed' })
@@ -39,6 +43,25 @@
   const group = (match: Pick) => match.mode.unverified ? 'Unverified Games' : match.unknown ? 'Unverified Crossplay' : match.buyersNeeded ? 'Needs Purchases'
     : match.host ? 'Needs a Host' : 'Playable Now'
   const groups = ['Playable Now', 'Needs a Host', 'Needs Purchases', 'Unverified Crossplay', 'Unverified Games']
+
+  const restorePosition = rememberGameList('game-night', () => ({
+    players: [...players], size, filter, mods, store, status, maxBuyers, allowUnknown, inPerson,
+    page: results?.page, saved: $state.snapshot(saved),
+  }), draft => {
+    players = draft.players
+    size = draft.size
+    filter = draft.filter
+    mods = draft.mods
+    store = draft.store
+    status = draft.status
+    maxBuyers = draft.maxBuyers
+    allowUnknown = draft.allowUnknown
+    inPerson = draft.inPerson
+    saved = draft.saved
+    checkingPicks = saved.length > 0
+    if (draft.page) void find(draft.page, true)
+    else void restorePosition()
+  })
 
   async function load() {
     loading = true
@@ -57,27 +80,45 @@
   function reset() {
     results = undefined
     saved = []
+    invalid = []
+    changed = []
+    checkingPicks = false
     published = false
     error = ''
   }
-  async function find(page = 1) {
+  async function find(page = 1, restoring = false) {
     if (!valid || busy) return
     busy = true
     error = ''
     try {
-      results = await api.post<Results>('/api/party/plan?page=' + page, plan)
+      const response = await api.post<Results>('/api/party/plan?page=' + page, {
+        ...plan, checkPicks: saved.map(item => item.id),
+      })
+      if (stop.signal.aborted) return
+      results = response
+      const refreshed = new Map(response.checkedPicks.map(item => [item.id, item]))
+      invalid = saved.filter(item => !refreshed.has(item.id)).map(item => item.id)
+      changed = saved.filter(item => {
+        const current = refreshed.get(item.id)
+        return current && JSON.stringify(item) !== JSON.stringify(current)
+      }).map(item => item.name)
+      saved = saved.map(item => refreshed.get(item.id) ?? item)
+      checkingPicks = false
       await tick()
-      heading?.focus()
+      if (restoring) await restorePosition(heading)
+      else heading?.focus()
     } catch (failure) {
       error = failure instanceof Error ? failure.message : 'Could not load matches.'
     } finally { busy = false }
   }
   function toggle(pick: Pick) {
     published = false
+    invalid = invalid.filter(id => id !== pick.id)
+    changed = changed.filter(name => name !== pick.name)
     saved = saved.some(item => item.id === pick.id) ? saved.filter(item => item.id !== pick.id) : [...saved, pick]
   }
   async function create() {
-    if (!saved.length || busy) return
+    if (!saved.length || busy || invalid.length || checkingPicks) return
     busy = true
     published = false
     error = ''
@@ -159,8 +200,15 @@
             <button disabled={busy} onclick={() => toggle(match)} aria-label={'Remove ' + match.name}>{match.name} ×</button>
           {/each}
         </div>
+        {#if checkingPicks}
+          <p role="status">Run Find Games to verify these picks before sharing.</p>
+        {:else if invalid.length}
+          <p role="alert">No longer available for this group. Remove {saved.filter(item => invalid.includes(item.id)).map(item => item.name).join(', ')} before saving.</p>
+        {:else if changed.length}
+          <p role="status">Match details changed for {changed.join(', ')}. Review the updated matches before saving.</p>
+        {/if}
         <p class="muted">Everyone can view the saved list here or with /shortlist in Discord. Player names stay private.</p>
-        <button disabled={busy || !shared || published} onclick={create}>{shared?.items.length ? 'Replace Group Shortlist' : 'Save Group Shortlist'}</button>
+        <button disabled={busy || !shared || published || checkingPicks || !!invalid.length} onclick={create}>{shared?.items.length ? 'Replace Group Shortlist' : 'Save Group Shortlist'}</button>
         {#if published}<p role="status">Group shortlist saved.</p>{/if}
       </section>
     {/if}
