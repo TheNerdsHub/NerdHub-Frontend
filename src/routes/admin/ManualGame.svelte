@@ -54,7 +54,8 @@
   let checkFailed = $state(false)
   let refresh = $state(0)
   const duplicate = $derived(suggestions.some(match => match.duplicate))
-  const blocked = $derived((!managing && duplicate) || (!!session.user && addMe && !options?.owner))
+  const blocked = $derived((source !== 'manual' && !providerId) ||
+    (!managing && duplicate) || (!!session.user && addMe && !options?.owner))
 
   $effect(() => {
     void refresh
@@ -86,10 +87,10 @@
     matches = null
   }
 
-  function resetProvider() {
+  function resetProvider(keep?: 'query' | 'id') {
     clearSearch()
-    providerId = ''
-    query = ''
+    if (keep !== 'id') providerId = ''
+    if (keep !== 'query') query = ''
     selectedMatch = ''
     created = null
     error = ''
@@ -98,7 +99,7 @@
   async function search() {
     const title = query.trim()
     if (!title || source === 'manual') return
-    clearSearch()
+    resetProvider('query')
     const request = pendingSearch = new AbortController()
     searching = true
     try {
@@ -162,7 +163,7 @@
   <form onsubmit={save}>
     <fieldset class="control-stack" disabled={saving} aria-label="Game Information">
       <label>Add From
-        <select bind:value={source} onchange={resetProvider}>
+        <select bind:value={source} onchange={() => resetProvider()}>
           <option value="manual">Manual Entry</option>
           <option value="steam">Steam</option>
           <option value="igdb" disabled={!igdbAvailable}>IGDB</option>
@@ -177,11 +178,11 @@
       {#if source !== 'manual'}
         <label>{source === 'steam' ? 'Steam App ID' : 'IGDB ID'}
           <input name={source === 'steam' ? 'AppId' : 'IgdbId'} required inputmode="numeric" pattern="[0-9]+"
-            bind:this={idInput} bind:value={providerId} oninput={() => { selectedMatch = '' }}>
+            bind:this={idInput} bind:value={providerId} oninput={() => resetProvider('id')}>
         </label>
         {#if selectedMatch}<p role="status">Selected {selectedMatch}</p>{/if}
         <label>Search {provider} by Title
-          <input type="search" maxlength="200" bind:value={query} oninput={clearSearch} onkeydown={event => {
+          <input type="search" maxlength="200" bind:value={query} oninput={() => resetProvider('query')} onkeydown={event => {
             if (event.key === 'Enter' && !event.isComposing) {
               event.preventDefault()
               void search()
