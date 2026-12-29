@@ -67,7 +67,7 @@
   async function save(event: SubmitEvent) {
     event.preventDefault()
     if (saving || !current) return
-    if (!form.displayName.trim() || form.platforms.some(item => linkError(item.url))) {
+    if (!form.displayName.trim() || visible.some(item => linkError(item.url))) {
       document.querySelector<HTMLInputElement>('form input[aria-invalid="true"]')?.focus()
       return
     }
@@ -139,7 +139,8 @@
           <p>Private by default. Sharing a platform shows your display name and that platform’s username and link
             to everyone signed in to this NerdHub.</p>
           {#if form.platformRevision !== $platforms.revision}
-            <p class="muted">Platform settings changed. Disabled fields will be preserved. Reopen this form to see new fields.</p>
+            <p class="muted">Platform settings changed. Disabled fields keep their saved values.
+              Editing or unsharing a disabled handle makes it private. Reopen this form to see new fields.</p>
           {/if}
           <div class="platforms">
             {#each visible as item (item.key)}
