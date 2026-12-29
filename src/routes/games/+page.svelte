@@ -36,7 +36,9 @@
   const pastEnd = $derived(!data.result?.items.length && data.criteria.page > 1)
 
   $effect(() => {
-    if (session.loading || session.canReadOwners || navigating.to) return
+    // A shallow navigation while the prerendered shell is hydrating would cancel
+    // the first catalog load, leaving that shell on screen indefinitely.
+    if ((!data.result && !data.failed) || session.loading || session.canReadOwners || navigating.to) return
     const target = guestCatalogHref(page.url)
     if (target) void goto(target, { shallow: true, replaceState: true, state: page.state })
   })
