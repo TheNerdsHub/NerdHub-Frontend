@@ -10,12 +10,12 @@ export function rememberGameList<T>(
   const session = useSession()
   const allowed = () => (id === 'manage-games' ? session.canAdmin : session.canReadOwners) &&
     (!session.loginEnabled || !!session.current?.sessionId)
-  const stop = new AbortController()
   type Position = { y: number; target: string; source?: string }
   let destination = ''
   let source: string | undefined
   let returning: Position | undefined
-  onDestroy(() => stop.abort())
+  let active = true
+  onDestroy(() => { active = false })
   beforeNavigate(navigation => {
     const { to } = navigation
     destination = to?.route.id === '/games/[gameId]' ? to.url.pathname : ''
@@ -32,11 +32,12 @@ export function rememberGameList<T>(
       session.remember(key, { state: capture(), y: window.scrollY, target: destination, source })
       return key
     },
-    restore: async key => {
+    restore: key => {
+      // The layout verifies the login before any history navigation mounts
+      // the page. A fresh document has no private entries to recall.
       if (!key || !allowed()) return
       const saved = session.recall(key) as (Position & { state: T }) | undefined
       if (!saved) return
-      if (!await session.revalidate(stop.signal) || stop.signal.aborted || !allowed()) return
       returning = saved
       // SvelteKit captures a Forward traversal before its navigation hook.
       // Keep the origin so a second Back retains this draft and link.
@@ -53,7 +54,7 @@ export function rememberGameList<T>(
     returning = undefined
     await tick()
     requestAnimationFrame(() => {
-      if (stop.signal.aborted) return
+      if (!active) return
       const matchSource = source ? `[data-return-source="${CSS.escape(source)}"]` : ''
       const link = document.querySelector<HTMLAnchorElement>(`main a[href="${CSS.escape(target)}"]${matchSource}`)
       const focus = link ?? fallback
