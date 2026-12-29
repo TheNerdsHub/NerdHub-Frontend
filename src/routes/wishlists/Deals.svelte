@@ -45,10 +45,7 @@
       } catch {
         if (!controller.signal.aborted) failed = true
       } finally {
-        if (initial && !controller.signal.aborted) {
-          loading = false
-          void restorePosition()
-        }
+        if (initial && !controller.signal.aborted) loading = false
       }
     }
     const timer = setTimeout(() => void load(true), search ? 220 : 0)
@@ -63,9 +60,13 @@
       if (controller.signal.aborted) return
       watch = result
       watchLoad++
-      if (inbox) void restorePosition()
     }).catch(() => { if (!controller.signal.aborted) alertError = 'Could not load price alerts.' })
     return () => controller.abort()
+  })
+  $effect(() => {
+    // Target buttons can change the height of every card. Restore once both
+    // the prices and the optional alert settings have finished loading.
+    if ((inbox || !loading) && (!session.user || watch || alertError)) void restorePosition()
   })
 
   function reload() {
