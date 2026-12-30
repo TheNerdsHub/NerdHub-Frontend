@@ -1,7 +1,7 @@
 <script lang="ts">
   import { afterNavigate, goto, snapshot } from '$app/navigation'
   import { page } from '$app/state'
-  import { onDestroy } from 'svelte'
+  import { onDestroy, tick } from 'svelte'
   import { SvelteSet } from 'svelte/reactivity'
   import { useSession } from '#lib/session.svelte'
   import { quoteService, formatDateTime, type Quote, type PageResult } from '#lib/services'
@@ -177,8 +177,17 @@
       : session.quoteLibrary.load(request, signal, archived)
     void response.then(result => {
       if (signal.aborted) return
+      // Moving a keyed section during a sort can blur its focused control.
+      const focused = document.activeElement
       data = result
       displayedScope = key
+      if (focused instanceof HTMLElement && panel.contains(focused)) {
+        void tick().then(() => {
+          if (focused.isConnected && document.activeElement === document.body) {
+            focused.focus({ preventScroll: true })
+          }
+        })
+      }
     }).catch(() => {
       if (signal.aborted) return
       displayedScope = ''
