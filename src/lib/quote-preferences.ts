@@ -15,7 +15,8 @@ function privateFilters(saved?: Partial<PrivateFilters>): PrivateFilters {
   const names = (items?: string[]) => Array.isArray(items) ? items.filter(item => typeof item === 'string') : []
   return {
     search: typeof saved?.search === 'string' ? saved.search : '',
-    persons: names(saved?.persons), submitters: names(saved?.submitters), channels: names(saved?.channels),
+    persons: names(saved?.persons), speakerGroups: names(saved?.speakerGroups),
+    submitters: names(saved?.submitters), channels: names(saved?.channels),
     from: typeof saved?.from === 'string' ? saved.from : '',
     through: typeof saved?.through === 'string' ? saved.through : '',
   }
@@ -89,7 +90,7 @@ export class QuotePreferences {
 export function expiredQuoteHref(url: Pick<URL, 'href' | 'pathname'>) {
   if (url.pathname !== '/quotes' && url.pathname !== '/quotes/') return
   const safe = new URL(url.href)
-  for (const field of ['q', 'persons', 'submitters', 'channels', 'from', 'through', 'guildId', 'quote']) {
+  for (const field of ['q', 'persons', 'speakerGroups', 'submitters', 'channels', 'from', 'through', 'guildId', 'quote']) {
     if (safe.searchParams.has(field)) safe.searchParams.delete(field)
   }
   if (safe.href !== url.href) return safe.pathname + safe.search + safe.hash

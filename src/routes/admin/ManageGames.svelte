@@ -8,6 +8,9 @@
   import { editionLabel, type PartyPlay, type CatalogCard } from '#lib/game-service'
   import { platforms } from '#lib/platforms'
   import { gameService, HttpError, type GameDetails } from '#lib/services'
+  import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte'
+
+  let confirmDialog: ConfirmDialog
 
   let { initialId, onRenamed }: { initialId: number; onRenamed: () => void } = $props()
   let blacklist = $state<number[]>([])
@@ -163,7 +166,10 @@
     if (busy || (!appid && !id)) return
     const label = appid ? `${game.name} (App ID ${appid})` : game.name
     const restore = appid ? ' A future Steam sync can restore unblocked games.' : ''
-    if (!confirm(`Delete ${label} from NerdHub for everyone? This permanently removes its saved game details, cover, ownership and playtime.${restore}`)) return
+    if (!await confirmDialog.ask(
+      `Delete ${label} from NerdHub for everyone?`,
+      `This permanently removes its saved game details, cover, ownership and playtime.${restore}`
+    )) return
     busy = true
     notice = error = ''
     try {
@@ -206,6 +212,8 @@
     notice = `Merged ${source.name} into ${target.name}.`
   }
 </script>
+
+<ConfirmDialog bind:this={confirmDialog} />
 
 <MergePreview bind:this={preview} />
 <section class="panel manage">

@@ -10,10 +10,13 @@
   import type { QuoteLibrary } from '#lib/quote-service'
   import Library from '#lib/ui/Library.svelte'
   import QuoteText from '#lib/ui/QuoteText.svelte'
-  import ArchiveButton from './ArchiveButton.svelte'
   import MergeSpeakers from './MergeSpeakers.svelte'
+  import SpeakerGroups from './SpeakerGroups.svelte'
   import ReassignSpeakers from './ReassignSpeakers.svelte'
   import BulkReassignSpeakers from './BulkReassignSpeakers.svelte'
+  import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte'
+
+  let confirmDialog: ConfirmDialog
 
   let { archived }: { archived: boolean } = $props()
   const session = useSession()
@@ -39,7 +42,7 @@
     ? 'Signed-in members can see archived quotes.'
     : 'Sign-in is off. Everyone with access to NerdHub can see and manage archived quotes.')
   const single = $derived(page.url.searchParams.get('quote') ?? '')
-  const active = $derived([filters.persons.length, filters.submitters.length, filters.channels.length,
+  const active = $derived([filters.persons.length || filters.speakerGroups.length, filters.submitters.length, filters.channels.length,
     filters.from || filters.through].filter(Boolean).length)
   const groupBy = $derived(single || filters.sort === 'quoteCount' ? 'quotedPersons' : readQuoteGroup(page.url.searchParams))
   let panel: HTMLDivElement
@@ -71,7 +74,9 @@
     const result = data
     if (!result) return []
     if (!('groups' in result)) return groupQuotes(result.items, 'quotedPersons', true)
-    return result.groups.map(({ label, indexes }): [string, Quote[]] => [label, indexes.map(i => result.items[i])])
+      .map(([label, quotes]) => ({ label, quotes, speakerGroupId: undefined }))
+    return result.groups.map(({ label, indexes, speakerGroupId }) =>
+      ({ label, speakerGroupId, quotes: indexes.map(i => result.items[i]) }))
   })
   let error = $state(false)
   let loading = $state(true)
@@ -96,8 +101,8 @@
   const resultsReady = $derived(!loading && !!data?.items.length && search === filters.search)
   const visibleIds = $derived.by(() => {
     const ids = new Set<string>()
-    for (const [label, quotes] of quoteGroups) {
-      if (!single && isCollapsed(groupKey(label))) continue
+    for (const { label, quotes, speakerGroupId } of quoteGroups) {
+      if (!single && isCollapsed(groupKey(label, speakerGroupId))) continue
       for (const quote of quotes) if (quote.id) ids.add(quote.id)
     }
     return ids
@@ -109,7 +114,24 @@
     active || search || single ? 'Selecting by person includes quotes outside these filters.' : '',
   ].filter(Boolean).join(' '))
   let facets = $state.raw<Awaited<ReturnType<typeof quoteService.getFilters>> | null>()
+  const groupOptions = $derived(facets?.speakerGroups ?? [])
+  const quoteeOptions = $derived([
+    ...groupOptions.map(group => ({ value: 'group:' + group.id, label: group.name, section: 'Groups' })),
+    ...(facets?.persons ?? []).map(name => ({
+      value: 'person:' + name, label: name, section: groupOptions.length ? 'Individuals' : undefined,
+    })),
+  ])
+  const selectedQuotees = $derived([
+    ...filters.speakerGroups.map(id => 'group:' + id), ...filters.persons.map(name => 'person:' + name),
+  ])
+  function filterQuotees(selected: string[]) {
+    update({
+      persons: selected.filter(item => item.startsWith('person:')).map(item => item.slice('person:'.length)),
+      speakerGroups: selected.filter(item => item.startsWith('group:')).map(item => item.slice('group:'.length)),
+    })
+  }
   let previousPeople: Set<string> | undefined
+  let previousGroups: Set<string> | undefined
   $effect(() => {
     void revision
     void facetRefresh
@@ -117,20 +139,22 @@
     void quoteService.getFilters(archived).then(values => {
       if (!current) return
       facets = values
-      if (archived) return
       const people = new Set(values.persons.map(person => person.toLowerCase()))
+      const available = new Set(values.speakerGroups?.map(group => group.id))
       // Remove an active filter once its last quote disappears. Preserve direct
       // links using historical aliases, which the server can still resolve.
       const persons = filters.persons.filter(person => {
         const name = person.toLowerCase()
-        return people.has(name) || !previousPeople?.has(name)
+        return archived || people.has(name) || !previousPeople?.has(name)
       })
+      const speakerGroups = filters.speakerGroups.filter(id => available.has(id) || !previousGroups?.has(id))
       previousPeople = people
-      if (persons.length !== filters.persons.length) {
+      previousGroups = available
+      if (persons.length !== filters.persons.length || speakerGroups.length !== filters.speakerGroups.length) {
         clearSelection()
         setAllCollapsed(false)
-        filters = { ...filters, persons }
-        session.quotePreferences.save(filters)
+        filters = { ...filters, persons, speakerGroups }
+        if (!archived) session.quotePreferences.save(filters)
         navigate(params => params.delete('page'))
       }
     }).catch(() => { if (current) facets = null })
@@ -256,8 +280,8 @@
     collapsedByDefault = value
     groupExceptions.clear()
   }
-  function groupKey(label: string) {
-    return groupBy + '/' + label.toLowerCase()
+  function groupKey(label: string, speakerGroupId?: string) {
+    return speakerGroupId ? 'speakerGroup/' + speakerGroupId : groupBy + '/' + label.toLowerCase()
   }
   function isCollapsed(key: string) {
     return collapsedByDefault !== groupExceptions.has(key)
@@ -292,7 +316,7 @@
   }
   function reset() {
     search = ''
-    update({ from: '', through: '', persons: [], channels: [], submitters: [] })
+    update({ from: '', through: '', persons: [], speakerGroups: [], channels: [], submitters: [] })
   }
   function sort(value: SortBy) {
     update({ sort: value, descending: filters.sort === value ? !filters.descending : true })
@@ -318,6 +342,11 @@
     clearSelection()
     if (filters.persons.length) update({ persons: [] })
     else clearPage()
+    revision++
+  }
+  function groupsChanged() {
+    clearSelection()
+    clearPage()
     revision++
   }
   function stopEditing() {
@@ -381,14 +410,20 @@
       if (selecting === request) selecting = null
     }
   }
+  async function openArchive() {
+    if (await confirmDialog.ask(
+      'These quotes were archived because they relate to former members of the friend group.',
+      'They’re excluded from Quote of the Day and can’t be accessed through the Discord bot.'
+    )) await goto('/quotes?archived=true')
+  }
   async function changeArchive() {
     if (!canEdit || busy || !selected.size) return
     const ids = [...selected]
     const description = ids.length === 1 ? '1 quote' : ids.length + ' quotes'
-    const prompt = archived
-      ? 'Restore ' + description + ' to the library and make them eligible for Quote of the Day?'
-      : 'Archive ' + description + '? ' + archiveAccess + ' They are excluded from Quote of the Day.'
-    if (!window.confirm(prompt)) return
+    const accepted = archived
+      ? await confirmDialog.ask('Restore ' + description + ' to the library and make them eligible for Quote of the Day?')
+      : await confirmDialog.ask('Archive ' + description + '?', archiveAccess + ' They are excluded from Quote of the Day.')
+    if (!accepted) return
     saving = true
     notice = confirmation = ''
     try {
@@ -404,7 +439,7 @@
     }
   }
   async function remove(quote: Quote) {
-    if (!canEdit || busy || !quote.id || !window.confirm('Are you sure you want to delete this quote?')) return
+    if (!canEdit || busy || !quote.id || !await confirmDialog.ask('Delete this quote?')) return
     notice = ''
     confirmation = ''
     deleting = quote.id
@@ -421,6 +456,8 @@
   }
 </script>
 
+<ConfirmDialog bind:this={confirmDialog} />
+
 <svelte:window onfocus={() => { facetRefresh++ }} onkeydown={event => {
   if (event.key === 'Escape' && !event.defaultPrevented && !document.querySelector('dialog[open]')) stopEditing()
 }} />
@@ -436,7 +473,7 @@
     {#if archived}
       <a class="button" href="/quotes">Active Quotes</a>
     {:else}
-      <ArchiveButton />
+      <button type="button" aria-haspopup="dialog" onclick={openArchive}>Archived Quotes</button>
     {/if}
     {#if session.canAdmin}
       <button type="button" aria-pressed={editing} onclick={() => editing ? stopEditing() : (editing = true)}>
@@ -476,8 +513,12 @@
   </div>
   {#if facets}
     {#each quoteFacets as [field, label]}
-      <Facet {label} selected={filters[field]} options={facets[field].map(value => ({ value, label: value }))}
-        change={selected => update({ [field]: selected })} />
+      {#if field === 'persons'}
+        <Facet {label} selected={selectedQuotees} options={quoteeOptions} change={filterQuotees} />
+      {:else}
+        <Facet {label} selected={filters[field]} options={facets[field].map(value => ({ value, label: value }))}
+          change={selected => update({ [field]: selected })} />
+      {/if}
     {/each}
   {:else if facets === null}
     <p role="alert">Filters couldn’t load. <button onclick={() => { facetRefresh++ }}>Retry</button></p>
@@ -520,9 +561,9 @@
 {/snippet}
 
 {#snippet results()}
-  {#each quoteGroups as [label, quotes] (label)}
+  {#each quoteGroups as { label, quotes, speakerGroupId } (groupKey(label, speakerGroupId))}
     {@const count = quotes.length}
-    {@const key = groupKey(label)}
+    {@const key = groupKey(label, speakerGroupId)}
     {@const collapsed = !single && isCollapsed(key)}
     {@const sectionId = groupId(key)}
     <section class="quote-group">
@@ -538,9 +579,10 @@
               {label}
             {/if}
           </h2>
+          {#if speakerGroupId}<small class="group-kind">Speaker Group</small>{/if}
           <span class="muted">{count} {count === 1 ? 'Quote' : 'Quotes'}</span>
         </div>
-        {#if canEdit && groupBy === 'quotedPersons' && quotes.some(quote => quote.quotedPersons.includes(label))}
+        {#if canEdit && !speakerGroupId && groupBy === 'quotedPersons' && quotes.some(quote => quote.quotedPersons.includes(label))}
           <button disabled={busy} onclick={() => selectQuotes({ person: label })}>
             Select All By {label}
           </button>
@@ -588,6 +630,11 @@
   {#if active || filters.search}
     <div class="filter-list" aria-label="Active Filters">
       {#if filters.search}<button onclick={() => { search = ''; update({}) }}>Search “{filters.search}” ×</button>{/if}
+      {#each filters.speakerGroups as id}
+        <button onclick={() => update({ speakerGroups: filters.speakerGroups.filter(value => value !== id) })}>
+          Group · {groupOptions.find(group => group.id === id)?.name ?? 'Unavailable'} ×
+        </button>
+      {/each}
       {#each quoteFacets as [field]}
         {#each filters[field] as item}
           <button onclick={() => update({ [field]: filters[field].filter(value => value !== item) })}>{item} ×</button>
@@ -615,6 +662,7 @@
           </select>
         {/if}
         <MergeSpeakers disabled={busy} onChange={merged} />
+        <SpeakerGroups disabled={busy} onChange={groupsChanged} />
       </div>
       {#if selectionHelp}<small id={uid + '-selection-help'}>{selectionHelp}</small>{/if}
       <div class="actions selection">
@@ -683,6 +731,7 @@
     text-align: start;
   }
   .quote-group-toggle span { color: var(--accent); }
+  .group-kind { color: var(--accent); font-weight: 600; }
   .quote-toolbar {
     position: sticky; top: .5rem; z-index: 2;
     display: flex; align-items: center; justify-content: space-between;
@@ -698,7 +747,7 @@
     .quote-toolbar { display: contents; }
     .picker { margin-bottom: .5rem; }
     .select-visible { flex-basis: 100%; }
-    .picker select { width: 0; flex: 1; }
+    .picker select { min-width: min(100%, 9rem); flex: 1; }
     .quote-toolbar small { display: block; margin-bottom: .5rem; }
     .selection {
       position: sticky; top: 3.6rem; z-index: 2; background: var(--panel);

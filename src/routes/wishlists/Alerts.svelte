@@ -3,6 +3,9 @@
   import { untrack } from 'svelte'
   import { clock, minutes, money, type PriceWatch, type SaveSettings } from '#lib/wishlist'
   import { formatDateTime } from '#lib/services'
+  import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte'
+
+  let confirmDialog: ConfirmDialog
 
   let { watch, save, saving, regionChanged, reload }: {
     watch: PriceWatch
@@ -34,6 +37,8 @@
       quietFrom: quiet ? minutes(start) : null, quietUntil: quiet ? minutes(end) : null })
   }
 </script>
+
+<ConfirmDialog bind:this={confirmDialog} />
 
 <div class="alerts">
   <div class="control-stack">
@@ -112,8 +117,8 @@
     <div class="section-heading">
       <h2>My Price Alerts</h2>
       <span class="badge">{watch.settings.enabled && !regionChanged ? 'On' : 'Paused'}</span>
-      <button type="button" disabled={saving || !!editing} onclick={() => {
-        if (!pending || confirm('Discard your unsaved delivery preferences and refresh alerts?')) reload()
+      <button type="button" disabled={saving || !!editing} onclick={async () => {
+        if (!pending || await confirmDialog.ask('Discard your unsaved delivery preferences and refresh alerts?')) reload()
       }}>Refresh Alerts</button>
     </div>
     <p class="muted">Your latest 100 matches. Check the current price before buying.</p>

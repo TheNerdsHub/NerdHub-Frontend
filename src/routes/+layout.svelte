@@ -1,18 +1,18 @@
 <script lang="ts">
   import './catalog.css'
-  import { onMount, tick } from 'svelte'
+  import { getAbortSignal, onMount, tick } from 'svelte'
   import ThemeSwitch from '#lib/ui/ThemeSwitch.svelte'
   import { watchCatalog } from '#lib/catalog'
   import { afterNavigate, beforeNavigate, invalidate, onNavigate, type Navigation } from '$app/navigation'
   import { page } from '$app/state'
   import { BrowserSession, provideSession } from '#lib/session.svelte'
-  import { getPreference, savePreference } from '#lib/preferences'
+  import { createTheme, provideTheme } from '#lib/theme'
 
   let { children } = $props()
   const session = provideSession(new BrowserSession())
+  const theme = provideTheme(createTheme())
   let navigationOpen = $state(false)
   const wide = $derived(['/games', '/quotes'].includes(page.url.pathname))
-  let light = $state(false)
   let canScrollUp = $state(false)
   const gameLinks = [
     ['/game-night', 'Schedule Game Night'], ['/wishlists', 'Wishlists'], ['/brackets', 'Brackets'],
@@ -38,21 +38,19 @@
     }
   }
 
+  $effect(() => {
+    if (session.user) void theme.selectMember(session.user.username, getAbortSignal())
+  })
+
   onMount(() => {
-    const system = window.matchMedia?.('(prefers-color-scheme: light)')
-    const saved = getPreference<unknown>('nerdhub-light', null)
-    manual = typeof saved === 'boolean'
-    const follow = () => { if (!manual) applyTheme(system?.matches === true) }
-    applyTheme(typeof saved === 'boolean' ? saved : system?.matches === true)
-    system?.addEventListener?.('change', follow)
     const controller = new AbortController()
+    theme.watch(controller.signal)
     session.watch(controller.signal)
     const stopWatching = watchCatalog(() => { void invalidate('nerdhub:catalog') },
       () => page.url.pathname === '/' || page.url.pathname.startsWith('/games'))
     return () => {
       controller.abort()
       stopWatching()
-      system?.removeEventListener?.('change', follow)
     }
   })
   function checkSession({ type, from, to, willUnload }: Navigation) {
@@ -67,26 +65,6 @@
     if (checkSession(navigation)) return session.checkNavigation(navigation.complete)
   })
   afterNavigate(() => { navigationOpen = false; dropdown = '' })
-
-  let manual = $state(false)
-  function applyTheme(value: boolean) {
-    light = value
-    document.documentElement.classList.toggle('light', value)
-    const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
-    if (meta) meta.content = value ? '#f8f6f1' : '#0c1120'
-  }
-
-  function toggleTheme() {
-    manual = true
-    applyTheme(!light)
-    savePreference('nerdhub-light', light)
-  }
-
-  function useSystemTheme() {
-    manual = false
-    try { localStorage.removeItem('nerdhub-light') } catch { /* Apply for this visit. */ }
-    applyTheme(window.matchMedia?.('(prefers-color-scheme: light)')?.matches === true)
-  }
 </script>
 
 <svelte:window onscroll={() => { canScrollUp = window.scrollY > 400 }}
@@ -146,7 +124,9 @@
       {:else if session.loginEnabled}
         <button type="button" onclick={session.login}>Sign In</button>
       {/if}
-      <ThemeSwitch {light} {manual} toggle={toggleTheme} followSystem={useSystemTheme} />
+      {#if session.current?.loginEnabled === false || (session.user && $theme.inNavigation)}
+        <ThemeSwitch showReset={!session.loginEnabled} />
+      {/if}
     </nav>
   </div>
 </header>

@@ -3,9 +3,11 @@ import type { Quote } from '#lib/services'
 export type GroupBy = 'quotedPersons' | 'submitter' | 'channel'
 export type SortBy = 'timestamp' | 'submitter' | 'quotedPersons' | 'quoteCount'
 export type QuoteFilters = {
-  sort: SortBy; descending: boolean; search: string; persons: string[]; submitters: string[];
+  sort: SortBy; descending: boolean; search: string; persons: string[]; speakerGroups: string[]; submitters: string[];
   channels: string[]; from: string; through: string;
 }
+export const quoteFacets = [['persons', 'All Quotees'], ['submitters', 'All Submitters'], ['channels', 'All Channels']] as const
+const listFields = ['persons', 'speakerGroups', 'submitters', 'channels'] as const
 
 export function groupQuotes(quotes: Quote[], group: GroupBy, permalink = false) {
   const groups = new Map<string, Quote[]>()
@@ -32,7 +34,7 @@ export function quoteRequest(filters: QuoteFilters, group?: GroupBy) {
     search: filters.search, sort: filters.sort, descending: String(filters.descending),
   })
   if (group) params.set('groupBy', group)
-  for (const key of ['persons', 'submitters', 'channels'] as const) {
+  for (const key of listFields) {
     for (const value of [...filters[key]].sort()) params.append(key, value)
   }
   for (const [field, value] of [['from', filters.from], ['before', filters.through]] as const) {
@@ -51,8 +53,6 @@ export function formatQuote(value: string) {
     ? text : `"${text}"`
 }
 
-export const quoteFacets = [['persons', 'All Quotees'], ['submitters', 'All Submitters'], ['channels', 'All Channels']] as const
-
 export function readQuoteGroup(params: Pick<URLSearchParams, 'get'>): GroupBy {
   const group = params.get('groupBy')
   return group === 'channel' || group === 'submitter' ? group : 'quotedPersons'
@@ -70,7 +70,7 @@ export function readQuoteFilters(params: Pick<URLSearchParams, 'size' | 'get' | 
   return {
     sort: readQuoteSort(params.get('sort')),
     descending: params.get('descending') !== 'false',
-    search: params.get('q') ?? '', persons: list('persons'), submitters: list('submitters'),
+    search: params.get('q') ?? '', persons: list('persons'), speakerGroups: list('speakerGroups'), submitters: list('submitters'),
     channels: list('channels'), from: date('from'), through: date('through'),
   }
 }
@@ -78,7 +78,7 @@ export function readQuoteFilters(params: Pick<URLSearchParams, 'size' | 'get' | 
 export function writeQuoteFilters(params: URLSearchParams, filters: QuoteFilters, group?: GroupBy) {
   params.delete('guildId')
   if (group) params.set('groupBy', filters.sort === 'quoteCount' ? 'quotedPersons' : group)
-  for (const [field] of quoteFacets) {
+  for (const field of listFields) {
     params.delete(field)
     for (const value of filters[field]) params.append(field, value)
   }

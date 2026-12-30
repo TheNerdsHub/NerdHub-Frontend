@@ -3,6 +3,9 @@
   import { api, HttpError, formatDateTime } from '#lib/services'
   import { useSession } from '#lib/session.svelte'
   import type { Bracket, Match, Picks, Standing } from '../types'
+  import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte'
+
+  let confirmDialog: ConfirmDialog
 
   let { id }: { id: string } = $props()
   const session = useSession()
@@ -109,6 +112,11 @@
     select.value = match.winner ?? ''
     if (busy || !editable || !sheet || winner === match.winner) return
     const change = { match: match.number, winner, revision: sheet.revision }
+    const downstream = personal ? undefined : matches.find(m => m.firstFrom === match.number || m.secondFrom === match.number)
+    const confirm = !!downstream?.winner
+    if (confirm && !await confirmDialog.ask(
+      'This will clear match ' + downstream.number + ' and any later results that depend on it. Continue?'
+    )) return
     busy = true
     error = ''
     notice = ''
@@ -117,9 +125,6 @@
         picks = await api.put<Picks>(path + '/picks', change)
         notice = 'Picks saved'
       } else {
-        const downstream = matches.find(m => m.firstFrom === match.number || m.secondFrom === match.number)
-        const confirm = !!downstream?.winner
-        if (confirm && !window.confirm('This will clear match ' + downstream.number + ' and any later results that depend on it. Continue?')) return
         master = await api.put<Bracket>(path + '/winner', { ...change, confirm })
         notice = 'Results saved'
       }
@@ -128,6 +133,8 @@
     } finally { busy = false }
   }
 </script>
+
+<ConfirmDialog bind:this={confirmDialog} />
 
 <svelte:head><title>{master?.name ?? 'Bracket'} · NerdHub</title></svelte:head>
 <a class="return" href="/brackets">← All Brackets</a>

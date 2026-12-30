@@ -5,6 +5,9 @@
   import { gameService, formatDateTime } from '#lib/services'
   import { matchSteamLabel, type Run, type JobProgress } from '#lib/jobs'
   import { catalogChanged } from '#lib/catalog'
+  import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte'
+
+  let confirmDialog: ConfirmDialog
 
   let runs = $state<Run[]>([])
   let details = $state<JobProgress>()
@@ -66,7 +69,7 @@
   }
 
   async function change(run: Run, cancel: boolean) {
-    if (pending || (cancel && !confirm('Stop this run? Changes already saved will remain.'))) return
+    if (pending || (cancel && !await confirmDialog.ask('Stop this run?', 'Changes already saved will remain.'))) return
     error = notice = ''
     pending = run.operationId
     try {
@@ -83,6 +86,8 @@
     } finally { pending = '' }
   }
 </script>
+
+<ConfirmDialog bind:this={confirmDialog} />
 
 <section class="panel">
   <div class="section-heading">

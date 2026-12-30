@@ -1,5 +1,8 @@
 <script lang="ts">
   import { quoteService, type SpeakerList } from '#lib/quote-service'
+  import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte'
+
+  let confirmDialog: ConfirmDialog
 
   let { disabled, onChange }: { disabled: boolean; onChange: () => void } = $props()
   const heading = $props.id()
@@ -27,7 +30,7 @@
   async function change(from: string, into: string | null) {
     if (busy || !list || !from || from === into) return
     const message = into ? 'Merge “' + from + '” into “' + into + '”?' : 'Undo the merge for “' + from + '”?'
-    if (!window.confirm(message)) return
+    if (!await confirmDialog.ask(message)) return
     busy = true
     notice = error = ''
     try {
@@ -42,6 +45,8 @@
     }
   }
 </script>
+
+<ConfirmDialog bind:this={confirmDialog} />
 
 <button type="button" disabled={disabled || busy} onclick={() => {
   notice = ''

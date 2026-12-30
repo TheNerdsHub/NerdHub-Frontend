@@ -1,14 +1,17 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte'
   import { useSession } from '#lib/session.svelte'
+  import { useTheme } from '#lib/theme'
   import { choices, loadPlatforms, platforms } from '#lib/platforms'
   import { copyHandle, draft, linkError, profiles, type Profile } from '#lib/profile'
   import ProfileConnections from './ProfileConnections.svelte'
   import ProfileIcon from './ProfileIcon.svelte'
   import MemberDirectory from './MemberDirectory.svelte'
   import Access from '#lib/ui/Access.svelte'
+  import ThemeSwitch from '#lib/ui/ThemeSwitch.svelte'
   import { HttpError } from '#lib/api'
   const session = useSession()
+  const theme = useTheme()
   let failedAvatar = $state<string>()
   let current = $state<Profile>()
   let editing = $state(false)
@@ -104,7 +107,12 @@
           <div class="initials" aria-hidden="true">{initials}</div>
         {/if}
         <div class="name">
-          <h2>{name}</h2>
+          <div class="names">
+            <h2>{name}</h2>
+            {#if session.user.username && session.user.username !== name}
+              <span class="muted" title="Username">{session.user.username}</span>
+            {/if}
+          </div>
           {#if session.user.email}<span class="muted">{session.user.email}</span>{/if}
           {#if session.user.profileSettingsUrl}
             <div class="picture">
@@ -117,6 +125,25 @@
           <button class="primary" bind:this={editButton} onclick={startEdit}>Edit Profile</button>
         {/if}
       </section>
+      {#if session.loginEnabled && !editing}
+        <section class="panel preferences" aria-labelledby="preferences-heading">
+          <h2 id="preferences-heading">User Preferences</h2>
+          <div class="theme-settings">
+            <div class="actions"><strong>Theme</strong><ThemeSwitch /></div>
+            <label>
+              <input type="checkbox" checked={!$theme.manual}
+                onchange={event => theme.useSystem(event.currentTarget.checked)}>
+              Use System
+            </label>
+            <label>
+              <input type="checkbox" checked={$theme.inNavigation} disabled={$theme.inNavigation === undefined}
+                onchange={event => theme.showInNavigation(event.currentTarget.checked)}>
+              Show Theme Switch in Navigation
+            </label>
+          </div>
+          <small class="muted">Changes apply immediately in this browser.</small>
+        </section>
+      {/if}
       {#if current?.connections && !editing}
         <ProfileConnections status={current.connections} accounts={current.accounts} refresh={() => reload++} />
       {/if}
@@ -235,8 +262,12 @@
   img, .initials { width: 4.5rem; height: 4.5rem; border-radius: 50%; object-fit: cover; }
   .initials { display: grid; place-items: center; background: var(--hover); color: var(--accent); font-size: var(--text-section); font-weight: 750; }
   .name { min-width: 0; flex: 1 1 10rem; }
-  .name h2 { margin-block-end: .15rem; }
+  .names { display: flex; flex-wrap: wrap; align-items: baseline; gap: .15rem .6rem; margin-bottom: .15rem; }
+  .names h2 { margin: 0; }
   .picture { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .6rem; margin-top: .4rem; }
+  .preferences { margin-bottom: 1rem; }
+  .theme-settings { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1.5rem; margin-bottom: .5rem; }
+  .theme-settings label { display: flex; align-items: center; gap: .4rem; min-height: 2.75rem; cursor: pointer; color: var(--ink); }
   .platforms { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr)); gap: 1rem; }
   @media (min-width: 1920px) {
     .platforms { grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); }

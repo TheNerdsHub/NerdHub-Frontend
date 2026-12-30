@@ -4,6 +4,9 @@
   import AvailabilityTarget from '#lib/ui/AvailabilityTarget.svelte'
   import { scheduledTasks, taskLabels, frequencyLabels, type ScheduleRequest, type ScheduledTask } from '#lib/scheduled-tasks'
   import type { UserMapping } from '#lib/game-service'
+  import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte'
+
+  let confirmDialog: ConfirmDialog
 
   let { mappings, igdbEnabled }: { mappings: UserMapping[]; igdbEnabled?: boolean } = $props()
   let browserZone = ''
@@ -172,14 +175,16 @@
       task.enabled ? 'Schedule paused.' : 'Schedule resumed.')
   }
 
-  function remove(task: ScheduledTask) {
-    if (!window.confirm(`Delete the schedule for ${taskLabels[task.task.kind].toLowerCase()}?`)) return
+  async function remove(task: ScheduledTask) {
+    if (!await confirmDialog.ask(`Delete the schedule for ${taskLabels[task.task.kind].toLowerCase()}?`)) return
     void change(async () => {
       await scheduledTasks.delete(task.id)
       if (editing === task.id) reset()
     }, 'Schedule deleted.')
   }
 </script>
+
+<ConfirmDialog bind:this={confirmDialog} />
 
 <section class="panel schedules" aria-labelledby="scheduled-tasks">
   <h2 id="scheduled-tasks">Scheduled Tasks</h2>

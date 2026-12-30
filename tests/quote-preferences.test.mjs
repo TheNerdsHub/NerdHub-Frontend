@@ -6,9 +6,9 @@ import { readQuoteFilters } from '../src/lib/quotes.ts'
 const member = { loginEnabled: true, user: {}, sessionId: 'first' }
 const open = { loginEnabled: false, user: null }
 const display = { sort: 'submitter', descending: false }
-const empty = { ...display, search: '', persons: [], submitters: [], channels: [], from: '', through: '' }
+const empty = { ...display, search: '', persons: [], speakerGroups: [], submitters: [], channels: [], from: '', through: '' }
 const search = {
-  ...display, search: 'private search', persons: ['Alice'], submitters: ['Bob'],
+  ...display, search: 'private search', persons: ['Alice'], speakerGroups: [], submitters: ['Bob'],
   channels: ['lounge'], from: '2024-04-03', through: '2024-04-07',
 }
 
@@ -35,8 +35,9 @@ function start(session) {
 
 test('a tab remembers searches for one login and shares only sorting with other tabs', t => {
   const tab = browser(t)
-  start(member).save(search)
-  assert.deepEqual(start(member).restore(), search)
+  const grouped = { ...search, speakerGroups: ['group-id'] }
+  start(member).save(grouped)
+  assert.deepEqual(start(member).restore(), grouped)
   assert.equal(tab.localStorage.getItem('nerdhub-quotes'), null)
   globalThis.window = { localStorage: tab.localStorage, sessionStorage: storage() }
   assert.deepEqual(start(member).restore(), empty)
@@ -121,7 +122,7 @@ test('a generated history entry survives reload only while the same login is act
 })
 
 test('only an expired quote page loses its search, repeated facets, dates and identifiers', () => {
-  const url = new URL('https://example.test/quotes/?view=kanban&q=secret&persons=Alice&persons=Bob&submitters=Jo' +
+  const url = new URL('https://example.test/quotes/?view=kanban&q=secret&persons=Alice&persons=Bob&speakerGroups=id&submitters=Jo' +
     '&channels=lounge&from=2024-04-03&through=2024-04-07&guildId=old&quote=id&groupBy=channel&sort=submitter#content')
   assert.equal(expiredQuoteHref(url), '/quotes/?view=kanban&groupBy=channel&sort=submitter#content')
   assert.equal(url.searchParams.get('q'), 'secret')

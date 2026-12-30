@@ -26,12 +26,12 @@
   let editing = $state(false)
   let reviewMatch = $state(false)
   let editButton = $state<HTMLButtonElement>()
-  let editor = $state<{ isBusy: () => boolean; confirmDiscard: () => boolean }>()
+  let editor = $state<{ isBusy: () => boolean; confirmDiscard: () => Promise<boolean> }>()
   let editingParty = $state(false)
   let partyEdition = $state<string>()
-  function toggleEditor() {
+  async function toggleEditor() {
     if (!editing) editing = true
-    else if (!editor || editor.confirmDiscard()) void closeEditor()
+    else if (!editor || await editor.confirmDiscard()) void closeEditor()
   }
   async function closeEditor() {
     editing = false

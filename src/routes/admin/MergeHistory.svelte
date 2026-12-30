@@ -2,6 +2,9 @@
   import { gameService, type MergeHistory } from '#lib/game-service'
   import { catalogChanged } from '#lib/catalog'
   import { formatDateTime } from '#lib/date-utils'
+  import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte'
+
+  let confirmDialog: ConfirmDialog
   let { onChanged }: { onChanged: () => void } = $props()
   let history = $state<MergeHistory | null>(null)
   let error = $state('')
@@ -17,10 +20,12 @@
     return () => controller.abort()
   })
   async function undo(item: MergeHistory['items'][number]) {
-    if (busy || !history || !confirm(`Restore “${item.source}” as a separate title? Its earlier editions will stay together.`)) return
+    if (busy || !history) return
+    const revision = history.revision
+    if (!await confirmDialog.ask(`Restore “${item.source}” as a separate title?`, 'Its earlier editions will stay together.')) return
     busy = true
     try {
-      await gameService.undoMerge(item.revision, history.revision)
+      await gameService.undoMerge(item.revision, revision)
       catalogChanged()
       onChanged()
       refresh++
@@ -29,6 +34,8 @@
     } finally { busy = false }
   }
 </script>
+
+<ConfirmDialog bind:this={confirmDialog} />
 <section class="panel">
   <div class="section-heading"><h2>Merge History</h2><button onclick={() => refresh++}>Refresh</button></div>
   <p class="muted">The latest 100 merges are recorded. Undo newer changes to the same title first.</p>

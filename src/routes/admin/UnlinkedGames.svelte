@@ -9,6 +9,9 @@
   import { gameService, type IgdbMatch, type MetadataQueue, type SteamMatch, type UnlinkedGame, type UnlinkedGamePage } from '#lib/game-service'
   import SyncFailures from './SyncFailures.svelte'
   import SteamIgdbMatch from './SteamIgdbMatch.svelte'
+  import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte'
+
+  let confirmDialog: ConfirmDialog
 
   let { refresh, onChanged, onBlacklisted, onSteamBlacklisted }: {
     refresh: number
@@ -219,8 +222,11 @@
     return save(game, () => gameService.linkIgdb(game.id, match.id), `Linked ${game.name ?? 'game'} to ${match.name} on IGDB.`)
   }
 
-  function linkSteam(game: UnlinkedGame, match: SteamMatch) {
-    if (match.inCatalog && !confirm(`Merge “${game.name ?? 'Untitled Game'}” into the existing Steam entry “${match.name}”? Both entries’ ownership and playtime will be included.`)) return
+  async function linkSteam(game: UnlinkedGame, match: SteamMatch) {
+    if (match.inCatalog && !await confirmDialog.ask(
+      `Merge “${game.name ?? 'Untitled Game'}” into the existing Steam entry “${match.name}”?`,
+      'Both entries’ ownership and playtime will be included.'
+    )) return
     return save(game, () => gameService.linkSteamMatch(game.id, match.appId, match.inCatalog),
       match.inCatalog ? `Merged into the Steam entry for ${match.name}.` : `Linked Steam details for ${match.name}.`)
   }
@@ -233,12 +239,17 @@
     return save(game, () => gameService.restoreSteamMatch(game.id), `Removed ${game.name ?? 'this game'} from the Steam ignore list.`)
   }
 
-  function remove(game: UnlinkedGame) {
+  async function remove(game: UnlinkedGame) {
     const name = game.name ?? 'Untitled Game'
-    if (!confirm(`Blacklist and permanently delete “${name}”? Its catalog entry and recorded playtime will be deleted. The blacklist will block it from being added again.`)) return
+    if (!await confirmDialog.ask(
+      `Blacklist and permanently delete “${name}”?`,
+      'Its catalog entry and recorded playtime will be deleted. The blacklist will block it from being added again.'
+    )) return
     return save(game, () => gameService.blacklistAndDelete(game.id), `Blacklisted and deleted ${name}.`, true)
   }
 </script>
+
+<ConfirmDialog bind:this={confirmDialog} />
 
 <section class="panel unlinked control-stack" id="unlinked-games" aria-labelledby="metadata-heading">
   <div class="section-heading">

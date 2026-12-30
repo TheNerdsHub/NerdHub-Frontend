@@ -6,7 +6,7 @@
     searchLabel?: string
     hint?: string
     icon?: Snippet<[string]>
-    options: { value: string; label: string }[]
+    options: { value: string; label: string; section?: string }[]
     selected: string[]
     change: (value: string[]) => void
   } = $props()
@@ -62,8 +62,12 @@
         }}>
       {#if matches.length || selected.length}
         <div id={id} class="facet-options" aria-label={label} role="menu">
-          {#each matches as option (option.value)}
+          {#each matches as option, index (option.value)}
+            {#if option.section && matches[index - 1]?.section !== option.section}
+              <strong class="meta" id={id + '-' + option.section}>{option.section}</strong>
+            {/if}
             <button type="button" role="menuitemcheckbox" aria-checked={selected.includes(option.value)}
+              aria-describedby={option.section ? id + '-' + option.section : undefined}
               onclick={() => toggle(option.value)} onkeydown={menuKeys}>
               {@render icon?.(option.label)} {option.label}
             </button>
@@ -81,4 +85,5 @@
 <style>
   .facet-panel { display: grid; gap: .35rem; margin-block-start: .35rem; min-width: 0; }
   .facet-panel input { width: 100%; }
+  .facet-options strong { padding: .35rem .4rem .15rem; color: var(--muted); }
 </style>

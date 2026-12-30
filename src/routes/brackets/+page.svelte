@@ -5,6 +5,9 @@
   import Access from '#lib/ui/Access.svelte'
   import Create from './Create.svelte'
   import { roundNames, type Layout, type Summary } from './types'
+  import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte'
+
+  let confirmDialog: ConfirmDialog
 
   const session = useSession()
   const presets = [4, 8, 16, 64].map(size => ({
@@ -38,10 +41,10 @@
 
   async function remove(bracket: Summary) {
     if (!session.canAdmin || deleting) return
-    const question = bracket.template
-      ? `Delete the template “${bracket.name}”? Existing brackets will stay intact.`
-      : `Delete “${bracket.name}” and all its results and player picks? This cannot be undone.`
-    if (!window.confirm(question)) return
+    if (!await confirmDialog.ask(
+      bracket.template ? `Delete the template “${bracket.name}”?` : `Delete “${bracket.name}” and all its results and player picks?`,
+      bracket.template ? 'Existing brackets will stay intact.' : 'This cannot be undone.'
+    )) return
     deleting = bracket.id
     deleteError = ''
     try {
@@ -72,6 +75,8 @@
     return () => controller.abort()
   })
 </script>
+
+<ConfirmDialog bind:this={confirmDialog} />
 
 {#snippet deleteButton(bracket: Summary)}
   <button type="button" class="danger" disabled={!!deleting}

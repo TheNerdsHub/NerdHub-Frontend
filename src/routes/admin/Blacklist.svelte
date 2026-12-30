@@ -2,6 +2,9 @@
   import { onMount } from 'svelte'
   import { gameService, type ManualBlacklistEntry } from '#lib/game-service'
   import AppLinks from './AppLinks.svelte'
+  import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte'
+
+  let confirmDialog: ConfirmDialog
 
   let nonSteam = $state(false)
   let ids = $state<number[]>([])
@@ -44,7 +47,9 @@
   }
 
   async function unblock(entry: ManualBlacklistEntry) {
-    if (manualSaving || !confirm(`Allow “${entry.name ?? 'Untitled Game'}” to be added again? You can then re-import it or add it manually.`)) return
+    if (manualSaving || !await confirmDialog.ask(
+      `Allow “${entry.name ?? 'Untitled Game'}” to be added again?`, 'You can then re-import it or add it manually.'
+    )) return
     manualSaving = true
     manualError = ''
     try {
@@ -72,10 +77,10 @@
   }
 
   async function change(id: number, add: boolean) {
-    const question = add
-      ? `Add App ID ${id} to the blacklist? Future library, game detail and price updates will skip it.`
-      : `Remove App ID ${id} from the blacklist? Future updates can try this game again.`
-    if (saving || !confirm(question)) return
+    if (saving || !await confirmDialog.ask(
+      add ? `Add App ID ${id} to the blacklist?` : `Remove App ID ${id} from the blacklist?`,
+      add ? 'Future library, game detail and price updates will skip it.' : 'Future updates can try this game again.'
+    )) return
     saving = true
     notice = saveError = ''
     try {
@@ -94,6 +99,8 @@
     } finally { saving = false }
   }
 </script>
+
+<ConfirmDialog bind:this={confirmDialog} />
 
 <section class="panel blacklist">
   <div class="pill-bar" role="group" aria-label="Blacklist Type">

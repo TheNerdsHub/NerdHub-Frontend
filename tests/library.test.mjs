@@ -8,7 +8,7 @@ test('quote listing preserves independent repeated facets and local date boundar
   process.env.TZ = 'America/Chicago'
   const params = new URLSearchParams(quoteRequest({
     sort: 'submitter', descending: false, search: 'A & 雪',
-    persons: ['Bob', 'Alice'], submitters: ['Carol'], channels: ['lounge'],
+    persons: ['Bob', 'Alice'], speakerGroups: ['two', 'one'], submitters: ['Carol'], channels: ['lounge'],
     from: '2024-03-10', through: '2024-03-10',
   }, 'quotedPersons'))
   assert.equal(params.has('page'), false)
@@ -17,6 +17,7 @@ test('quote listing preserves independent repeated facets and local date boundar
   assert.equal(params.get('descending'), 'false')
   assert.equal(params.get('search'), 'A & 雪')
   assert.deepEqual(params.getAll('persons'), ['Alice', 'Bob'])
+  assert.deepEqual(params.getAll('speakerGroups'), ['one', 'two'])
   assert.equal(params.get('from'), '2024-03-10T06:00:00.000Z')
   assert.equal(params.get('before'), '2024-03-11T05:00:00.000Z')
 })
@@ -89,7 +90,7 @@ test('old server filters are ignored while channels are preserved', () => {
 
 test('shared quote groups take precedence over local filters and round trip through the URL', () => {
   const saved = readQuoteFilters(new URLSearchParams('q=local&channels=news'), {})
-  const filters = readQuoteFilters(new URLSearchParams('sort=submitter&descending=false&channels=quotes'), {})
+  const filters = readQuoteFilters(new URLSearchParams('sort=submitter&descending=false&channels=quotes&speakerGroups=id&persons=Alice'), {})
   for (const group of ['quotedPersons', 'submitter', 'channel']) {
     const url = new URLSearchParams('view=kanban&groupBy=old')
     writeQuoteFilters(url, filters, group)

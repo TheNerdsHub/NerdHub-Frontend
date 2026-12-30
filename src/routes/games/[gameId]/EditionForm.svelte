@@ -12,6 +12,9 @@
   import ProviderMatch from './ProviderMatch.svelte'
   import StoreLinks from './StoreLinks.svelte'
   import AvailabilityRefresh from '#lib/ui/AvailabilityRefresh.svelte'
+  import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte'
+
+  let confirmDialog: ConfirmDialog
 
   let { editor, owners, onClose, onParty, focus, refresh, dirty = $bindable(false), busy = $bindable(false) }: {
     editor: Editor; owners: UserMapping[]; onClose: () => void; onParty: (id: string) => void; dirty: boolean; busy: boolean
@@ -114,6 +117,8 @@
     }
   }
 </script>
+
+<ConfirmDialog bind:this={confirmDialog} />
 
 {#snippet origin(key: keyof GameDetails, label: string)}
   {@const manual = editor.manualFields.includes(key)}
@@ -330,8 +335,8 @@
 <details>
   <summary>Related Settings</summary>
   <nav aria-label="Related game settings" class="actions">
-    <button type="button" disabled={busy} onclick={() => {
-      if (!dirty || window.confirm('Discard the draft and open Party Play settings?')) onParty(game.id)
+    <button type="button" disabled={busy} onclick={async () => {
+      if (!dirty || await confirmDialog.ask('Discard the draft and open Party Play settings?')) onParty(game.id)
     }}>Edit Party Play</button>
     <a href="/admin?section=platforms" target="_blank" rel="noreferrer">Platforms &amp; Stores ↗</a>
     <a href="/admin?section=games&tool=matches" target="_blank" rel="noreferrer">Metadata Review ↗</a>

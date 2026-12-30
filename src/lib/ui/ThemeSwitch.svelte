@@ -1,13 +1,13 @@
 <script lang="ts">
-  let { light, manual, toggle, followSystem }: {
-    light: boolean; manual: boolean; toggle: () => void; followSystem: () => void
-  } = $props()
+  import { useTheme } from '#lib/theme'
+  let { showReset = false }: { showReset?: boolean } = $props()
+  const theme = useTheme()
   let control: HTMLButtonElement
-  const label = $derived(light ? 'Use Dark Theme' : 'Use Light Theme')
+  const label = $derived($theme.light ? 'Use Dark Theme' : 'Use Light Theme')
 </script>
 
 <div class="theme">
-  <button type="button" bind:this={control} aria-label={label} title={label} onclick={toggle}>
+  <button type="button" bind:this={control} aria-label={label} title={label} onclick={theme.toggle}>
     <span class="sky" aria-hidden="true">
       <svg viewBox="0 0 80 32" width="80" height="32" fill="currentColor">
         <g class="stars">
@@ -23,9 +23,9 @@
       <span class="orb"></span>
     </span>
   </button>
-  {#if manual}
+  {#if showReset && $theme.manual}
     <button class="reset" type="button" title="Follow your device’s color scheme" onclick={() => {
-      followSystem()
+      theme.useSystem(true)
       control.focus({ preventScroll: true })
     }}>Use System</button>
   {/if}

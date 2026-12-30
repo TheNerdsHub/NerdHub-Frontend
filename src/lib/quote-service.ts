@@ -11,12 +11,12 @@ export interface Quote {
   channelName?: string
   messageId?: string
   timestamp: string
-  group?: { label: string; total: number }
+  group?: { label: string; total: number; speakerGroupId?: string }
 }
 
 export interface QuoteLibrary {
   items: Quote[]
-  groups: { label: string; indexes: number[] }[]
+  groups: { label: string; indexes: number[]; speakerGroupId?: string }[]
   unfilteredTotal: number
 }
 
@@ -45,10 +45,18 @@ export class QuoteLibraryCache {
   }
 }
 
+export interface SpeakerGroup {
+  id: string
+  name: string
+  members: string[]
+  count: number
+}
+
 export interface SpeakerList {
   revision: number
   speakers: { name: string; count: number }[]
   rules: { source: string; target: string }[]
+  groups: SpeakerGroup[]
 }
 
 export interface SpeakerSource {
@@ -101,7 +109,9 @@ export const quoteService = {
   getPage: (params: URLSearchParams, signal?: AbortSignal, archived = false) =>
     api.get<PageResult<Quote> & { groupedTotal?: number | null }>(`/api/Quotes/${archived ? 'archived/' : ''}page?${params}`, signal),
 
-  getFilters: (archived = false) => api.get<{ persons: string[]; submitters: string[]; channels: string[] }>(
+  getFilters: (archived = false) => api.get<{
+    persons: string[]; submitters: string[]; channels: string[]; speakerGroups?: Pick<SpeakerGroup, 'id' | 'name'>[]
+  }>(
     archived ? '/api/Quotes/archived/filters' : '/api/Quotes/filters'),
 
   selectPerson: (person: string, archived: boolean, signal: AbortSignal) =>
@@ -117,6 +127,12 @@ export const quoteService = {
 
   changeSpeaker: (source: string, target: string | null, revision: number) =>
     api.put<{ revision: number }>('/api/Quotes/speakers', { source, target, revision }),
+
+  saveGroup: (id: string | undefined, name: string, members: string[], revision: number) =>
+    api.put<{ revision: number; id: string }>('/api/Quotes/speakers/groups', { id, name, members, revision }),
+
+  deleteGroup: (id: string, revision: number) =>
+    api.delete(`/api/Quotes/speakers/groups/${encodeURIComponent(id)}?revision=${revision}`),
 
   speakerSource: (id: string) => api.get<SpeakerSource>(`/api/Quotes/${id}/speakers`),
 

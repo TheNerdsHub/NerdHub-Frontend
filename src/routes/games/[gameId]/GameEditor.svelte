@@ -4,6 +4,9 @@
   import { loadEditor } from '#lib/game-editor'
   import { platforms } from '#lib/platforms'
   import EditionForm from './EditionForm.svelte'
+  import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte'
+
+  let confirmDialog: ConfirmDialog
 
   let { game: current, owners, reviewMatch, onClose, onParty }: {
     game: GameDetails; owners: UserMapping[]; reviewMatch: boolean; onClose: () => void; onParty: (id: string) => void
@@ -20,8 +23,8 @@
   let dirty = $state(false)
   let busy = $state(false)
   export function isBusy() { return busy }
-  export function confirmDiscard() {
-    return !dirty || window.confirm('Discard the unsaved changes to this edition?')
+  export async function confirmDiscard() {
+    return !dirty || confirmDialog.ask('Discard the unsaved changes to this edition?')
   }
   let attempt = $state(0)
   let focus = $state<'provider' | 'stores' | undefined>(untrack(() => reviewMatch ? 'provider' : undefined))
@@ -34,16 +37,17 @@
     void attempt
     return loadEditor(selected)
   })
-  function switchEdition(event: Event & { currentTarget: HTMLSelectElement }) {
-    if (!confirmDiscard()) {
-      event.currentTarget.value = selected
-      return
-    }
+  async function switchEdition(event: Event & { currentTarget: HTMLSelectElement }) {
+    const next = event.currentTarget.value
+    event.currentTarget.value = selected
+    if (!await confirmDiscard()) return
     dirty = false
     focus = undefined
-    selected = event.currentTarget.value
+    selected = next
   }
 </script>
+
+<ConfirmDialog bind:this={confirmDialog} />
 
 <section bind:this={panel} class="panel editor control-stack" aria-label="Edit Game Details">
   <div class="section-heading">

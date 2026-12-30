@@ -7,6 +7,9 @@
   import { money, wishlist, type DealPage, type PriceWatch, type PriceSettings } from '#lib/wishlist'
   import TargetForm from './TargetForm.svelte'
   import Alerts from './Alerts.svelte'
+  import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte'
+
+  let confirmDialog: ConfirmDialog
 
   let { inbox, filters = $bindable(), saving = $bindable(), restorePosition }: {
     inbox: boolean
@@ -132,16 +135,18 @@
     } finally { saving = false }
   }
 
-  function switchRegion() {
+  async function switchRegion() {
     if (!watch || !regionChanged || saving) return
     const reset = watch.currentCurrency !== watch.settings.currency
     if (reset && watch.settings.targets.length &&
-        !confirm('Clear your existing targets to switch currencies? Your previous alerts will be kept.')) return
+        !await confirmDialog.ask('Clear your existing targets to switch currencies?', 'Your previous alerts will be kept.')) return
     void save({ ...watch.settings, enabled: false, discordDm: false, country: watch.currentCountry, currency: watch.currentCurrency,
       targets: reset ? [] : watch.settings.targets })
   }
 
 </script>
+
+<ConfirmDialog bind:this={confirmDialog} />
 
 {#if alertError}
   <p role="alert" class="error">{alertError} <button disabled={saving} onclick={reload}>Reload Alerts</button></p>
