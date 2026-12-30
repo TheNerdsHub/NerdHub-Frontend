@@ -12,7 +12,7 @@
 </script>
 <svelte:head><title>{archived ? 'Archived Quotes' : 'Quotes'} · NerdHub</title></svelte:head>
 {#if !expired}
-  <Access admin={archived}>
+  <Access>
     {#key archived}<Archive {archived} />{/key}
   </Access>
 {/if}

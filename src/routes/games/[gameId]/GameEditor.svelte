@@ -20,6 +20,9 @@
   let dirty = $state(false)
   let busy = $state(false)
   export function isBusy() { return busy }
+  export function confirmDiscard() {
+    return !dirty || window.confirm('Discard the unsaved changes to this edition?')
+  }
   let attempt = $state(0)
   let focus = $state<'provider' | 'stores' | undefined>(untrack(() => reviewMatch ? 'provider' : undefined))
   function refresh(section: 'provider' | 'stores') {
@@ -32,7 +35,7 @@
     return loadEditor(selected)
   })
   function switchEdition(event: Event & { currentTarget: HTMLSelectElement }) {
-    if (dirty && !window.confirm('Discard the unsaved changes to this edition?')) {
+    if (!confirmDiscard()) {
       event.currentTarget.value = selected
       return
     }
@@ -48,7 +51,6 @@
     <div class="actions">
       <button type="button" onclick={() => setSections(false)}>Collapse All</button>
       <button type="button" onclick={() => setSections(true)}>Expand All</button>
-      <a href="/admin?section=platforms" target="_blank" rel="noreferrer">Platforms &amp; Stores ↗</a>
     </div>
   </div>
   {#if title.editions?.length}

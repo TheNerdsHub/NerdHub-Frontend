@@ -4,6 +4,7 @@
   import { choices, loadPlatforms, platforms } from '#lib/platforms'
   import { copyHandle, draft, linkError, profiles, type Profile } from '#lib/profile'
   import ProfileConnections from './ProfileConnections.svelte'
+  import ProfileIcon from './ProfileIcon.svelte'
   import MemberDirectory from './MemberDirectory.svelte'
   import Access from '#lib/ui/Access.svelte'
   import { HttpError } from '#lib/api'
@@ -136,7 +137,7 @@
           </label>
           <h2>Platform Profiles</h2>
           <p class="muted">Each field is optional. Clearing a name or link leaves synced libraries and Discord matching unchanged.</p>
-          <p>Private by default. Sharing a platform shows your display name and that platform’s username and link
+          <p>Private by default. Sharing a platform shows your display name, username and any profile link
             to everyone signed in to this NerdHub.</p>
           {#if form.platformRevision !== $platforms.revision}
             <p class="muted">Platform settings changed. Disabled fields keep their saved values.
@@ -145,16 +146,20 @@
           <div class="platforms">
             {#each visible as item (item.key)}
               {@const error = linkError(item.url)}
-              <fieldset class="panel control-stack" disabled={saving}>
-                <legend>{item.label}</legend>
-                <label>Username
-                  <input type="text" autocomplete="off" maxlength="80" placeholder={item.hint ?? undefined} bind:value={item.username}>
-                </label>
-                <label>Profile URL
-                  <input type="url" maxlength="2048" placeholder="https://" bind:value={item.url}
-                    aria-invalid={!!error} aria-describedby={item.key + '-error'}>
-                  <small class="error" id={item.key + '-error'}>{error}</small>
-                </label>
+              <fieldset class="panel control-stack" class:with-url={item.showUrl} disabled={saving}>
+                <legend><ProfileIcon id={item.key} icon={item.icon} /> {item.label}</legend>
+                <div class="inputs">
+                  <label>Username
+                    <input type="text" autocomplete="off" maxlength="80" placeholder={item.hint ?? undefined} bind:value={item.username}>
+                  </label>
+                  {#if item.showUrl}
+                    <label>Profile URL
+                      <input type="url" maxlength="2048" placeholder="https://" bind:value={item.url}
+                        aria-invalid={!!error} aria-describedby={item.key + '-error'}>
+                      <small class="error" id={item.key + '-error'}>{error}</small>
+                    </label>
+                  {/if}
+                </div>
                 <label class="share">
                   <input type="checkbox" bind:checked={item.shared}>
                   Share with signed-in members
@@ -167,7 +172,7 @@
             {#if sharing.length}
               <strong>{form.displayName.trim()}</strong>
               {#each sharing as item (item.key)}
-                <p>{item.label} · {item.username.trim()}
+                <p><ProfileIcon id={item.key} icon={item.icon} /> {item.label} · {item.username.trim()}
                   {#if item.url.trim() && !linkError(item.url)} {item.url.trim()}{/if}</p>
               {/each}
             {:else}
@@ -200,7 +205,7 @@
               {@const link = current.platforms[field.id]}
               {#if link}
                 <section class="panel">
-                  <h3>{label}</h3>
+                  <h3><ProfileIcon id={field.id} icon={field.icon} /> {label}</h3>
                   <small class="muted">{link.shared ? 'Shared with signed-in members' : 'Private'}</small>
                   {#if link.username}
                     <p class="handle">{link.username}</p>
@@ -233,8 +238,16 @@
   .name h2 { margin-block-end: .15rem; }
   .picture { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .6rem; margin-top: .4rem; }
   .platforms { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr)); gap: 1rem; }
-  @media (min-width: 1920px) { .platforms { grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); } }
-  .platforms fieldset { min-width: 0; }
+  @media (min-width: 1920px) {
+    .platforms { grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); }
+    form .platforms { display: flex; flex-wrap: wrap; }
+    .platforms fieldset { flex: 1 1 17rem; }
+    .platforms .with-url { flex: 2 1 35rem; }
+  }
+  .platforms fieldset { min-width: 0; grid-template-rows: auto 1fr; }
+  .inputs { display: flex; flex-wrap: wrap; align-items: start; gap: .65rem; }
+  .inputs label { min-width: 0; flex: 1 1 10rem; }
+  .inputs label:has(input[type="url"]) { flex: 2 1 14rem; }
   .platforms input:not([type="checkbox"]) { min-width: 0; width: 100%; }
   .share { display: flex; align-items: center; gap: .5rem; }
   .preview { margin-block-start: 1rem; overflow-wrap: anywhere; }

@@ -2,6 +2,7 @@
   import { onDestroy } from 'svelte'
   import type { PlatformEntry } from '#lib/platforms'
   import { copyHandle, linkError, profiles, type MemberSearch } from '#lib/profile'
+  import ProfileIcon from './ProfileIcon.svelte'
 
   let { fields }: { fields: PlatformEntry[] } = $props()
   let dialog: HTMLDialogElement
@@ -60,7 +61,7 @@
           {@const label = field.profileLabel || field.name}
           {#if handle}
             <div class="actions">
-              <strong>{label}</strong>
+              <strong><ProfileIcon id={field.id} icon={field.icon} /> {label}</strong>
               {#if handle.username}
                 <span>{handle.username}</span>
                 <button type="button" aria-label={'Copy ' + label + ' Handle'}

@@ -25,10 +25,15 @@
   let expanded = $state<string[]>([])
   let editing = $state(false)
   let reviewMatch = $state(false)
-  let editor = $state<{ isBusy: () => boolean }>()
+  let editButton = $state<HTMLButtonElement>()
+  let editor = $state<{ isBusy: () => boolean; confirmDiscard: () => boolean }>()
   let editingParty = $state(false)
   let partyEdition = $state<string>()
-  function closeEditor() {
+  function toggleEditor() {
+    if (!editing) editing = true
+    else if (!editor || editor.confirmDiscard()) void closeEditor()
+  }
+  async function closeEditor() {
     editing = false
     if (reviewMatch && page.url.searchParams.get('review') === 'igdb') {
       const url = new URL(page.url.href)
@@ -36,12 +41,13 @@
       void replaceState(url, page.state)
     }
     reviewMatch = false
+    await tick()
+    if (!editing && !editingParty) editButton?.focus()
   }
   async function openParty(id: string) {
-    closeEditor()
     partyEdition = id
     editingParty = true
-    await tick()
+    await closeEditor()
     document.getElementById('party-play')?.scrollIntoView({ block: 'start' })
   }
   let owners = $state<Awaited<PageProps['data']['owners']>>([])
@@ -143,7 +149,6 @@
   const headline = $derived(offer ? { ...game, priceOverview: offer.price ?? undefined,
     priceObservation: { status: offer.status, country: offer.country ?? null, checkedAt: offer.observedAt ?? '' } } : game)
   const sale = $derived(headline.priceObservation?.status === 'priced' ? headline.priceOverview?.discountPercent ?? 0 : 0)
-  const adminTools = $derived(session.canAdmin && appId ? import('#lib/ui/JobRunner.svelte') : null)
 
   function displayName(id: string) {
     const user = index.get(id)
@@ -252,8 +257,8 @@
     <div class="section-heading">
       <h1>{game.name}</h1>
       {#if session.canAdmin && game.id}
-        <button type="button" disabled={editingParty || editor?.isBusy()} aria-expanded={editing}
-          onclick={() => { if (editing) closeEditor(); else editing = true }}>Edit Game</button>
+        <button bind:this={editButton} type="button" disabled={editingParty || editor?.isBusy()} aria-expanded={editing}
+          onclick={toggleEditor}>Edit Game</button>
       {/if}
     </div>
     <p class="muted">{game.ownerCount} {game.ownerCount === 1 ? 'Owner' : 'Owners'}</p>
@@ -265,13 +270,6 @@
       {/if}
     {/each}
     <Availability {game} />
-    {#if game.editions?.length}
-      <p class="muted">
-        Showing {edition ? edition.name || 'selected edition' : 'the main edition'}{steamId ? ' · App ' + steamId : ''}.
-        Owners are combined for this title.
-        <a href="#merged-entries" data-sveltekit-replacestate>Compare platforms and stores by edition</a>
-      </p>
-    {/if}
     {#if steamId || game.bestOffer}
     {#if steamId && game.shortDescription}<p class="manual-description">{game.shortDescription}</p>{/if}
     <div class="pricing">
@@ -379,15 +377,6 @@
   </section>
   {/if}
   <div class="details-side">
-    {#if adminTools}
-      {#await adminTools then { default: JobRunner }}
-        {#key steamId}
-          <section class="panel"><h2>Refresh Game Data</h2>
-            <JobRunner title={`metadata for App ${steamId}`} label={`Start Metadata for App ${steamId}`} start={() => gameService.startGameInfoUpdate(steamId ?? undefined)} />
-          </section>
-        {/key}
-      {/await}
-    {/if}
     <section class="panel">
       <h2>Specs</h2>
       <dl class="specs">

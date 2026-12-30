@@ -4,15 +4,12 @@
   import type { PageResult } from '#lib/api'
 
   // Key this component by the first result so a new query owns a new request lifetime.
-  let { first, start, label, identify, load, goFirst, autoLoad, kanban = false, children }: {
+  let { first, start, identify, load, goFirst, children }: {
     first: PageResult<T>
     start: number
-    label: 'games' | 'quotes'
     identify: (item: T) => string | number | undefined
     load: (page: number, signal: AbortSignal) => Promise<PageResult<T>>
     goFirst: () => void
-    autoLoad?: (items: T[]) => boolean
-    kanban?: boolean
     children: Snippet<[T[]]>
   } = $props()
 
@@ -25,25 +22,17 @@
   let loading = $state(false)
   let failed = $state(false)
   let zone = $state<HTMLDivElement>()
-  let board = $state<HTMLDivElement>()
-  let lastEdge: Element | null = null
-  type Position = { depth: number; y: number; x?: number; columns?: number[]; target?: string }
+  type Position = { depth: number; y: number; target?: string }
   let returning = $state<Position | null>(null)
   let target: string | undefined
 
-  const scrollPort = (group: Element) => group.querySelector<HTMLElement>('[data-column]')
-
   onDestroy(() => controller.abort())
   beforeNavigate(({ to }) => {
-    target = label === 'games' && to?.route.id === '/games/[gameId]' ? to.url.pathname : undefined
+    target = to?.route.id === '/games/[gameId]' ? to.url.pathname : undefined
   })
-  // Keep only the position in history. Refetch quotes with the current permissions on Back.
   snapshot({
-    id: untrack(() => label + '-grid'),
-    capture: (): Position => ({
-      depth, y: window.scrollY, target, x: board?.scrollLeft,
-      columns: board && Array.from(board.children, group => scrollPort(group)?.scrollTop ?? 0),
-    }),
+    id: 'games-grid',
+    capture: (): Position => ({ depth, y: window.scrollY, target }),
     restore: position => {
       // Forward captures this grid before beforeNavigate fires. Preserve the
       // opened card for another Back traversal through the same history entry.
@@ -54,7 +43,6 @@
 
   async function append() {
     if (loading || !hasMore || controller.signal.aborted) return
-    lastEdge = board?.lastElementChild ?? null
     loading = true
     failed = false
     try {
@@ -77,51 +65,17 @@
     }
   }
 
-  function watchBoard(root: HTMLElement) {
-    const edge = root.lastElementChild
-    const column = edge && scrollPort(edge)
-    if (!edge || !column) return
-
-    // A long final column can span many batches without moving the right edge.
-    // Fetch once for that edge. Further batches require scrolling down the column.
-    let active = true
-    const across = new IntersectionObserver(entries => {
-      if (active && root.scrollWidth > root.clientWidth && entries.some(entry => entry.intersectionRatio >= .5)) {
-        void append()
-      }
-    }, { root, threshold: .5 })
-    if (edge !== lastEdge) across.observe(edge)
-    // The viewport also clips against the board, so offscreen columns stay idle.
-    const down = new IntersectionObserver(entries => {
-      if (active && entries.some(entry => entry.isIntersecting)) void append()
-    }, { rootMargin: '0px 0px 400px' })
-    if (column.dataset.column === 'partial' && column.lastElementChild) down.observe(column.lastElementChild)
-    return () => {
-      active = false
-      across.disconnect()
-      down.disconnect()
-    }
-  }
-
   $effect(() => {
     if (loading || failed) return
     if (returning) {
-      const { y, x, columns, target } = returning
+      const { y, target } = returning
       if (depth < returning.depth && hasMore) {
         void append()
         return
       }
       const frame = requestAnimationFrame(() => {
-        if (board && columns) {
-          board.scrollLeft = x ?? 0
-          lastEdge = board.lastElementChild
-          Array.from(board.children).forEach((group, index) => {
-            const column = scrollPort(group)
-            if (column && columns[index]) column.scrollTop = columns[index]
-          })
-        }
         window.scrollTo({ left: 0, top: y, behavior: 'instant' })
-        if (target && label === 'games') {
+        if (target) {
           const link = document.querySelector<HTMLAnchorElement>(`.games-grid a[href="${CSS.escape(target)}"]`)
           if (link) {
             link.focus({ preventScroll: true })
@@ -137,9 +91,7 @@
       })
       return () => cancelAnimationFrame(frame)
     }
-    if (!zone || !hasMore || autoLoad?.(items) === false || typeof IntersectionObserver === 'undefined') return
-    if (kanban) return board && watchBoard(board)
-    lastEdge = null
+    if (!zone || !hasMore || typeof IntersectionObserver === 'undefined') return
     let active = true
     const observer = new IntersectionObserver(entries => {
       if (active && entries.some(entry => entry.isIntersecting)) void append()
@@ -152,22 +104,15 @@
 {#if start > 1}
   <div class="actions earlier"><button onclick={goFirst}>First Page</button><span class="muted">Showing results from page {start}</span></div>
 {/if}
-{#if kanban}
-  <!-- svelte-ignore a11y_no_noninteractive_tabindex (Arrow keys scroll the board horizontally.) -->
-  <div class="kanban" bind:this={board} role="region" aria-label="Quote Columns" tabindex="0">
-    {@render children(items)}
-  </div>
-{:else}
-  {@render children(items)}
-{/if}
+{@render children(items)}
 {#if hasMore || depth > 1}
   <div class="load-zone" bind:this={zone}>
     <span role="status" class="muted">
-      {#if loading}Loading more {label}…
-      {:else}{items.length} {label === 'games' ? 'games' : 'quote cards'} loaded{/if}
+      {#if loading}Loading more games…
+      {:else}{items.length} games loaded{/if}
     </span>
     {#if failed}
-      <span role="alert" class="error">Couldn’t load more {label}.</span>
+      <span role="alert" class="error">Couldn’t load more games.</span>
       <button type="button" onclick={append}>Retry</button>
     {:else if hasMore && !loading}
       <button type="button" onclick={append}>Load More</button>

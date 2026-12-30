@@ -27,10 +27,9 @@ export function groupQuotes(quotes: Quote[], group: GroupBy, permalink = false) 
   return [...groups]
 }
 
-export function quoteRequest(filters: QuoteFilters, page: number, group?: GroupBy) {
+export function quoteRequest(filters: QuoteFilters, group?: GroupBy) {
   const params = new URLSearchParams({
-    page: String(page), includeTotal: String(page === 1), search: filters.search,
-    sort: filters.sort, descending: String(filters.descending),
+    search: filters.search, sort: filters.sort, descending: String(filters.descending),
   })
   if (group) params.set('groupBy', group)
   for (const key of ['persons', 'submitters', 'channels'] as const) {

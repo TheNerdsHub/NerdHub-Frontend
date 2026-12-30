@@ -2,6 +2,21 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { draft, profiles } from '../src/lib/profile.ts'
 
+test('profile URL inputs follow stable platform IDs and keep existing links editable', () => {
+  const handles = ['epic', 'ubisoft', 'battlenet', 'riot', 'playstation', 'nintendo', 'meta', 'plex']
+  const links = ['steam', 'xbox', 'gog', 'discord', 'custom']
+  const fields = [...handles, ...links].map(id => ({ id, name: 'Renamed' }))
+  const profile = { displayName: 'Player', platforms: {} }
+  const form = draft(profile, fields, 1)
+  assert.deepEqual(form.platforms.filter(item => item.showUrl).map(item => item.key), links)
+  profile.platforms.plex = { url: 'https://example.org/old' }
+  const plex = draft(profile, fields, 1).platforms.find(item => item.key === 'plex')
+  assert.equal(plex.showUrl, true)
+  assert.equal(plex.url, profile.platforms.plex.url)
+  plex.url = ''
+  assert.equal(plex.showUrl, true)
+})
+
 test('only explicit visibility choices travel with trimmed display handles', async t => {
   const source = { displayName: ' Player ', platforms: {
     steam: { username: ' Person ', shared: true }, discord: { url: 'https://example.org' },

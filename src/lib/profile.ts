@@ -15,13 +15,17 @@ export type Profile = {
   platforms: Partial<Record<string, Handle & { shared?: boolean }>>
 }
 
+const handleOnly = new Set(['epic', 'ubisoft', 'battlenet', 'riot', 'playstation', 'nintendo', 'meta', 'plex'])
+
 export function draft(profile: Profile, fields: PlatformEntry[], platformRevision: number) {
   return {
     displayName: profile.displayName,
     platformRevision,
     makeAllPrivate: false,
-    platforms: fields.map(({ id: key, profileLabel, name, hint }) => ({
-      key, label: profileLabel || name, hint,
+    platforms: fields.map(({ id: key, profileLabel, name, hint, icon }) => ({
+      key, label: profileLabel || name, hint, icon,
+      // Keep an existing link editable until the member saves its removal.
+      showUrl: !handleOnly.has(key) || !!profile.platforms[key]?.url,
       username: profile.platforms[key]?.username ?? '', url: profile.platforms[key]?.url ?? '',
       shared: profile.platforms[key]?.shared ?? false,
     })),

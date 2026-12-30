@@ -10,10 +10,10 @@ test('quote listing preserves independent repeated facets and local date boundar
     sort: 'submitter', descending: false, search: 'A & 雪',
     persons: ['Bob', 'Alice'], submitters: ['Carol'], channels: ['lounge'],
     from: '2024-03-10', through: '2024-03-10',
-  }, 2, 'quotedPersons'))
-  assert.equal(params.get('page'), '2')
+  }, 'quotedPersons'))
+  assert.equal(params.has('page'), false)
   assert.equal(params.get('groupBy'), 'quotedPersons')
-  assert.equal(params.get('includeTotal'), 'false')
+  assert.equal(params.has('includeTotal'), false)
   assert.equal(params.get('descending'), 'false')
   assert.equal(params.get('search'), 'A & 雪')
   assert.deepEqual(params.getAll('persons'), ['Alice', 'Bob'])
@@ -81,10 +81,10 @@ test('old server filters are ignored while channels are preserved', () => {
   const url = new URLSearchParams('guildId=200000000000000001&channels=lounge')
   const filters = readQuoteFilters(url, {})
   const saved = readQuoteFilters(new URLSearchParams(), { ...filters, guildId: 'legacy' })
-  assert.equal(new URLSearchParams(quoteRequest(saved, 1)).has('guildId'), false)
+  assert.equal(new URLSearchParams(quoteRequest(saved)).has('guildId'), false)
   writeQuoteFilters(url, filters)
   assert.equal(url.toString(), 'channels=lounge')
-  assert.equal(new URLSearchParams(quoteRequest(filters, 1)).has('guildId'), false)
+  assert.equal(new URLSearchParams(quoteRequest(filters)).has('guildId'), false)
 })
 
 test('shared quote groups take precedence over local filters and round trip through the URL', () => {

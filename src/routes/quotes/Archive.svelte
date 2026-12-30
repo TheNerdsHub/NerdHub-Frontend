@@ -7,10 +7,10 @@
   import { quoteService, formatDateTime, type Quote, type PageResult } from '#lib/services'
   import { groupQuotes, quoteRequest, quoteFacets, readQuoteFilters, readQuoteGroup, writeQuoteFilters, quoteSource, type GroupBy, type QuoteFilters, type SortBy } from '#lib/quotes'
   import Facet from '#lib/ui/Facet.svelte'
-  import InfiniteGrid from '#lib/ui/InfiniteGrid.svelte'
+  import type { QuoteLibrary } from '#lib/quote-service'
   import Library from '#lib/ui/Library.svelte'
-  import Pager from '#lib/ui/Pager.svelte'
   import QuoteText from '#lib/ui/QuoteText.svelte'
+  import ArchiveButton from './ArchiveButton.svelte'
   import MergeSpeakers from './MergeSpeakers.svelte'
   import ReassignSpeakers from './ReassignSpeakers.svelte'
   import BulkReassignSpeakers from './BulkReassignSpeakers.svelte'
@@ -33,33 +33,50 @@
   const selected = new SvelteSet<string>()
   let collapsedByDefault = $state(false)
   const groupExceptions = new SvelteSet<string>()
-  let counted = ''
   const canEdit = $derived(editing && session.canAdmin)
   const busy = $derived(!!deleting || saving || !!selecting)
   const archiveAccess = $derived(session.loginEnabled
-    ? 'Only admins can see archived quotes.'
+    ? 'Signed-in members can see archived quotes.'
     : 'Sign-in is off. Everyone with access to NerdHub can see and manage archived quotes.')
   const single = $derived(page.url.searchParams.get('quote') ?? '')
   const active = $derived([filters.persons.length, filters.submitters.length, filters.channels.length,
     filters.from || filters.through].filter(Boolean).length)
   const groupBy = $derived(single || filters.sort === 'quoteCount' ? 'quotedPersons' : readQuoteGroup(page.url.searchParams))
+  let panel: HTMLDivElement
+  let board = $state<HTMLDivElement>()
+  type QuoteTarget = { key: string; href: string }
+  type Position = { y: number; x?: number; columns?: number[]; target?: QuoteTarget }
+  let target: QuoteTarget | undefined
+  type SavedView = Position & { collapsedByDefault: boolean; exceptions: string[] }
+  let returning = $state.raw<Position>()
+  const column = (group: Element) => group.querySelector<HTMLElement>('.kanban-cards')
   snapshot({
     id: 'quote-group-visibility',
-    // Exceptions contain speaker, channel and submitter names.
-    capture: () => collapsedByDefault || groupExceptions.size
-      ? session.remember('quote-groups', { collapsedByDefault, exceptions: [...groupExceptions] }) : null,
+    // Only the opaque lookup key goes into browser history.
+    capture: () => single ? null : session.remember('quote-groups', {
+      collapsedByDefault, exceptions: [...groupExceptions], y: window.scrollY, x: board?.scrollLeft, target,
+      columns: board && Array.from(board.children, group => column(group)?.scrollTop ?? 0),
+    }),
     restore: key => {
-      const saved = session.recall<{ collapsedByDefault: boolean; exceptions: string[] }>(key)
+      const saved = session.recall<SavedView>(key)
       setAllCollapsed(saved?.collapsedByDefault ?? false)
       for (const group of saved?.exceptions ?? []) groupExceptions.add(group)
+      returning = saved
     },
   })
-  let data = $state.raw<PageResult<Quote> | null>(null)
-  let total = $state<number | null>(null)
-  let groupedTotal = $state<number | null>(null)
-  let unfilteredTotal = $state<number | null>(null)
+  let data = $state.raw<QuoteLibrary | PageResult<Quote> | null>(null)
+  const total = $derived(data?.items.length ?? null)
+  const unfilteredTotal = $derived(data?.unfilteredTotal ?? total)
+  const quoteGroups = $derived.by(() => {
+    const result = data
+    if (!result) return []
+    if (!('groups' in result)) return groupQuotes(result.items, 'quotedPersons', true)
+    return result.groups.map(({ label, indexes }): [string, Quote[]] => [label, indexes.map(i => result.items[i])])
+  })
   let error = $state(false)
   let loading = $state(true)
+  let showLoading = $state(false)
+  let displayedScope = ''
   let notice = $state('')
   let confirmation = $state('')
   let revision = $state(0)
@@ -68,11 +85,27 @@
 
   const activeTab = $derived(tabs.find(([value]) => value === page.url.searchParams.get('view'))?.[0] ?? 'cards')
   const currentPage = $derived(Math.max(1, Math.min(2147483647, Number.parseInt(page.url.searchParams.get('page') ?? '1', 10) || 1)))
-  const query = $derived(quoteRequest(filters, currentPage, single ? undefined : groupBy))
-  const countKey = $derived(JSON.stringify([filters, single, groupBy, revision]))
+  // Read a single URL snapshot. On Back, the controls are still showing the
+  // previous view until afterNavigate runs, which would start a second request.
+  const query = $derived.by(() => {
+    const params = page.url.searchParams
+    const applied = readQuoteFilters(params, session.quotePreferences.restore())
+    const grouping = applied.sort === 'quoteCount' ? 'quotedPersons' : readQuoteGroup(params)
+    return quoteRequest(applied, single ? undefined : grouping)
+  })
   const resultsReady = $derived(!loading && !!data?.items.length && search === filters.search)
+  const visibleIds = $derived.by(() => {
+    const ids = new Set<string>()
+    for (const [label, quotes] of quoteGroups) {
+      if (!single && isCollapsed(groupKey(label))) continue
+      for (const quote of quotes) if (quote.id) ids.add(quote.id)
+    }
+    return ids
+  })
   const selectionHelp = $derived([
-    resultsReady && (data?.hasMore || currentPage > 1) ? `Select All Visible covers all ${total} matches across pages.` : '',
+    resultsReady && !single ? visibleIds.size
+      ? `Select All Visible replaces the selection with ${visibleIds.size} ${visibleIds.size === 1 ? 'quote' : 'quotes'} in expanded groups.`
+      : 'Expand a group to select visible quotes.' : '',
     active || search || single ? 'Selecting by person includes quotes outside these filters.' : '',
   ].filter(Boolean).join(' '))
   let facets = $state.raw<Awaited<ReturnType<typeof quoteService.getFilters>> | null>()
@@ -104,6 +137,7 @@
     return () => { current = false }
   })
   afterNavigate(({ type }) => {
+    target = undefined
     if (type === 'popstate' || type === 'link' || page.url.searchParams.has('quote')) {
       clearTimeout(timer)
       stopEditing()
@@ -120,35 +154,94 @@
   }
 
   $effect(() => {
+    void facetRefresh
     const request = currentRequest()
-    const key = countKey
-    if (key !== counted) {
-      request.set('includeTotal', 'true')
-      // Keep the count paired with the displayed results until the next page arrives.
-      counted = ''
-    }
+    // Sort changes keep the same groups. Leave their controls mounted so a
+    // keyboard toggle cannot lose focus while the new order is in flight.
+    const scope = new URLSearchParams(request)
+    scope.delete('sort')
+    scope.delete('descending')
+    const key = JSON.stringify([archived, scope.toString(), revision])
     const controller = new AbortController()
-    data = null
-    loading = true
+    const { signal } = controller
+    if (key !== displayedScope) {
+      showLoading = false
+      data = null
+      loading = true
+    }
     error = false
-    void quoteService.getPage(request, controller.signal, archived).then(result => {
-      if (controller.signal.aborted) return
+    const delay = setTimeout(() => { showLoading = loading }, 180)
+    // A permalink fetches just its one quote and leaves the library cached for Back.
+    const response = single
+      ? quoteService.getPage(request, signal, archived)
+      : session.quoteLibrary.load(request, signal, archived)
+    void response.then(result => {
+      if (signal.aborted) return
       data = result
-      if (result.total !== null) {
-        total = result.total
-        groupedTotal = result.groupedTotal ?? result.total
-        unfilteredTotal = result.unfilteredTotal ?? result.total
-        counted = key
-      }
-    }).catch(() => { if (!controller.signal.aborted) error = true })
-      .finally(() => { if (!controller.signal.aborted) loading = false })
-    return () => controller.abort()
+      displayedScope = key
+    }).catch(() => {
+      if (signal.aborted) return
+      displayedScope = ''
+      data = null
+      error = true
+    }).finally(() => {
+      clearTimeout(delay)
+      if (!signal.aborted) loading = showLoading = false
+    })
+    return () => { clearTimeout(delay); controller.abort() }
   })
 
-  function loadMore(next: number, signal: AbortSignal) {
-    const request = new URLSearchParams(quoteRequest(filters, next, groupBy))
-    return quoteService.getPage(request, signal, archived)
+  function groupId(key: string) {
+    return uid + '-group-' + encodeURIComponent(key)
   }
+  function revealLink(link?: HTMLAnchorElement | null) {
+    if (!link) return
+    const rect = link.getBoundingClientRect()
+    const clip = link.closest('.kanban-cards')?.getBoundingClientRect()
+    if (rect.top < Math.max(0, clip?.top ?? 0) || rect.bottom > Math.min(window.innerHeight, clip?.bottom ?? Infinity)
+      || rect.left < 0 || rect.right > window.innerWidth) {
+      link.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' })
+    }
+  }
+
+  let anchoredPage = 1
+  $effect(() => {
+    if (currentPage === 1) anchoredPage = 1
+    if (!data || single || (!returning && currentPage === anchoredPage)) return
+    const position = returning
+    let frame = requestAnimationFrame(() => {
+      anchoredPage = currentPage
+      if (position) {
+        if (board && position.columns) {
+          board.scrollLeft = position.x ?? 0
+          Array.from(board.children).forEach((group, i) => {
+            const cards = column(group)
+            if (cards) cards.scrollTop = position.columns?.[i] ?? 0
+          })
+        }
+        window.scrollTo({ top: position.y, behavior: 'instant' })
+        // Offscreen cards use estimated heights. Check the original permalink
+        // after layout in case the estimate changed how far down the quote is.
+        frame = requestAnimationFrame(() => {
+          if (position.target) {
+            const group = document.getElementById(groupId(position.target.key))
+            const link = group?.querySelector<HTMLAnchorElement>(`a[href="${CSS.escape(position.target.href)}"]`)
+            revealLink(link)
+            link?.focus({ preventScroll: true })
+          }
+          returning = undefined
+        })
+      } else {
+        // Old shared links used 48 placements per page. Keep the whole set
+        // available and jump directly to the bookmarked row.
+        const rows = panel.querySelectorAll('article, tbody tr')
+        const row = rows[Math.min((currentPage - 1) * 48, rows.length - 1)]
+        row?.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' })
+        frame = requestAnimationFrame(() => revealLink(row?.querySelector('a')))
+      }
+    })
+    return () => cancelAnimationFrame(frame)
+  })
 
   function setAllCollapsed(value: boolean) {
     collapsedByDefault = value
@@ -160,10 +253,6 @@
   function isCollapsed(key: string) {
     return collapsedByDefault !== groupExceptions.has(key)
   }
-  function canAutoLoad(items: Quote[]) {
-    const last = items.at(-1)?.group
-    return last ? !isCollapsed(groupKey(last.label)) : !collapsedByDefault
-  }
 
   function navigate(update: (params: URLSearchParams) => void, replace = true) {
     const url = new URL(page.url.href)
@@ -174,8 +263,8 @@
       replace, reset: !replace, state: session.quotePreferences.historyState, persistState: true,
     })
   }
-  function setPage(value: number, replace = false) {
-    navigate(params => value === 1 ? params.delete('page') : params.set('page', String(value)), replace)
+  function clearPage() {
+    if (currentPage > 1) navigate(params => params.delete('page'))
   }
   function update(patch: Partial<QuoteFilters>, grouping?: GroupBy) {
     clearTimeout(timer)
@@ -219,7 +308,7 @@
   function merged() {
     clearSelection()
     if (filters.persons.length) update({ persons: [] })
-    else if (currentPage > 1) setPage(1, true)
+    else clearPage()
     revision++
   }
   function stopEditing() {
@@ -239,7 +328,7 @@
     bulkIds = undefined
     if (!refresh) return
     clearSelection()
-    if (currentPage > 1) setPage(1, true)
+    clearPage()
     revision++
   }
   function bulkSaved(changed: number, conflicts: number) {
@@ -251,7 +340,7 @@
   async function selectQuotes(scope: 'visible' | { person: string }) {
     if (!canEdit || busy) return
     if (scope === 'visible') {
-      if (!resultsReady) return
+      if (!resultsReady || !visibleIds.size) return
       // A previous speaker selection can include quotes outside the current filters.
       selected.clear()
     } else if (!scope.person) return
@@ -263,13 +352,20 @@
         ? await quoteService.selectVisible(currentRequest(), archived, request.signal)
         : await quoteService.selectPerson(scope.person, archived, request.signal)
       if (request.signal.aborted) return
-      if (scope === 'visible' && ids.length !== total) {
-        notice = 'The matching quotes changed. Review the refreshed results and select again.'
-        revision++
-        return
+      if (scope === 'visible') {
+        // Check the full result for concurrent changes, then select only IDs
+        // still shown. Conversations can appear in more than one group.
+        const matches = new Set(ids)
+        if (!data || matches.size !== total || data.items.some(quote => !quote.id || !matches.has(quote.id))) {
+          notice = 'The matching quotes changed. Review the refreshed results and select again.'
+          revision++
+          return
+        }
+        for (const id of visibleIds) selected.add(id)
+      } else {
+        for (const id of ids) selected.add(id)
+        if (!ids.length) notice = 'No quotes found for this person.'
       }
-      for (const id of ids) selected.add(id)
-      if (!ids.length) notice = 'No quotes found for this person.'
     } catch {
       if (!request.signal.aborted) notice = 'Could not select quotes. Please try again.'
     } finally {
@@ -306,7 +402,7 @@
     try {
       await quoteService.deleteQuote(quote.id)
       selected.delete(quote.id)
-      if (currentPage > 1 && data?.items.length === 1) setPage(currentPage - 1, true)
+      clearPage()
       revision++
     } catch (error) {
       notice = error instanceof Error ? error.message : 'Quote could not be deleted.'
@@ -327,14 +423,18 @@
       <button type="button" aria-controls={uid + '-panel'} onclick={() => setAllCollapsed(false)}>Expand All</button>
     </div>
   {/if}
-  {#if session.canAdmin}
-    <div class="actions quote-admin">
-      <a class="button" href={archived ? '/quotes' : '/quotes?archived=true'}>{archived ? 'Active Quotes' : 'Archived Quotes'}</a>
+  <div class="actions quote-admin">
+    {#if archived}
+      <a class="button" href="/quotes">Active Quotes</a>
+    {:else}
+      <ArchiveButton />
+    {/if}
+    {#if session.canAdmin}
       <button type="button" aria-pressed={editing} onclick={() => editing ? stopEditing() : (editing = true)}>
         {editing ? 'Done Editing' : 'Edit Quotes'}
       </button>
-    </div>
-  {/if}
+    {/if}
+  </div>
 {/snippet}
 
 {#snippet searchBox()}
@@ -381,10 +481,15 @@
   <button onclick={reset} disabled={!active && !search && !single}>Clear All Filters</button>
 {/snippet}
 
-{#snippet links(quote: Quote)}
+{#snippet links(quote: Quote, key: string)}
   {@const source = quoteSource(quote)}
   <div class="actions meta">
-    {#if quote.id}<a href={`/quotes?${archived ? 'archived=true&' : ''}quote=${quote.id}`}>Permalink</a>{/if}
+    {#if quote.id}
+      {@const href = `/quotes?${archived ? 'archived=true&' : ''}quote=${quote.id}`}
+      <a {href} onclick={event => {
+        if (!(event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)) target = { key, href }
+      }}>Permalink</a>
+    {/if}
     {#if source}<a href={source} target="_blank" rel="noreferrer">Discord Source</a>{/if}
   </div>
 {/snippet}
@@ -405,18 +510,18 @@
   {/if}
 {/snippet}
 
-{#snippet results(items: Quote[])}
-  {#each groupQuotes(items, groupBy, !!single) as [label, quotes] (label)}
-    {@const count = quotes[0].group?.total ?? quotes.length}
+{#snippet results()}
+  {#each quoteGroups as [label, quotes] (label)}
+    {@const count = quotes.length}
     {@const key = groupKey(label)}
     {@const collapsed = !single && isCollapsed(key)}
-    {@const groupId = uid + '-group-' + encodeURIComponent(key)}
+    {@const sectionId = groupId(key)}
     <section class="quote-group">
       <div class="section-heading">
         <div class="actions">
           <h2>
             {#if !single}
-              <button class="quote-group-toggle" type="button" aria-expanded={!collapsed} aria-controls={groupId}
+              <button class="quote-group-toggle" type="button" aria-expanded={!collapsed} aria-controls={sectionId}
                 onclick={() => groupExceptions.has(key) ? groupExceptions.delete(key) : groupExceptions.add(key)}>
                 <span aria-hidden="true">{collapsed ? '▸' : '▾'}</span> {label}
               </button>
@@ -432,13 +537,13 @@
           </button>
         {/if}
       </div>
-      <div id={groupId} hidden={collapsed}>
+      <div id={sectionId} hidden={collapsed}>
         {#if !collapsed}
           {#if activeTab === 'table'}
-            <div class="table-wrap panel responsive-table"><table>
+            <div class="table-wrap panel responsive-table" style:--rows={count}><table>
               <thead><tr><th>Quote</th><th>Quotee</th><th>Channel</th><th>Submitter</th><th>Timestamp</th>{#if canEdit}<th>Actions</th>{/if}</tr></thead>
               <tbody>{#each quotes as quote (quote.id)}
-                <tr class:chosen={quote.id && selected.has(quote.id)}><td data-label="Quote"><QuoteText value={quote.quoteText} />{@render links(quote)}</td>
+                <tr class:chosen={quote.id && selected.has(quote.id)}><td data-label="Quote"><QuoteText value={quote.quoteText} />{@render links(quote, key)}</td>
                   <td data-label="Quotee">{quote.quotedPersons.join(', ') || 'Unknown'}</td>
                   <td data-label="Channel">{quote.channelName || '—'}</td><td data-label="Submitter">{quote.submitter}</td>
                   <td data-label="Timestamp">{formatDateTime(quote.timestamp)}</td>
@@ -449,7 +554,6 @@
             {@const kanban = activeTab === 'kanban'}
             <!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users scroll each column independently.) -->
             <div class={kanban ? 'kanban-cards' : 'quote-grid'}
-              data-column={kanban ? quotes.length < count ? 'partial' : 'complete' : undefined}
               role={kanban ? 'group' : undefined} aria-label={kanban ? label : undefined}
               tabindex={kanban && count > 1 ? 0 : undefined}>
               {#each quotes as quote (quote.id)}
@@ -458,7 +562,7 @@
                   <p>{quote.quotedPersons.join(', ') || 'Unknown'}</p>
                   <p class="muted">Logged By: {quote.submitter}{quote.channelName ? ` · #${quote.channelName}` : ''}</p>
                   <p class="muted">{formatDateTime(quote.timestamp)}</p>
-                  <footer class="section-heading">{@render links(quote)}{@render quoteActions(quote)}</footer>
+                  <footer class="section-heading">{@render links(quote, key)}{@render quoteActions(quote)}</footer>
                 </article>
               {/each}
             </div>
@@ -488,7 +592,7 @@
   {#if canEdit}
     <div class="quote-toolbar panel" role="group" aria-label="Edit selected quotes">
       <div class="actions picker">
-        <button type="button" class="select-visible" disabled={busy || !resultsReady}
+        <button type="button" class="select-visible" disabled={busy || !resultsReady || !visibleIds.size}
           aria-describedby={selectionHelp ? uid + '-selection-help' : undefined}
           onclick={() => selectQuotes('visible')}>Select All Visible</button>
         {#if facets}
@@ -526,29 +630,25 @@
   {/if}
   {#if confirmation}<p role="status">{confirmation}</p>{/if}
   {#if notice}<p role="alert" class="error">{notice}</p>{/if}
-  <div role="tabpanel" id={`${uid}-panel`} aria-label={tabs.find(([value]) => value === activeTab)?.[1]}
-    aria-busy={loading} class:kanban={activeTab === 'kanban' && !!single}>
+  <div bind:this={panel} role="tabpanel" id={`${uid}-panel`} aria-label={tabs.find(([value]) => value === activeTab)?.[1]}
+    aria-busy={loading} class:large={(total ?? 0) > 200} class:kanban={activeTab === 'kanban' && !!single}>
     {#if error}
       <p role="alert">Quotes could not be loaded.</p>
       <button onclick={() => { revision++ }}>Try Again</button>
     {:else if !data}
-      <p role="status">Loading quotes…</p>
+      {#if showLoading}<p role="status">Loading quotes…</p>{/if}
     {:else if !data.items.length}
-      <p>{currentPage > 1 ? 'This page is outside the available results.' : single ? 'Quote unavailable.' : 'No matching quotes.'}</p>
+      <p>{single ? 'Quote unavailable.' : 'No matching quotes.'}</p>
       {#if active || search}<button onclick={reset}>Reset Filters</button>{/if}
-    {:else if activeTab !== 'table' && !single}
-      {#key data}
-        <InfiniteGrid first={data} start={currentPage} label="quotes" load={loadMore} goFirst={() => setPage(1)}
-          identify={quote => quote.id && quote.id + '/' + (quote.group?.label ?? '')}
-          kanban={activeTab === 'kanban'} autoLoad={canAutoLoad} children={results} />
-      {/key}
+    {:else if activeTab === 'kanban' && !single}
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex (Arrow keys scroll the board horizontally.) -->
+      <div class="kanban" bind:this={board} role="region" aria-label="Quote Columns" tabindex="0">
+        {@render results()}
+      </div>
     {:else}
-      {@render results(data.items)}
+      {@render results()}
     {/if}
   </div>
-  {#if data && (activeTab === 'table' || !data.items.length)}
-    <Pager page={currentPage} total={groupedTotal} hasMore={data.hasMore} change={setPage} />
-  {/if}
 </Library>
 
 {#if canEdit && reassigning}
@@ -559,6 +659,11 @@
 {/if}
 
 <style>
+  .large article { content-visibility: auto; contain-intrinsic-block-size: auto 14rem; }
+  .large .table-wrap { content-visibility: auto; contain-intrinsic-block-size: auto calc(var(--rows) * 8rem); }
+  @media (max-width: 767px) {
+    .large .table-wrap { contain-intrinsic-block-size: auto calc(var(--rows) * 17rem); }
+  }
   .kanban-cards:focus-visible { outline-offset: -3px; }
   .quote-group-toggle {
     background: none;

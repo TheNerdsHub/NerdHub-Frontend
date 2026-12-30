@@ -6,12 +6,43 @@ export interface Quote {
   quotedPersons: string[]
   submitter: string
   discordUserId?: string
-  guildId?: string
+  guildId?: string | null
   channelId?: string
   channelName?: string
   messageId?: string
   timestamp: string
   group?: { label: string; total: number }
+}
+
+export interface QuoteLibrary {
+  items: Quote[]
+  groups: { label: string; indexes: number[] }[]
+  unfilteredTotal: number
+}
+
+// Retain one response in this browser session only. Even a matching URL must
+// pass the current access and freshness checks before a cached body is used.
+export class QuoteLibraryCache {
+  private saved?: { endpoint: string; tag: string; data: QuoteLibrary }
+  private version = 0
+
+  clear() {
+    this.version++
+    this.saved = undefined
+  }
+
+  async load(params: URLSearchParams, signal: AbortSignal, archived: boolean) {
+    const endpoint = `/api/Quotes/${archived ? 'archived/' : ''}library?${params}`
+    const previous = this.saved?.endpoint === endpoint ? this.saved : undefined
+    const version = ++this.version
+    const { data, tag } = await api.conditional<QuoteLibrary>(endpoint, previous?.tag, signal)
+    signal.throwIfAborted()
+    if (version !== this.version) throw new DOMException('Superseded quote request', 'AbortError')
+    if (data === null && previous) return previous.data
+    if (!data) throw new Error('Missing quote library')
+    this.saved = tag ? { endpoint, data, tag } : undefined
+    return data
+  }
 }
 
 export interface SpeakerList {

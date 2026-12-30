@@ -17,6 +17,7 @@
     editor: Editor; owners: UserMapping[]; onClose: () => void; onParty: (id: string) => void; dirty: boolean; busy: boolean
     focus?: 'provider' | 'stores'; refresh: (section: 'provider' | 'stores') => void
   } = $props()
+  const formId = $props.id()
   const game = untrack(() => editor.edition)
   // Only set the initial state when this edition mounts. Updating a reactive
   // open attribute on form activity would undo manual folds and Expand All.
@@ -133,11 +134,11 @@
   {#if game.appid} · Steam {game.appid}{/if}
   {#if game.igdbId} · IGDB {game.igdbId}{/if}
   {#if !game.appid && !game.igdbId} · {game.librarySource || 'Manual entry'}{/if}
-  <small>Edition {game.id} · Revision {game.editRevision}</small>
+  <small>Edition {game.id} · <span>Revision {game.editRevision}</span></small>
 </div>
-<form onsubmit={save} oninput={change} oninvalidcapture={revealInvalid}>
+<form id={formId} onsubmit={save} oninput={change} oninvalidcapture={revealInvalid}>
   <fieldset class="control-stack" disabled={busy}>
-    <details use:initiallyOpen={focus !== 'provider'}>
+    <details use:initiallyOpen={!focus}>
       <summary>Basic Information</summary>
       <p class="muted">Clearing a field keeps it empty on refresh. Restore uses the saved default and resumes sync for that field.</p>
       <div class="metadata">
@@ -264,7 +265,7 @@
       <ArtworkPicker {editor} bind:header bind:portrait bind:uploading onchange={change} />
     </details>
     {#if named.length}
-      <details use:initiallyOpen={focus !== 'provider'}>
+      <details>
         <summary>Named Owners</summary>
         <div class="control-stack owner-links">
           <p class="muted">Select an owner to remove their name and playtime from this edition when you save.</p>
@@ -276,7 +277,7 @@
         </div>
       </details>
     {/if}
-    <details use:initiallyOpen={focus !== 'provider'}>
+    <details>
       <summary>Additional Owners</summary>
       <div class="control-stack owner-links">
         <p class="muted">Add one row per account and platform. Imported copies stay linked.</p>
@@ -319,25 +320,20 @@
         {/if}
       </div>
     </details>
-    <div class="actions">
-      <button type="submit" class="primary" disabled={conflict || uploading}>{saving ? 'Saving…' : 'Save Changes'}</button>
-      <button type="button" onclick={onClose}>Cancel</button>
-    </div>
   </fieldset>
 </form>
-{#if error}<p class="error" role="alert">{error}</p>{/if}
-{#if conflict}<button onclick={reload}>Discard My Changes and Reload</button>{/if}
 
 <details use:initiallyOpen={focus === 'provider'}>
   <summary bind:this={providerSummary}>Provider Match</summary>
   <ProviderMatch {editor} {dirty} bind:busy onSaved={reload} onMatched={() => refresh('provider')} />
 </details>
-<details use:initiallyOpen={focus !== 'provider'}>
+<details>
   <summary>Related Settings</summary>
   <nav aria-label="Related game settings" class="actions">
-    <button disabled={busy} onclick={() => {
+    <button type="button" disabled={busy} onclick={() => {
       if (!dirty || window.confirm('Discard the draft and open Party Play settings?')) onParty(game.id)
     }}>Edit Party Play</button>
+    <a href="/admin?section=platforms" target="_blank" rel="noreferrer">Platforms &amp; Stores ↗</a>
     <a href="/admin?section=games&tool=matches" target="_blank" rel="noreferrer">Metadata Review ↗</a>
     <a href="/admin?section=games&tool=manage" target="_blank" rel="noreferrer">Manage Games ↗</a>
     <a href="/admin?section=games&tool=duplicates" target="_blank" rel="noreferrer">Merge Suggestions ↗</a>
@@ -345,17 +341,31 @@
   </nav>
 </details>
 
+<!-- The provider lookup has its own form. Keep the edition actions last and linked to the draft. -->
+<footer class="control-stack">
+  {#if error}<p class="error" role="alert">{error}</p>{/if}
+  <div class="actions">
+    {#if conflict}
+      <button type="button" disabled={busy} onclick={reload}>Discard My Changes and Reload</button>
+    {:else}
+      <button type="submit" form={formId} class="primary" disabled={busy || uploading}>{saving ? 'Saving…' : 'Save Changes'}</button>
+    {/if}
+    <button type="button" disabled={busy} onclick={onClose}>Cancel</button>
+  </div>
+</footer>
+
 <style>
   fieldset { border: 0; margin: 0; padding: 0; min-inline-size: 0; max-height: none; overflow: visible; }
   legend { font-size: var(--text-subtitle); font-weight: 700; margin-bottom: .65rem; }
   p { margin: 0; }
   details > p { margin-block-end: .75rem; }
   .record { border-inline-start: .2rem solid var(--accent); padding-inline-start: .75rem; }
-  .record small { display: block; }
+  .record small { display: block; overflow-wrap: anywhere; }
+  .record span { white-space: nowrap; }
   .metadata { display: grid; grid-template-columns: minmax(0,1fr); gap: 1rem; margin-bottom: .65rem; }
   .metadata > *, details { min-inline-size: 0; }
-  details { border-block: 1px solid var(--line); padding-block: .2rem; }
-  details + details { border-block-start: 0; }
+  details { border-block-end: 1px solid var(--line); padding-block: .2rem; }
+  form { border-block-start: 1px solid var(--line); padding-top: .65rem; }
   details[open] { padding-block-end: 1rem; }
   details summary { font-weight: 700; cursor: pointer; }
   .origin { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .65rem; margin-block: .35rem; }

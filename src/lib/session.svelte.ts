@@ -3,6 +3,7 @@ import { api } from '#lib/services'
 import { clearCatalog } from '#lib/catalog'
 import { forgetOwners, guestCatalogHref } from '#lib/catalog-preferences'
 import { expiredQuoteHref, QuotePreferences } from '#lib/quote-preferences'
+import { QuoteLibraryCache } from '#lib/quote-service'
 
 interface User {
   username: string
@@ -42,6 +43,7 @@ export class BrowserSession {
   loading = $state(true)
   logoutError = $state('')
   readonly quotePreferences = new QuotePreferences()
+  readonly quoteLibrary = new QuoteLibraryCache()
 
   get user() { return this.current?.user ?? null }
   get hasMemberAccess() { return memberAccess(this.current) }
@@ -74,6 +76,7 @@ export class BrowserSession {
     clearCatalog()
     forgetOwners()
     this.quotePreferences.clear()
+    this.quoteLibrary.clear()
   }
 
   private invalidate() {

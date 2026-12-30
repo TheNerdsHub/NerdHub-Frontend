@@ -244,7 +244,7 @@
     {#if result.items.length}
       {#key result}
         <div role="region" aria-label="Game Results" aria-busy={navigating.to?.route.id === '/games'}>
-          <InfiniteGrid first={result} start={data.criteria.page} label="games" goFirst={() => changePage(1)}
+          <InfiniteGrid first={result} start={data.criteria.page} goFirst={() => changePage(1)}
             identify={game => game.id ?? game.appid ?? game.name}
             load={next => catalogPage(fetch, { ...data.criteria, page: next })}>
             {#snippet children(items)}
